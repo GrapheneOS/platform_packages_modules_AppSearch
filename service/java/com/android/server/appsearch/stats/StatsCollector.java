@@ -118,7 +118,7 @@ public final class StatsCollector implements StatsManager.StatsPullAtomCallback 
                         userInstanceManager.getUserInstance(userHandle);
                 long enabledFeatures =
                         new BaseStats.Builder<>()
-                                .setLaunchVMEnabled(userInstance.isVMEnabled())
+                                .setLaunchVmEnabled(userInstance.isVmEnabled())
                                 .build()
                                 .getEnabledFeatures();
                 StorageInfoProto storageInfoProto =

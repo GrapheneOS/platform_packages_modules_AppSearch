@@ -178,7 +178,7 @@ public class AppSearchUserInstanceManagerTest {
                                 /* isIsolatedStorageAvailable= */ false);
 
         assertThat(userInstance).isNotNull();
-        assertThat(userInstance.isVMEnabled()).isFalse();
+        assertThat(userInstance.isVmEnabled()).isFalse();
     }
 
     @Test
@@ -931,16 +931,16 @@ public class AppSearchUserInstanceManagerTest {
             @Override
             public @org.jspecify.annotations.NonNull IcingSearchEngineOptions
                     toIcingSearchEngineOptions(
-                            @org.jspecify.annotations.NonNull String baseDir, boolean isVMEnabled) {
+                            @org.jspecify.annotations.NonNull String baseDir, boolean isVmEnabled) {
                 if (mShouldCancel) {
                     mShouldCancel = false;
                     manager.cancelUserCreation(mUserHandle);
-                    return realConfig.toIcingSearchEngineOptions(baseDir, isVMEnabled);
+                    return realConfig.toIcingSearchEngineOptions(baseDir, isVmEnabled);
                 } else if (mShouldThrow) {
                     mShouldThrow = false;
                     throw new RuntimeException("Mock exception thrown");
                 }
-                return realConfig.toIcingSearchEngineOptions(baseDir, isVMEnabled);
+                return realConfig.toIcingSearchEngineOptions(baseDir, isVmEnabled);
             }
         };
     }
