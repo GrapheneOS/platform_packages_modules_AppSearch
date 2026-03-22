@@ -494,8 +494,14 @@ public class AppSearchManagerService extends SystemService {
         if (mEnableIsolatedStorageReverseMigration) {
             File appSearchDir = mAppSearchEnvironment.getAppSearchDir(mContext, userHandle);
             if (mIsolatedStorageServiceManager == null
-                    && DataMigrationUtil.migrationStatusFileExists(
-                            IsolatedStorageServiceManager.ISOLATED_STORAGE_USER, appSearchDir)) {
+                    && (DataMigrationUtil.migrationStatusFileExists(
+                                    IsolatedStorageServiceManager.ISOLATED_STORAGE_USER,
+                                    appSearchDir,
+                                    DataMigrationUtil.AEGIS_MIGRATION_FILE)
+                            || DataMigrationUtil.migrationStatusFileExists(
+                                    IsolatedStorageServiceManager.ISOLATED_STORAGE_USER,
+                                    appSearchDir,
+                                    DataMigrationUtil.AISEAL_MIGRATION_FILE))) {
                 // If mIsolatedStorageServiceManager is disabled and data migration file exists
                 // that means VM was running before and migration happened but is not running
                 // anymore
@@ -4145,8 +4151,8 @@ public class AppSearchManagerService extends SystemService {
 
                 File appSearchDir = AppSearchEnvironmentFactory
                         .getEnvironmentInstance().getAppSearchDir(mContext, currentUser);
-                File dataMigrationStatus = new File(
-                        appSearchDir, DataMigrationUtil.DATA_MIGRATION_STATUS_FILE);
+                File dataMigrationStatus =
+                        new File(appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
                 if (dataMigrationStatus.exists()) {
                     try {
                         DataMigrationStats migrationStats = new DataMigrationStats();

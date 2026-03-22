@@ -70,11 +70,17 @@ public class DataMigrationUtil {
 
     private static final String TAG = "IcingDataMigration";
 
-    public static final String DATA_MIGRATION_STATUS_FILE = "data_migration_status";
+    public static final String AEGIS_MIGRATION_FILE = "data_migration_status";
+    public static final String AISEAL_MIGRATION_FILE = "aiseal_data_migration_status";
 
     // We try at max 3 times to do the migration if there is some failures for putDocument.
     // For other kinds of failures, we don't respect this limit and will retry until it succeeds.
     public static final int MAX_RETRY_TIMES_FOR_FAILED_PUTS = 3;
+
+    // median doc size is 700b.
+    // half of the maxBytesPerPage is 64_000b.
+    // so 64_000 / 700 ~= 95 results per page.
+    public static final int MAX_RESULTS_PER_PAGE = 95;
 
     /**
      * Enums representing current status of data migration between host and VMs.
@@ -85,45 +91,70 @@ public class DataMigrationUtil {
     @IntDef(
             value = {
                 MIGRATION_COMPLETED,
-                MIGRATION_TO_AEGIS_NEEDED,
-                MIGRATION_TO_AISEAL_NEEDED,
-                MIGRATION_TO_HOST_NEEDED,
+                MIGRATE_HOST_TO_VM,
+                MIGRATE_AEGIS_TO_AISEAL,
+                MIGRATE_VM_TO_HOST,
+                MIGRATE_AISEAL_TO_AEGIS,
             })
     public @interface DataMigrationStatus {}
 
     public static final int MIGRATION_COMPLETED = 0;
-    public static final int MIGRATION_TO_AEGIS_NEEDED = 1;
-    public static final int MIGRATION_TO_AISEAL_NEEDED = 2;
-    public static final int MIGRATION_TO_HOST_NEEDED = 3;
+    public static final int MIGRATE_HOST_TO_VM = 1;
+    public static final int MIGRATE_AEGIS_TO_AISEAL = 2;
+    public static final int MIGRATE_VM_TO_HOST = 3;
+    public static final int MIGRATE_AISEAL_TO_AEGIS = 4;
 
     /** Checks if data migration is needed from AppSearch to Isolated Storage. */
     // TODO(b/407815165) Right now just check if the icing/version on host exists
     //  We can persist a file to save the migration status, so dir deletion could happen later.
     @DataMigrationStatus
     public static int needDataMigration(
-            @NonNull Context userContext, @NonNull UserHandle userHandle) {
+            @NonNull Context userContext, @NonNull UserHandle userHandle, boolean isAiSealEnabled) {
         File appSearchDir =
                 AppSearchEnvironmentFactory.getEnvironmentInstance()
                         .getAppSearchDir(userContext, userHandle);
         File icingVersion = new File(appSearchDir, "icing/version");
+
+        // 1. Check if we have data on the host (icing/version exists)
         if (icingVersion.exists()) {
-            Log.i(TAG, "Migration is needed.");
-            return MIGRATION_TO_AEGIS_NEEDED;
+            Log.i(TAG, "Migration from host to VM is needed.");
+            return MIGRATE_HOST_TO_VM;
         }
+
+        // 2. If no host data, check if we need to migrate between Aegis and AISeal
+        File aegisMigrationStatus = new File(appSearchDir, AEGIS_MIGRATION_FILE);
+        File aiSealMigrationStatus = new File(appSearchDir, AISEAL_MIGRATION_FILE);
+
+        if (isAiSealEnabled) {
+            // If Aegis was populated but AISeal hasn't been migrated to yet
+            if (aegisMigrationStatus.exists()) {
+                Log.i(TAG, "Migration from Aegis to AISeal is needed.");
+                return MIGRATE_AEGIS_TO_AISEAL;
+            }
+        } else {
+            // If AISeal was populated but we want to go back to Aegis or Host
+            if (aiSealMigrationStatus.exists()) {
+                Log.i(TAG, "Migration out of AISeal is needed.");
+                return MIGRATE_AISEAL_TO_AEGIS;
+            }
+        }
+
         Log.i(TAG, "Migration has already been performed.");
         return MIGRATION_COMPLETED;
     }
 
-    /** Checks if the migration status file exists. */
+    /** Checks if a specific migration status file exists. */
     public static boolean migrationStatusFileExists(
-            @NonNull UserHandle userHandle, @NonNull File appSearchDir) {
+            @NonNull UserHandle userHandle,
+            @NonNull File appSearchDir,
+            @NonNull String statusFileName) {
         try {
-            File icingMigrationStatus = new File(appSearchDir, DATA_MIGRATION_STATUS_FILE);
-            return icingMigrationStatus.exists();
+            File statusFile = new File(appSearchDir, statusFileName);
+            return statusFile.exists();
         } catch (Exception e) {
             Log.e(
                     TAG,
-                    "Exception thrown while checking migration status " + "file for " + userHandle,
+                    "Exception thrown while checking migration status file for " + userHandle,
                     e);
         }
         return false;
@@ -132,13 +163,14 @@ public class DataMigrationUtil {
     /** deletes the migration status file if it exists. */
     public static void deleteMigrationStatus(
             @NonNull UserHandle userHandle,
-            @NonNull File appSearchDir) {
+            @NonNull File appSearchDir,
+            @NonNull String statusFileName) {
         try {
-            File icingMigrationStatus = new File(
-                    appSearchDir,  DATA_MIGRATION_STATUS_FILE);
+            File icingMigrationStatus = new File(appSearchDir, statusFileName);
             if (icingMigrationStatus.exists())  {
-                Log.i(TAG,
-                        "data migration was run before for " + userHandle);
+                String migrationType =
+                        statusFileName.equals(AEGIS_MIGRATION_FILE) ? "Aegis" : "AISeal";
+                Log.i(TAG, migrationType + " data migration was run before for " + userHandle);
                 icingMigrationStatus.delete();
             }
         } catch (Exception e) {
@@ -159,15 +191,16 @@ public class DataMigrationUtil {
      *     be skipped.
      */
     public static void writeMigrationStatus(
-            @NonNull File appSearchDir, @Nullable DataMigrationStats migrationStats) {
+            @NonNull File appSearchDir,
+            @NonNull String statusFileName,
+            @Nullable DataMigrationStats migrationStats) {
         try {
             // TODO(b/407815165) right now we just create this file
             //  to mark migration done successfully.
             //  In the future we might want to create the file
             //  earlier and put different statuses for
             //  different stages during migration.
-            File icingMigrationStatus = new File(
-                    appSearchDir, DATA_MIGRATION_STATUS_FILE);
+            File icingMigrationStatus = new File(appSearchDir, statusFileName);
             icingMigrationStatus.createNewFile();
 
             // Also dump the migration stats
@@ -286,10 +319,7 @@ public class DataMigrationUtil {
                         ScoringSpecProto.newBuilder().build(),
                         ResultSpecProto.newBuilder()
                                 .setNumTotalBytesPerPageThreshold(maxBytesPerPage)
-                                // median doc size is 700b.
-                                // half of the maxBytesPerPage is 64_000b.
-                                // so 64_000 / 700 ~= 95 results per page.
-                                .setNumPerPage(95)
+                                .setNumPerPage(MAX_RESULTS_PER_PAGE)
                                 .setNumToScore(Integer.MAX_VALUE)
                                 .build());
         migrationStats.setQueryStatus(searchResult.getStatus().getCode().getNumber());
@@ -418,7 +448,8 @@ public class DataMigrationUtil {
             @NonNull AppSearchImpl source,
             @NonNull IcingSearchEngineInterface dest,
             boolean enableVm,
-            @Nullable AppSearchLogger logger) {
+            @Nullable AppSearchLogger logger,
+            @NonNull String statusFileName) {
         long totalLatencyStartTimeMillis =
                 SystemClock.elapsedRealtime();
         @AppSearchResult.ResultCode int statusCode =
@@ -432,9 +463,7 @@ public class DataMigrationUtil {
         int prevNumberOfMigrationRun = 0;
         try {
             // Check data migration file status.
-            File dataMigrationStatusFile = new File(
-                    appSearchDir,
-                    DataMigrationUtil.DATA_MIGRATION_STATUS_FILE);
+            File dataMigrationStatusFile = new File(appSearchDir, statusFileName);
             DataMigrationStats prevDataMigrationStats = new DataMigrationStats();
             prevDataMigrationStats.setDataMigrationRunCounter(0);
 
@@ -466,7 +495,7 @@ public class DataMigrationUtil {
                     .getResultCode();
         } finally {
             // Always dump the migration stats if method gets called.
-            DataMigrationUtil.writeMigrationStatus(appSearchDir, migrationStats);
+            DataMigrationUtil.writeMigrationStatus(appSearchDir, statusFileName, migrationStats);
 
             if (logger != null) {
                 int totalLatencyMillis =
@@ -525,6 +554,7 @@ public class DataMigrationUtil {
                     "Failed to initialize Isolated Storage Icing!"
                             + " Status code: "
                             + initResult.getStatus().getCode().getNumber());
+            migrationStats.setDataMigrationStatus(StatusProto.Code.INTERNAL.getNumber());
             return;
         }
 

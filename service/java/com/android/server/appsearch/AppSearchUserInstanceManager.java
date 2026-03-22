@@ -48,6 +48,7 @@ import com.android.server.appsearch.external.localstorage.AppSearchLogger;
 import com.android.server.appsearch.external.localstorage.stats.CallStats;
 import com.android.server.appsearch.external.localstorage.stats.InitializeStats;
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityChecker;
+import com.android.server.appsearch.isolated_storage_service.DataMigrationStats;
 import com.android.server.appsearch.isolated_storage_service.DataMigrationUtil;
 import com.android.server.appsearch.isolated_storage_service.IcingSearchEngine;
 import com.android.server.appsearch.isolated_storage_service.IsolatedStorageServiceManager;
@@ -55,6 +56,7 @@ import com.android.server.appsearch.util.ExecutorManager;
 
 import com.google.android.icing.IcingSearchEngineInterface;
 import com.google.android.icing.proto.IcingSearchEngineOptions;
+import com.google.android.icing.proto.StatusProto;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -416,7 +418,14 @@ public final class AppSearchUserInstanceManager {
                         && IsolatedStorageServiceManager.isUserAllowed(userHandle);
         boolean wasVmEnabledBefore =
                 IsolatedStorageServiceManager.isUserAllowed(userHandle)
-                        && DataMigrationUtil.migrationStatusFileExists(userHandle, appSearchDir);
+                        && (DataMigrationUtil.migrationStatusFileExists(
+                                        userHandle,
+                                        appSearchDir,
+                                        DataMigrationUtil.AEGIS_MIGRATION_FILE)
+                                || DataMigrationUtil.migrationStatusFileExists(
+                                        userHandle,
+                                        appSearchDir,
+                                        DataMigrationUtil.AISEAL_MIGRATION_FILE));
 
         if (isVMEnabledForUser
                 || (enableIsolatedStorageReverseDataMigration && wasVmEnabledBefore)) {
@@ -433,7 +442,7 @@ public final class AppSearchUserInstanceManager {
                             userHandle,
                             config,
                             executorManager,
-                            /* skipDataMigration= */ !isVMEnabledForUser,
+                            /* isReverseMigration= */ !isVMEnabledForUser,
                             isolatedStorageServiceManager,
                             logger,
                             enableIsolatedStorageReverseDataMigration);
@@ -451,13 +460,24 @@ public final class AppSearchUserInstanceManager {
             if (isolatedStorageServiceManager == null
                     && IsolatedStorageServiceManager.isUserAllowed(userHandle)
                     && IsolatedStorageServiceManager.deviceSupportsVmsAndNewApis(userContext)
-                    && DataMigrationUtil.migrationStatusFileExists(userHandle, appSearchDir)) {
+                    && DataMigrationUtil.migrationStatusFileExists(
+                            userHandle, appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE)) {
                 IsolatedStorageServiceManager.cleanUp(
                         userContext,
-                        unused ->
-                                DataMigrationUtil.deleteMigrationStatus(userHandle, appSearchDir));
+                        unused -> {
+                            DataMigrationUtil.deleteMigrationStatus(
+                                    userHandle,
+                                    appSearchDir,
+                                    DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        });
             } else {
-                DataMigrationUtil.deleteMigrationStatus(userHandle, appSearchDir);
+                Log.i(TAG, "Data Migration file is being deleted !");
+                DataMigrationUtil.deleteMigrationStatus(
+                        userHandle,
+                        appSearchDir,
+                        IsolatedStorageServiceManager.isAiSealEnabled()
+                                ? DataMigrationUtil.AISEAL_MIGRATION_FILE
+                                : DataMigrationUtil.AEGIS_MIGRATION_FILE);
             }
         }
 
@@ -822,7 +842,7 @@ public final class AppSearchUserInstanceManager {
      * @param userHandle The user handle.
      * @param config The service configuration.
      * @param executorManager The executor manager for scheduling tasks.
-     * @param skipDataMigration If true, data migration will be skipped from host to VM.
+     * @param isReverseMigration If true, data migration will be skipped from host to VM.
      * @param isolatedStorageServiceManager The manager for isolated storage service.
      * @param logger The AppSearch logger.
      * @param enableIsolatedStorageReverseDataMigration Whether reverse data migration is enabled.
@@ -835,7 +855,7 @@ public final class AppSearchUserInstanceManager {
             @NonNull UserHandle userHandle,
             @NonNull ServiceAppSearchConfig config,
             @NonNull ExecutorManager executorManager,
-            boolean skipDataMigration,
+            boolean isReverseMigration,
             @NonNull IsolatedStorageServiceManager isolatedStorageServiceManager,
             @NonNull AppSearchLogger logger,
             boolean enableIsolatedStorageReverseDataMigration) {
@@ -849,8 +869,16 @@ public final class AppSearchUserInstanceManager {
         final File appSearchDir =
                 AppSearchEnvironmentFactory.getEnvironmentInstance()
                         .getAppSearchDir(userContext, userHandle);
+
+        String targetStatusFile =
+                IsolatedStorageServiceManager.isAiSealEnabled()
+                        ? DataMigrationUtil.AISEAL_MIGRATION_FILE
+                        : DataMigrationUtil.AEGIS_MIGRATION_FILE;
+
         // Check whether this is the first time VM is booted after the feature is enabled.
-        boolean vmFirstRun = !DataMigrationUtil.migrationStatusFileExists(userHandle, appSearchDir);
+        boolean vmFirstRun =
+                !DataMigrationUtil.migrationStatusFileExists(
+                        userHandle, appSearchDir, targetStatusFile);
         // Force migration to the VM if the override_isolated_storage_migration_freeze
         // system_property is set
         boolean overrideMigrationFreeze =
@@ -874,6 +902,38 @@ public final class AppSearchUserInstanceManager {
                         config.toIcingSearchEngineOptions(
                                 /* baseDir= */ "appsearch", /* isVMEnabled= */ true));
 
+        int dataMigrationStatus =
+                DataMigrationUtil.needDataMigration(
+                        userContext, userHandle, IsolatedStorageServiceManager.isAiSealEnabled());
+
+        int activeBackend;
+        if (isReverseMigration) {
+            // We are reverse migrating to the Host. We must bind to the VM that actually holds
+            // the data, regardless of the current state of the AiSeal flag.
+            if (DataMigrationUtil.migrationStatusFileExists(
+                    userHandle, appSearchDir, DataMigrationUtil.AISEAL_MIGRATION_FILE)) {
+                activeBackend = IsolatedStorageServiceManager.BACKEND_AISEAL;
+            } else {
+                activeBackend = IsolatedStorageServiceManager.BACKEND_AEGIS;
+            }
+        } else {
+            activeBackend =
+                    IsolatedStorageServiceManager.isAiSealEnabled()
+                            ? IsolatedStorageServiceManager.BACKEND_AISEAL
+                            : IsolatedStorageServiceManager.BACKEND_AEGIS;
+        }
+
+        int migrationBackend;
+        if (dataMigrationStatus == DataMigrationUtil.MIGRATE_AEGIS_TO_AISEAL) {
+            migrationBackend = IsolatedStorageServiceManager.BACKEND_AEGIS;
+        } else if (dataMigrationStatus == DataMigrationUtil.MIGRATE_AISEAL_TO_AEGIS) {
+            migrationBackend = IsolatedStorageServiceManager.BACKEND_AISEAL;
+        } else {
+            migrationBackend = IsolatedStorageServiceManager.BACKEND_NONE;
+        }
+
+        isolatedStorageServiceManager.setVmRoles(activeBackend, migrationBackend);
+
         // Initialize the isolated storage service if not already
         try {
             isolatedStorageServiceManager.initialize();
@@ -888,12 +948,12 @@ public final class AppSearchUserInstanceManager {
             // this file created, it can help us to remove the vm if
             // it gets disabled. During startup, we can check if this file exists, and call vm
             // removal if it does.
-            DataMigrationUtil.writeMigrationStatus(appSearchDir, /* migrationStats= */ null);
+            DataMigrationUtil.writeMigrationStatus(
+                    appSearchDir, targetStatusFile, /* migrationStats= */ null);
         }
 
-        if (DataMigrationUtil.needDataMigration(userContext, userHandle)
-                        == DataMigrationUtil.MIGRATION_COMPLETED
-                || (enableIsolatedStorageReverseDataMigration && skipDataMigration)) {
+        if (dataMigrationStatus == DataMigrationUtil.MIGRATION_COMPLETED
+                || (enableIsolatedStorageReverseDataMigration && isReverseMigration)) {
             // Data migration is not needed. But we still want to log an entry to
             // indicate that data migration is correctly skipped.
             if (vmFirstRun) {
@@ -912,7 +972,11 @@ public final class AppSearchUserInstanceManager {
                                 .setNumOperationsFailed(0);
                 logger.logStats(callStatsBuilder.build());
             }
-            Log.i(TAG, "Data migration is not needed.");
+            if (isReverseMigration) {
+                Log.i(TAG, "Forward data migration skipped (reverse migration may be needed).");
+            } else {
+                Log.i(TAG, "Data migration is not needed.");
+            }
             return isolatedIcingInterface;
         }
 
@@ -941,13 +1005,14 @@ public final class AppSearchUserInstanceManager {
                                                     //  so it will include executor waiting time.
                                                     //  And we can add execution_latency for
                                                     //  migration later.
-                                                    DataMigrationUtil.runDataMigrationForUser(
+                                                    performDataMigrationAndCleanup(
                                                             userContext,
                                                             userHandle,
-                                                            instance.getAppSearchImpl(),
+                                                            instance,
                                                             isolatedIcingInterface,
-                                                            /* enableVm= */ true,
-                                                            instance.getLogger());
+                                                            isolatedStorageServiceManager,
+                                                            dataMigrationStatus,
+                                                            appSearchDir);
                                                 }
                                             });
                                 },
@@ -988,21 +1053,37 @@ public final class AppSearchUserInstanceManager {
                             IcingSearchEngineInterface hostIcingInstance =
                                     new com.google.android.icing.IcingSearchEngine(options);
 
+                            String sourceStatusFile =
+                                    DataMigrationUtil.migrationStatusFileExists(
+                                                    userHandle,
+                                                    appSearchDir,
+                                                    DataMigrationUtil.AISEAL_MIGRATION_FILE)
+                                            ? DataMigrationUtil.AISEAL_MIGRATION_FILE
+                                            : DataMigrationUtil.AEGIS_MIGRATION_FILE;
+
                             DataMigrationUtil.runDataMigrationForUser(
                                     userContext,
                                     userHandle,
                                     instance.getAppSearchImpl(),
                                     hostIcingInstance,
                                     /* enableVm= */ false,
-                                    instance.getLogger());
+                                    instance.getLogger(),
+                                    sourceStatusFile);
                             // Delete the VM and data migration status file.
                             // TODO(b/465465109): Though we don't want to run reverse migration over
                             // and over if we can't delete the vm.
                             IsolatedStorageServiceManager.cleanUp(
                                     userContext,
-                                    unused ->
-                                            DataMigrationUtil.deleteMigrationStatus(
-                                                    userHandle, appSearchDir));
+                                    unused -> {
+                                        DataMigrationUtil.deleteMigrationStatus(
+                                                userHandle,
+                                                appSearchDir,
+                                                DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                                        DataMigrationUtil.deleteMigrationStatus(
+                                                userHandle,
+                                                appSearchDir,
+                                                DataMigrationUtil.AISEAL_MIGRATION_FILE);
+                                    });
                         }
                     }
                 };
@@ -1029,6 +1110,44 @@ public final class AppSearchUserInstanceManager {
                 mPerUserMigrationFutureLocked.put(userHandle, migrationFuture);
                 Log.i(TAG, "Reverse Data migration for " + userHandle + " scheduled.");
             }
+        }
+    }
+
+    private void performDataMigrationAndCleanup(
+            @NonNull Context userContext,
+            @NonNull UserHandle userHandle,
+            @NonNull AppSearchUserInstance instance,
+            @NonNull IcingSearchEngineInterface isolatedIcingInterface,
+            @NonNull IsolatedStorageServiceManager isolatedStorageServiceManager,
+            int dataMigrationStatus,
+            @NonNull File appSearchDir) {
+        String statusFileName =
+                IsolatedStorageServiceManager.isAiSealEnabled()
+                        ? DataMigrationUtil.AISEAL_MIGRATION_FILE
+                        : DataMigrationUtil.AEGIS_MIGRATION_FILE;
+
+        DataMigrationStats stats =
+                DataMigrationUtil.runDataMigrationForUser(
+                        userContext,
+                        userHandle,
+                        instance.getAppSearchImpl(),
+                        isolatedIcingInterface,
+                        /* enableVm= */ true,
+                        instance.getLogger(),
+                        statusFileName);
+
+        if (stats != null && stats.getDataMigrationStatus() == StatusProto.Code.OK.getNumber()) {
+            Log.i(TAG, "Data Migration successful, cleaning up migration states.");
+            if (dataMigrationStatus == DataMigrationUtil.MIGRATE_AEGIS_TO_AISEAL) {
+                Log.i(TAG, "Deleting Aegis as migration completed!");
+                DataMigrationUtil.deleteMigrationStatus(
+                        userHandle, appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
+            } else if (dataMigrationStatus == DataMigrationUtil.MIGRATE_AISEAL_TO_AEGIS) {
+                Log.i(TAG, "Deleting AISeal as migration back to Aegis completed!");
+                DataMigrationUtil.deleteMigrationStatus(
+                        userHandle, appSearchDir, DataMigrationUtil.AISEAL_MIGRATION_FILE);
+            }
+            isolatedStorageServiceManager.deleteMigrationVm();
         }
     }
 

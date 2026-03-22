@@ -110,6 +110,10 @@ public class IsolatedStorageServiceManager {
     private static final long VM_STATUS_CHECK_INITIAL_DELAY_SECONDS = 120; // 2 minutes
     private static final long VM_STATUS_CHECK_INTERVAL_SECONDS = 60; // 1 minute
 
+    public static final int BACKEND_NONE = 0;
+    public static final int BACKEND_AEGIS = 1;
+    public static final int BACKEND_AISEAL = 2;
+
     public static final UserHandle ISOLATED_STORAGE_USER = UserHandle.SYSTEM;
     private static final String SYSTEM_PROPERTY_ENABLE_DEBUG_BUILD = "ro.debuggable";
     private static final boolean IS_DEBUG_BUILD =
@@ -117,7 +121,20 @@ public class IsolatedStorageServiceManager {
 
     final Context mContext;
     private final ServiceAppSearchConfig mAppSearchConfig;
-    private final VmBackend mVmBackend;
+    private final VmBackend mAegisBackend;
+    private final VmBackend mAiSealBackend;
+
+    // The primary VM backend that handles active operations. In normal migration, this is AISeal.
+    // In a reverse migration (rollback), this is Aegis.
+    @GuardedBy("mLock")
+    private VmBackend mActiveVm;
+
+    // The secondary VM backend used strictly as the source for data migration.
+    // In normal migration, this is Aegis. In a reverse migration (rollback), this is AISeal.
+    // This is null when no migration is occurring.
+    @GuardedBy("mLock")
+    private @Nullable VmBackend mMigrationVm;
+
     private final ScheduledExecutorService mScheduledExecutorService;
     private final VmStateSignaler mVmStateSignaler;
     private final IsolatedStorageServiceDeathRecipient mIsolatedStorageServiceDeathRecipient =
@@ -161,11 +178,14 @@ public class IsolatedStorageServiceManager {
         mAppSearchConfig = Objects.requireNonNull(appSearchConfig);
         mScheduledExecutorService = Objects.requireNonNull(scheduledExecutorService);
         mVmStateSignaler = new VmStateSignaler(mScheduledExecutorService);
+        mAegisBackend = new AegisBackend(this);
+        mAiSealBackend = new AiSealBackend(this);
         if (isAiSealEnabled()) {
-            mVmBackend = new AiSealBackend(this);
+            mActiveVm = mAiSealBackend;
         } else {
-            mVmBackend = new AegisBackend(this);
+            mActiveVm = mAegisBackend;
         }
+        mMigrationVm = null;
         if (LogUtil.INFO) {
             Log.d(TAG, "Scheduling VM status check");
             mScheduledExecutorService.scheduleAtFixedRate(
@@ -184,7 +204,7 @@ public class IsolatedStorageServiceManager {
     private void checkVmStatus() {
         if (mLock.tryLock()) {
             try {
-                mVmBackend.checkVmStatus();
+                mActiveVm.checkVmStatus();
             } catch (Exception | OutOfMemoryError e) {
                 Log.e(TAG, "Unable to get VM status", e);
             } finally {
@@ -195,7 +215,32 @@ public class IsolatedStorageServiceManager {
         }
     }
 
-    /** Gets whether isolated storage should be used. */
+    /**
+     * Sets the active and migration backend VM roles.
+     *
+     * @param activeBackendType The backend type to set as the active VM.
+     * @param migrationBackendType The backend type to set as the migration VM.
+     */
+    public void setVmRoles(int activeBackendType, int migrationBackendType) {
+        synchronized (mLock) {
+            mActiveVm = getBackend(activeBackendType);
+            mMigrationVm = getBackend(migrationBackendType);
+        }
+    }
+
+    @Nullable
+    private VmBackend getBackend(int backendType) {
+        switch (backendType) {
+            case BACKEND_AEGIS:
+                return mAegisBackend;
+            case BACKEND_AISEAL:
+                return mAiSealBackend;
+            case BACKEND_NONE:
+            default:
+                return null;
+        }
+    }
+
     public static boolean isIsolatedStorageAvailable(
             @NonNull Context context, @NonNull ServiceAppSearchConfig appSearchConfig) {
         Objects.requireNonNull(context);
@@ -251,7 +296,7 @@ public class IsolatedStorageServiceManager {
                 SYSTEM_PROPERTY_ENABLE_NONPROTECTED_APPSEARCH_VM, /* def= */ false);
     }
 
-    private static boolean isAiSealEnabled() {
+    public static boolean isAiSealEnabled() {
         return Flags.enableAisealIsolatedStorage()
                 && SystemProperties.getBoolean(SYSTEM_PROPERTY_ENABLE_AISEAL, /* def= */ false);
     }
@@ -285,7 +330,7 @@ public class IsolatedStorageServiceManager {
                         executorService.execute(
                                 () -> {
                                     try {
-                                        // TODO(b/465465109): Check if we can call mVmBackend's
+                                        // TODO(b/465465109): Check if we can call mActiveVm's
                                         // deleteVm here, it's a static method and can be called
                                         // when vm is not enabled hence this way.
                                         if (IIsolatedStorageService.Stub.asInterface(service)
@@ -348,7 +393,18 @@ public class IsolatedStorageServiceManager {
             @VmInitializationStats.VmInitType int vmInitType)
             throws AppSearchException {
         synchronized (mLock) {
-            mVmBackend.initialize(
+            if (mMigrationVm != null) {
+                try {
+                    mMigrationVm.initialize(
+                            forceVmRestart,
+                            numRetriesForVmStart,
+                            numRetriesForVmConnect,
+                            vmInitType);
+                } catch (Exception e) {
+                    Log.e(TAG, "Failed to initialize migration VM", e);
+                }
+            }
+            mActiveVm.initialize(
                     forceVmRestart, numRetriesForVmStart, numRetriesForVmConnect, vmInitType);
         }
     }
@@ -374,7 +430,7 @@ public class IsolatedStorageServiceManager {
         synchronized (mLock) {
             if (appSearchConfig.getIsolatedStorageDeleteCeVms()) {
                 try {
-                    mVmBackend.cleanUpOldVms();
+                    mActiveVm.cleanUpOldVms();
                 } catch (RemoteException e) {
                     Log.e(TAG, "Unable to clean up old VMs", e);
                 }
@@ -389,7 +445,7 @@ public class IsolatedStorageServiceManager {
             if (userInstanceToRemove != null && userInstanceToRemove.getEngine() != null) {
                 try {
                     // Remove the Icing connection from the VM Isolated Storage Service
-                    mVmBackend.removeIcingConnection(userHandle);
+                    mActiveVm.removeIcingConnection(userHandle);
                 } catch (RemoteException e) {
                     Log.e(
                             TAG,
@@ -530,7 +586,12 @@ public class IsolatedStorageServiceManager {
     @GuardedBy("mLock")
     private boolean connectToVmBinderLocked() {
         try {
-            return mVmBackend.connectService();
+            boolean success = false;
+            if (mMigrationVm != null) {
+                success |= mMigrationVm.connectService();
+            }
+            success |= mActiveVm.connectService();
+            return success;
         } catch (Exception e) {
             Log.e(TAG, "Unable to connect to vm", e);
             return false;
@@ -759,6 +820,45 @@ public class IsolatedStorageServiceManager {
         }
     }
 
+    /** Create Active VM instance */
+    @NonNull
+    public Future<IIcingSearchEngine> getOrCreateActiveVmIcingInstanceAsync(
+            @NonNull UserHandle userHandle) {
+        return getOrCreateSpecificVmIcingInstanceAsync(userHandle, /* isActiveVm= */ true);
+    }
+
+    /** Create Migration VM instance */
+    @NonNull
+    public Future<IIcingSearchEngine> getOrCreateMigrationVmIcingInstanceAsync(
+            @NonNull UserHandle userHandle) {
+        return getOrCreateSpecificVmIcingInstanceAsync(userHandle, /* isActiveVm= */ false);
+    }
+
+    @NonNull
+    private Future<IIcingSearchEngine> getOrCreateSpecificVmIcingInstanceAsync(
+            @NonNull UserHandle userHandle, boolean isActiveVm) {
+        CompletableFuture<IIcingSearchEngine> future = new CompletableFuture<>();
+        mScheduledExecutorService.execute(
+                () -> {
+                    synchronized (mLock) {
+                        try {
+                            initialize();
+                            VmBackend targetVm = isActiveVm ? mActiveVm : mMigrationVm;
+                            String vmName = isActiveVm ? "Active VM" : "Migration VM";
+                            if (targetVm == null) {
+                                future.completeExceptionally(
+                                        new IllegalStateException(vmName + " is not available."));
+                                return;
+                            }
+                            future.complete(targetVm.getOrCreateIcingConnection(userHandle));
+                        } catch (Exception e) {
+                            future.completeExceptionally(e);
+                        }
+                    }
+                });
+        return future;
+    }
+
     @NonNull
     Future<IIcingSearchEngine> getOrCreateVmIcingInstanceAsync(@NonNull UserHandle userHandle) {
         Objects.requireNonNull(userHandle);
@@ -781,18 +881,37 @@ public class IsolatedStorageServiceManager {
     }
 
     @GuardedBy("mLock")
-    @NonNull
-    private IIcingSearchEngine getOrCreateVmIcingInstanceLocked(UserHandle userHandle)
+    private IIcingSearchEngine getOrCreateVmIcingInstanceLocked(@NonNull UserHandle userHandle)
             throws RemoteException, AppSearchException {
-        // initialize the isolated storage service if not already
+        Objects.requireNonNull(userHandle);
+
+        // 1. Initialize the isolated storage service if not already
         initialize();
         UserInstance instance = mUserInstancesLocked.get(userHandle);
+
+        // 2. Set the primary engine
         if (instance.getEngine() == null) {
-            instance.setEngine(mVmBackend.getOrCreateIcingConnection(userHandle));
+            if (mMigrationVm != null) {
+                // Migration is active and ongoing. Migration VM remains the primary engine.
+                instance.setEngine(mMigrationVm.getOrCreateIcingConnection(userHandle));
+            } else if (mActiveVm != null) {
+                // Migration is disabled, OR migration is completely finished.
+                // In all these cases, mActiveVm is the primary engine.
+                instance.setEngine(mActiveVm.getOrCreateIcingConnection(userHandle));
+            }
+        }
+
+        // 3. Set the secondary engine ONLY if migration is ongoing
+        if (mMigrationVm != null && instance.getSecondaryEngine() == null) {
+            if (mActiveVm != null) {
+                instance.setSecondaryEngine(mActiveVm.getOrCreateIcingConnection(userHandle));
+            }
         }
 
         instance.reinitializeIfNeeded();
-        return instance.getEngine();
+
+        // 4. Return the primary engine (or fallback if something went wrong)
+        return instance.getEngine() != null ? instance.getEngine() : instance.getSecondaryEngine();
     }
 
     private final class UserInstance {
@@ -801,6 +920,9 @@ public class IsolatedStorageServiceManager {
 
         @GuardedBy("mLock")
         private IIcingSearchEngine mEngineLocked;
+
+        @GuardedBy("mLock")
+        private IIcingSearchEngine mSecondaryEngineLocked;
 
         @GuardedBy("mLock")
         private boolean mRequiresReInitializationLocked = false;
@@ -816,15 +938,29 @@ public class IsolatedStorageServiceManager {
             }
         }
 
+        @Nullable
+        IIcingSearchEngine getSecondaryEngine() {
+            synchronized (mLock) {
+                return mSecondaryEngineLocked;
+            }
+        }
+
         void setEngine(@NonNull IIcingSearchEngine engine) {
             synchronized (mLock) {
                 mEngineLocked = Objects.requireNonNull(engine);
             }
         }
 
+        void setSecondaryEngine(@NonNull IIcingSearchEngine engine) {
+            synchronized (mLock) {
+                mSecondaryEngineLocked = Objects.requireNonNull(engine);
+            }
+        }
+
         void reset() {
             synchronized (mLock) {
                 mEngineLocked = null;
+                mSecondaryEngineLocked = null;
                 mRequiresReInitializationLocked = true;
             }
         }
@@ -834,7 +970,7 @@ public class IsolatedStorageServiceManager {
                 if (!mRequiresReInitializationLocked) {
                     return;
                 }
-                if (mEngineLocked == null) {
+                if (mEngineLocked == null && mSecondaryEngineLocked == null) {
                     Log.e(TAG, "reinitializeIfNeeded: engine is null");
                     return;
                 }
@@ -844,33 +980,46 @@ public class IsolatedStorageServiceManager {
         }
 
         @GuardedBy("mLock")
-        private boolean initializeIcingWithRetryLocked() {
+        private boolean initializeIcingWithRetryLocked(
+                IIcingSearchEngine engine, String engineName) {
             boolean succeeded = false;
             for (int i = 0; i < MAX_ICING_INITIALIZATION_RETRIES; i++) {
-                if (initializeIcingLocked()) {
+                if (initializeIcingLocked(engine)) {
                     succeeded = true;
                     break;
                 }
             }
             if (succeeded) {
-                Log.i(TAG, "successfully initialized icing instance");
+                Log.i(TAG, "successfully initialized icing instance for " + engineName);
             } else {
                 Log.e(
                         TAG,
                         "failed to initialize icing after "
                                 + MAX_ICING_INITIALIZATION_RETRIES
-                                + " retries");
-                // TODO(b/416509382): consider resetting the icing instance
+                                + " retries for "
+                                + engineName);
             }
             return succeeded;
         }
 
         @GuardedBy("mLock")
-        private boolean initializeIcingLocked() {
+        private boolean initializeIcingWithRetryLocked() {
+            boolean succeeded = true;
+            if (mEngineLocked != null) {
+                succeeded &= initializeIcingWithRetryLocked(mEngineLocked, "Primary");
+            }
+            if (mSecondaryEngineLocked != null) {
+                succeeded &= initializeIcingWithRetryLocked(mSecondaryEngineLocked, "Secondary");
+            }
+            return succeeded;
+        }
+
+        @GuardedBy("mLock")
+        private boolean initializeIcingLocked(IIcingSearchEngine engine) {
             boolean succeeded = false;
             try {
                 signalActivityStarts();
-                byte[] resultBytes = mEngineLocked.initialize(mOptions.toByteArray());
+                byte[] resultBytes = engine.initialize(mOptions.toByteArray());
                 InitializeResultProto result = InitializeResultProto.parseFrom(resultBytes);
                 if (result.getStatus().getCode() == StatusProto.Code.OK) {
                     succeeded = true;
@@ -1027,7 +1176,7 @@ public class IsolatedStorageServiceManager {
                     try {
                         UserInstance userInstance = mUserInstancesLocked.get(userHandle);
                         IIcingSearchEngine newEngine =
-                                mVmBackend.getOrCreateIcingConnection(userHandle);
+                                mActiveVm.getOrCreateIcingConnection(userHandle);
                         userInstance.setEngine(newEngine);
                         userInstance.reinitializeIfNeeded();
                     } catch (RemoteException | AppSearchException e) {
@@ -1146,7 +1295,7 @@ public class IsolatedStorageServiceManager {
                                         + " consecutive DOE errors when trying to unlock vm data",
                                 /* tr= */ null);
                     } else {
-                        if (mVmBackend.deleteVm()) {
+                        if (mActiveVm.deleteVm()) {
                             mConsecutiveVmDataUnlockDoeErrorsLocked = 0;
                             LogUtil.criticalError(
                                     TAG,
@@ -1197,6 +1346,20 @@ public class IsolatedStorageServiceManager {
             mVmIsolatedStorageServiceLocked = vmIsolatedStorageService;
         } finally {
             mLock.unlock();
+        }
+    }
+
+    /** Deletes the VM used for migration and sets the migration backend to NONE. */
+    public void deleteMigrationVm() {
+        synchronized (mLock) {
+            if (mMigrationVm != null) {
+                if (mMigrationVm.deleteVm()) {
+                    Log.i(TAG, "Deleted the migration VM");
+                } else {
+                    Log.e(TAG, "Migration VM not deleted");
+                }
+                mMigrationVm = null;
+            }
         }
     }
 }
