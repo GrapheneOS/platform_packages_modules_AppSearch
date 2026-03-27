@@ -1581,6 +1581,7 @@ public class AppSearchImplTest {
                 mAppSearchImpl.getNextPage(
                         "package1",
                         searchResultPage.getNextPageToken(),
+                        /* maxResults= */ Integer.MAX_VALUE,
                         /* logger= */ null,
                         /* callStatsBuilder= */ null);
         assertThat(searchResultPage.getResults()).hasSize(5);
@@ -1593,6 +1594,7 @@ public class AppSearchImplTest {
                 mAppSearchImpl.getNextPage(
                         "package1",
                         searchResultPage.getNextPageToken(),
+                        /* maxResults= */ Integer.MAX_VALUE,
                         /* logger= */ null,
                         /* callStatsBuilder= */ null);
         assertThat(searchResultPage.getResults()).hasSize(2);
@@ -2955,6 +2957,7 @@ public class AppSearchImplTest {
                 mAppSearchImpl.getNextPage(
                         "package1",
                         nextPageToken,
+                        /* maxResults= */ Integer.MAX_VALUE,
                         /* statsBuilder= */ null,
                         /* callStatsBuilder= */ null);
         assertThat(searchResultPage.getResults()).hasSize(1);
@@ -3029,6 +3032,7 @@ public class AppSearchImplTest {
                                 mAppSearchImpl.getNextPage(
                                         "package2",
                                         nextPageToken,
+                                        /* maxResults= */ Integer.MAX_VALUE,
                                         /* statsBuilder= */ null,
                                         /* callStatsBuilder= */ null));
         assertThat(e)
@@ -3041,6 +3045,7 @@ public class AppSearchImplTest {
                 mAppSearchImpl.getNextPage(
                         "package1",
                         nextPageToken,
+                        /* maxResults= */ Integer.MAX_VALUE,
                         /* statsBuilder= */ null,
                         /* callStatsBuilder= */ null);
         assertThat(searchResultPage.getResults()).hasSize(1);
@@ -3109,6 +3114,7 @@ public class AppSearchImplTest {
                 mAppSearchImpl.getNextPage(
                         "package1",
                         nextPageToken,
+                        /* maxResults= */ Integer.MAX_VALUE,
                         /* statsBuilder= */ null,
                         /* callStatsBuilder= */ null);
         assertThat(searchResultPage.getResults()).hasSize(1);
@@ -3182,6 +3188,7 @@ public class AppSearchImplTest {
                                 mAppSearchImpl.getNextPage(
                                         "package2",
                                         nextPageToken,
+                                        /* maxResults= */ Integer.MAX_VALUE,
                                         /* statsBuilder= */ null,
                                         /* callStatsBuilder= */ null));
         assertThat(e)
@@ -3194,6 +3201,7 @@ public class AppSearchImplTest {
                 mAppSearchImpl.getNextPage(
                         "package1",
                         nextPageToken,
+                        /* maxResults= */ Integer.MAX_VALUE,
                         /* statsBuilder= */ null,
                         /* callStatsBuilder= */ null);
         assertThat(searchResultPage.getResults()).hasSize(1);
@@ -3272,6 +3280,7 @@ public class AppSearchImplTest {
                                 mAppSearchImpl.getNextPage(
                                         "package1",
                                         nextPageToken,
+                                        /* maxResults= */ Integer.MAX_VALUE,
                                         /* statsBuilder= */ null,
                                         /* callStatsBuilder= */ null));
         assertThat(e)
@@ -3414,6 +3423,7 @@ public class AppSearchImplTest {
                 mAppSearchImpl.getNextPage(
                         "package1",
                         nextPageToken,
+                        /* maxResults= */ Integer.MAX_VALUE,
                         /* statsBuilder= */ null,
                         /* callStatsBuilder= */ null);
         assertThat(searchResultPage.getResults()).hasSize(1);
@@ -3491,6 +3501,7 @@ public class AppSearchImplTest {
                                 mAppSearchImpl.getNextPage(
                                         "package1",
                                         nextPageToken,
+                                        /* maxResults= */ Integer.MAX_VALUE,
                                         /* statsBuilder= */ null,
                                         /* callStatsBuilder= */ null));
         assertThat(e)
@@ -3575,6 +3586,7 @@ public class AppSearchImplTest {
                 mAppSearchImpl.getNextPage(
                         "package1",
                         nextPageToken,
+                        /* maxResults= */ Integer.MAX_VALUE,
                         /* statsBuilder= */ null,
                         /* callStatsBuilder= */ null);
         assertThat(searchResultPage.getResults()).hasSize(1);
@@ -3657,6 +3669,7 @@ public class AppSearchImplTest {
                                 mAppSearchImpl.getNextPage(
                                         "package1",
                                         nextPageToken,
+                                        /* maxResults= */ Integer.MAX_VALUE,
                                         /* statsBuilder= */ null,
                                         /* callStatsBuilder= */ null));
         assertThat(e.getResultCode()).isEqualTo(RESULT_ABORTED);
@@ -3736,6 +3749,7 @@ public class AppSearchImplTest {
                 mAppSearchImpl.getNextPage(
                         "package1",
                         nextPageToken,
+                        /* maxResults= */ Integer.MAX_VALUE,
                         /* statsBuilder= */ null,
                         /* callStatsBuilder= */ null);
         assertThat(searchResultPage2.getResults()).isEmpty();
@@ -6481,6 +6495,7 @@ public class AppSearchImplTest {
                         mAppSearchImpl.getNextPage(
                                 "package",
                                 /* nextPageToken= */ 1L,
+                                /* maxResults= */ Integer.MAX_VALUE,
                                 /* statsBuilder= */ null,
                                 /* callStatsBuilder= */ null));
 

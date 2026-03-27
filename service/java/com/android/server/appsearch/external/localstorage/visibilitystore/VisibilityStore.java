@@ -437,6 +437,7 @@ public class VisibilityStore {
                     mAppSearchImpl.getNextPage(
                             VISIBILITY_PACKAGE_NAME,
                             searchResultPage.getNextPageToken(),
+                            /* maxResults= */ Integer.MAX_VALUE,
                             /* queryStatsBuilder= */ null,
                             callStatsBuilder);
             searchResults = searchResultPage.getResults();

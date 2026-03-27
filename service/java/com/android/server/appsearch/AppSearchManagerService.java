@@ -2525,6 +2525,7 @@ public class AppSearchManagerService extends SystemService {
                             instance.getAppSearchImpl().getNextPage(
                                     callingPackageName,
                                     request.getNextPageToken(),
+                                    request.getMaxResultsToRetrieveFromPage(),
                                     statsBuilder,
                                     callStatsBuilder);
                     if (request.isForEnterprise()) {
@@ -2545,6 +2546,7 @@ public class AppSearchManagerService extends SystemService {
                             failedResult));
                 } finally {
                     if (instance != null) {
+                        // TODO(b/500717883) Update logger stats after client-side pagination
                         int estimatedBinderLatencyMillis = 2 * (int) (totalLatencyStartTimeMillis
                                 - request.getBinderCallStartTimeMillis());
                         long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
@@ -2749,6 +2751,7 @@ public class AppSearchManagerService extends SystemService {
                             searchResultPage = instance.getAppSearchImpl().getNextPage(
                                     callingPackageName,
                                     searchResultPage.getNextPageToken(),
+                                    /*maxResults=*/ Integer.MAX_VALUE,
                                     /* queryStatsBuilder= */ null,
                                     callStatsBuilder);
                         }
@@ -4274,6 +4277,7 @@ public class AppSearchManagerService extends SystemService {
                                 .getNextPage(
                                         mContext.getPackageName(),
                                         searchResultPage.getNextPageToken(),
+                                        /*maxResults=*/ Integer.MAX_VALUE,
                                         statsBuilder,
                                         /*callStatsBuilder=*/null);
                 statsList.add(statsBuilder.build());

@@ -632,7 +632,8 @@ public class AppSearchManagerServiceTest {
                 AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
                 DATABASE_NAME, /* nextPageToken= */ 0,
                 AppSearchSchema.StringPropertyConfig.JOINABLE_VALUE_TYPE_QUALIFIED_ID, mUserHandle,
-                BINDER_CALL_START_TIME, /* isForEnterprise= */ false), callback);
+                BINDER_CALL_START_TIME, /* isForEnterprise= */ false,
+                /* maxResultsToRetrieveFromPage= */Integer.MAX_VALUE), callback);
         assertThat(callback.get().getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
         verifyCallStats(
                 mContext.getPackageName(), DATABASE_NAME, CallStats.CALL_TYPE_GET_NEXT_PAGE, callReceivedTimestampMillis);
@@ -655,7 +656,8 @@ public class AppSearchManagerServiceTest {
                 AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
                 /* databaseName= */ null, /* nextPageToken= */ 0,
                 AppSearchSchema.StringPropertyConfig.JOINABLE_VALUE_TYPE_QUALIFIED_ID, mUserHandle,
-                BINDER_CALL_START_TIME, /* isForEnterprise= */ false), callback);
+                BINDER_CALL_START_TIME, /* isForEnterprise= */ false,
+                /* maxResultsToRetrieveFromPage= */Integer.MAX_VALUE), callback);
         assertThat(callback.get().getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
         verifyCallStats(mContext.getPackageName(), CallStats.CALL_TYPE_GLOBAL_GET_NEXT_PAGE, callReceivedTimestampMillis);
         // getNextPage also logs QueryStats
@@ -1544,7 +1546,8 @@ public class AppSearchManagerServiceTest {
                 AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
                 /* databaseName= */ null,/* nextPageToken= */ 0,
                 AppSearchSchema.StringPropertyConfig.JOINABLE_VALUE_TYPE_QUALIFIED_ID, mUserHandle,
-                BINDER_CALL_START_TIME, /* isForEnterprise= */ true), callback);
+                BINDER_CALL_START_TIME, /* isForEnterprise= */ true,
+                /* maxResultsToRetrieveFromPage= */Integer.MAX_VALUE), callback);
         AppSearchResult<SearchResultPage> result =
                 (AppSearchResult<SearchResultPage>) callback.get();
         assertThat(result.getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
@@ -2151,7 +2154,8 @@ public class AppSearchManagerServiceTest {
                 DATABASE_NAME,
                 /* nextPageToken= */ 0,
                 AppSearchSchema.StringPropertyConfig.JOINABLE_VALUE_TYPE_QUALIFIED_ID, mUserHandle,
-                BINDER_CALL_START_TIME, /* isForEnterprise= */ false), callback);
+                BINDER_CALL_START_TIME, /* isForEnterprise= */ false,
+                /* maxResultsToRetrieveFromPage= */Integer.MAX_VALUE), callback);
         verifyCallResult(resultCode, CallStats.CALL_TYPE_GET_NEXT_PAGE, callback.get());
     }
 
@@ -2161,7 +2165,8 @@ public class AppSearchManagerServiceTest {
                 AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
                 /* databaseName= */ null, /* nextPageToken= */ 0,
                 AppSearchSchema.StringPropertyConfig.JOINABLE_VALUE_TYPE_QUALIFIED_ID, mUserHandle,
-                BINDER_CALL_START_TIME, /* isForEnterprise= */ false), callback);
+                BINDER_CALL_START_TIME, /* isForEnterprise= */ false,
+                /* maxResultsToRetrieveFromPage= */Integer.MAX_VALUE), callback);
         verifyCallResult(resultCode, CallStats.CALL_TYPE_GLOBAL_GET_NEXT_PAGE, callback.get());
     }
 
