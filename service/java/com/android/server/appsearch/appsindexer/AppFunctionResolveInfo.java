@@ -200,7 +200,7 @@ public class AppFunctionResolveInfo {
                 }
             } catch (PackageManager.NameNotFoundException e) {
                 if (LogUtil.DEBUG) {
-                    Log.d(TAG, "Failed to get app level schema property for: " + mPackageName, e);
+                    Log.d(TAG, "Failed to get app level schema property for: " + mPackageName);
                 }
             }
         }
