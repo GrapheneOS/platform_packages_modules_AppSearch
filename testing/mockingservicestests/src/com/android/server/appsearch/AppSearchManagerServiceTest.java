@@ -43,7 +43,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -54,6 +53,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import android.Manifest;
+import android.aiseal.AiSealManager;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.AlarmManager;
@@ -1643,6 +1643,9 @@ public class AppSearchManagerServiceTest {
     }
 
     @Test
+    // Disable test when AiSeal flag enabled as isAiSealEnabled returns
+    // true making IsolatedStorage available.
+    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_AISEAL_ISOLATED_STORAGE)
     public void testIsolatedStorageNotAvailable() throws Exception {
         Context context = ApplicationProvider.getApplicationContext();
         ServiceAppSearchConfig appSearchConfig =
@@ -2519,7 +2522,23 @@ public class AppSearchManagerServiceTest {
             if (Context.VIRTUALIZATION_SERVICE.equals(name) && !isIsolatedStorageAvailable) {
                 return null;
             }
+            // Mock AiSeal unavailability when isolated storage is disabled to ensure tests fall
+            // back to local Icing properly.
+            if ("aiseal".equals(name) && !isIsolatedStorageAvailable) {
+                return null;
+            }
             return super.getSystemService(name);
+        }
+
+        @Nullable
+        @Override
+        public String getSystemServiceName(Class<?> serviceClass) {
+            // AiSealManager is a new service and isn't inherently mapped to a string name in the
+            // mock ContextWrapper. We map it here explicitly so that our tests can intercept it.
+            if (AiSealManager.class.equals(serviceClass)) {
+                return "aiseal";
+            }
+            return super.getSystemServiceName(serviceClass);
         }
     };
 

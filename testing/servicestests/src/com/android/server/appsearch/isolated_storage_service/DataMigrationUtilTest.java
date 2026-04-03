@@ -136,6 +136,7 @@ public class DataMigrationUtilTest {
 
     private static class TestIcingSearchEngine extends IcingSearchEngine {
         private BatchPutResultProto mBatchPutResultProto = null;
+
         /**
          * @throws IllegalStateException if IcingSearchEngine fails to be created
          */
@@ -295,7 +296,6 @@ public class DataMigrationUtilTest {
         assertThat(batchResultBuilder.build().getFailures()).isEmpty();
     }
 
-
     @Before
     public void setUp() throws Exception {
         mContext = ApplicationProvider.getApplicationContext();
@@ -328,7 +328,6 @@ public class DataMigrationUtilTest {
         mVmIcingSearchEngine.close();
     }
 
-
     @Test
     public void testNeedDataMigration() throws Exception {
         File appSearchDir = mTemporaryFolder.newFolder("appsearch");
@@ -354,8 +353,14 @@ public class DataMigrationUtilTest {
         File icingVersion = new File(appSearchDir, "icing/version");
 
         assertThat(icingVersion.exists()).isTrue();
-        assertThat(DataMigrationUtil.needDataMigration(mContext, mUserHandle))
-                .isEqualTo(DataMigrationUtil.MIGRATION_TO_AEGIS_NEEDED);
+        assertThat(
+                        DataMigrationUtil.needDataMigration(
+                                mContext, mUserHandle, /* isAiSealEnabled= */ false))
+                .isEqualTo(DataMigrationUtil.MIGRATE_HOST_TO_VM);
+        assertThat(
+                        DataMigrationUtil.needDataMigration(
+                                mContext, mUserHandle, /* isAiSealEnabled= */ true))
+                .isEqualTo(DataMigrationUtil.MIGRATE_HOST_TO_VM);
     }
 
     @Test
@@ -382,13 +387,19 @@ public class DataMigrationUtilTest {
                 ALWAYS_OPTIMIZE);
         File icingVersion = new File(appSearchDir, "icing/version");
         File dataMigrationStatusFile =
-                new File(appSearchDir, DataMigrationUtil.DATA_MIGRATION_STATUS_FILE);
+                new File(appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
         dataMigrationStatusFile.createNewFile();
 
         assertThat(dataMigrationStatusFile.exists()).isTrue();
         assertThat(icingVersion.exists()).isTrue();
-        assertThat(DataMigrationUtil.needDataMigration(mContext, mUserHandle))
-                .isEqualTo(DataMigrationUtil.MIGRATION_TO_AEGIS_NEEDED);
+        assertThat(
+                        DataMigrationUtil.needDataMigration(
+                                mContext, mUserHandle, /* isAiSealEnabled= */ false))
+                .isEqualTo(DataMigrationUtil.MIGRATE_HOST_TO_VM);
+        assertThat(
+                        DataMigrationUtil.needDataMigration(
+                                mContext, mUserHandle, /* isAiSealEnabled= */ true))
+                .isEqualTo(DataMigrationUtil.MIGRATE_HOST_TO_VM);
     }
 
     @Test
@@ -408,7 +419,65 @@ public class DataMigrationUtilTest {
 
         assertThat(icingDir.exists()).isTrue();
         assertThat(icingVersion.exists()).isFalse();
-        assertThat(DataMigrationUtil.needDataMigration(mContext, mUserHandle))
+        assertThat(
+                        DataMigrationUtil.needDataMigration(
+                                mContext, mUserHandle, /* isAiSealEnabled= */ false))
+                .isEqualTo(DataMigrationUtil.MIGRATION_COMPLETED);
+        assertThat(
+                        DataMigrationUtil.needDataMigration(
+                                mContext, mUserHandle, /* isAiSealEnabled= */ true))
+                .isEqualTo(DataMigrationUtil.MIGRATION_COMPLETED);
+    }
+
+    @Test
+    public void testNeedDataMigrationToAiseal() throws Exception {
+        File appSearchDir = mTemporaryFolder.newFolder("appsearch");
+        AppSearchEnvironmentFactory.setEnvironmentInstanceForTest(
+                new FrameworkAppSearchEnvironment() {
+                    @Override
+                    public File getAppSearchDir(
+                            @NonNull Context unused, @NonNull UserHandle userHandle) {
+                        return appSearchDir;
+                    }
+                });
+
+        File aegisMigrationStatusFile =
+                new File(appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
+        aegisMigrationStatusFile.createNewFile();
+
+        assertThat(
+                        DataMigrationUtil.needDataMigration(
+                                mContext, mUserHandle, /* isAiSealEnabled= */ true))
+                .isEqualTo(DataMigrationUtil.MIGRATE_AEGIS_TO_AISEAL);
+        assertThat(
+                        DataMigrationUtil.needDataMigration(
+                                mContext, mUserHandle, /* isAiSealEnabled= */ false))
+                .isEqualTo(DataMigrationUtil.MIGRATION_COMPLETED);
+    }
+
+    @Test
+    public void testNeedDataMigrationToAegis() throws Exception {
+        File appSearchDir = mTemporaryFolder.newFolder("appsearch");
+        AppSearchEnvironmentFactory.setEnvironmentInstanceForTest(
+                new FrameworkAppSearchEnvironment() {
+                    @Override
+                    public File getAppSearchDir(
+                            @NonNull Context unused, @NonNull UserHandle userHandle) {
+                        return appSearchDir;
+                    }
+                });
+
+        File aisealMigrationStatusFile =
+                new File(appSearchDir, DataMigrationUtil.AISEAL_MIGRATION_FILE);
+        aisealMigrationStatusFile.createNewFile();
+
+        assertThat(
+                        DataMigrationUtil.needDataMigration(
+                                mContext, mUserHandle, /* isAiSealEnabled= */ false))
+                .isEqualTo(DataMigrationUtil.MIGRATE_AISEAL_TO_AEGIS);
+        assertThat(
+                        DataMigrationUtil.needDataMigration(
+                                mContext, mUserHandle, /* isAiSealEnabled= */ true))
                 .isEqualTo(DataMigrationUtil.MIGRATION_COMPLETED);
     }
 
@@ -417,7 +486,7 @@ public class DataMigrationUtilTest {
         File appSearchDir = mTemporaryFolder.newFolder("appsearch");
         File icingDir = new File(appSearchDir, "icing");
         File dataMigrationStatusFile =
-                new File(appSearchDir, DataMigrationUtil.DATA_MIGRATION_STATUS_FILE);
+                new File(appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
         AppSearchEnvironmentFactory.setEnvironmentInstanceForTest(
                 new FrameworkAppSearchEnvironment() {
                     @Override
@@ -452,7 +521,8 @@ public class DataMigrationUtilTest {
                         appSearchImpl,
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
         assertThat(appSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
@@ -517,7 +587,7 @@ public class DataMigrationUtilTest {
         File appSearchDir = mTemporaryFolder.newFolder("appsearch");
         File icingDir = new File(appSearchDir, "icing");
         File dataMigrationStatusFile =
-                new File(appSearchDir, DataMigrationUtil.DATA_MIGRATION_STATUS_FILE);
+                new File(appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
         AppSearchEnvironmentFactory.setEnvironmentInstanceForTest(
                 new FrameworkAppSearchEnvironment() {
                     @Override
@@ -558,7 +628,8 @@ public class DataMigrationUtilTest {
                         appSearchImpl,
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
         assertThat(appSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
@@ -623,7 +694,7 @@ public class DataMigrationUtilTest {
         File appSearchDir = mTemporaryFolder.newFolder("appsearch");
         File icingDir = new File(appSearchDir, "icing");
         File dataMigrationStatusFile =
-                new File(appSearchDir, DataMigrationUtil.DATA_MIGRATION_STATUS_FILE);
+                new File(appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
         AppSearchEnvironmentFactory.setEnvironmentInstanceForTest(
                 new FrameworkAppSearchEnvironment() {
                     @Override
@@ -661,7 +732,8 @@ public class DataMigrationUtilTest {
                         appSearchImpl,
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
         assertThat(appSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
@@ -751,7 +823,7 @@ public class DataMigrationUtilTest {
         //
         // 1st failed try to do data migration.
         //
-        StatusProto.Code internalErrorCode =  StatusProto.Code.INTERNAL;
+        StatusProto.Code internalErrorCode = StatusProto.Code.INTERNAL;
         TestIcingSearchEngine icingSearchEngine = (TestIcingSearchEngine) mVmIcingSearchEngine;
         icingSearchEngine.setBatchPutResultProto(
                 BatchPutResultProto.newBuilder()
@@ -764,7 +836,8 @@ public class DataMigrationUtilTest {
                         appSearchImpl,
                         icingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
 
         // check stats
         assertThat(appSearchImpl.isVMEnabled()).isFalse();
@@ -845,7 +918,8 @@ public class DataMigrationUtilTest {
                         appSearchImpl,
                         icingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
 
         // check stats
         assertThat(appSearchImpl.isVMEnabled()).isFalse();
@@ -887,7 +961,8 @@ public class DataMigrationUtilTest {
                         appSearchImpl,
                         icingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
 
         // check stats
         assertThat(appSearchImpl.isVMEnabled()).isTrue();
@@ -933,7 +1008,8 @@ public class DataMigrationUtilTest {
                         mAppSearchImpl,
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
         assertThat(mAppSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
@@ -990,7 +1066,8 @@ public class DataMigrationUtilTest {
                 appSearchImpl,
                 mVmIcingSearchEngine,
                 /* enableVm= */ true,
-                /* logger= */ null);
+                /* logger= */ null,
+                DataMigrationUtil.AEGIS_MIGRATION_FILE);
         assertThat(appSearchImpl.isVMEnabled()).isTrue();
 
         // Check AppSearchImpl after migration
@@ -1017,7 +1094,7 @@ public class DataMigrationUtilTest {
         File appSearchDir = mTemporaryFolder.newFolder("appsearch");
         File icingDir = new File(appSearchDir, "icing");
         File dataMigrationStatusFile =
-                new File(appSearchDir, DataMigrationUtil.DATA_MIGRATION_STATUS_FILE);
+                new File(appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
         AppSearchEnvironmentFactory.setEnvironmentInstanceForTest(
                 new FrameworkAppSearchEnvironment() {
                     @Override
@@ -1050,7 +1127,8 @@ public class DataMigrationUtilTest {
                         appSearchImpl,
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
 
         int okStatusCode = StatusProto.Code.OK.getNumber();
         assertThat(appSearchImpl.isVMEnabled()).isTrue();
@@ -1115,7 +1193,8 @@ public class DataMigrationUtilTest {
                 mAppSearchImpl,
                 mVmIcingSearchEngine,
                 /* enableVm= */ true,
-                /* logger= */ null);
+                /* logger= */ null,
+                DataMigrationUtil.AEGIS_MIGRATION_FILE);
         assertThat(mAppSearchImpl.useDatabaseScopedSchemaOperations()).isTrue();
 
         Map<String, SchemaTypeConfigProto> schemaTypesAfterMigration =
@@ -1173,7 +1252,8 @@ public class DataMigrationUtilTest {
                 mAppSearchImpl,
                 mVmIcingSearchEngine,
                 /* enableVm= */ true,
-                /* logger= */ null);
+                /* logger= */ null,
+                DataMigrationUtil.AEGIS_MIGRATION_FILE);
         assertThat(mAppSearchImpl.useDatabaseScopedSchemaOperations()).isTrue();
 
         // Set another new schema after migration.
@@ -1251,7 +1331,8 @@ public class DataMigrationUtilTest {
                 mAppSearchImpl,
                 mVmIcingSearchEngine,
                 /* enableVm= */ true,
-                /* logger= */ null);
+                /* logger= */ null,
+                DataMigrationUtil.AEGIS_MIGRATION_FILE);
         assertThat(mAppSearchImpl.useDatabaseScopedSchemaOperations()).isTrue();
 
         // Set the same schema after migration.
@@ -1288,7 +1369,8 @@ public class DataMigrationUtilTest {
                         mAppSearchImpl,
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
 
         assertThat(stats.getDataMigrationStatus()).isEqualTo(okStatus);
         assertThat(stats.getVMInitStatus()).isEqualTo(okStatus);
@@ -1358,7 +1440,8 @@ public class DataMigrationUtilTest {
                         mAppSearchImpl,
                         destIcing,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
 
         assertThat(stats.getDataMigrationStatus()).isEqualTo(okStatus);
         assertThat(stats.getVMInitStatus()).isEqualTo(okStatus);
@@ -1407,7 +1490,8 @@ public class DataMigrationUtilTest {
                         mAppSearchImpl,
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
         assertThat(mAppSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
@@ -1491,7 +1575,8 @@ public class DataMigrationUtilTest {
                         mAppSearchImpl,
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
         assertThat(mAppSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
@@ -1533,7 +1618,8 @@ public class DataMigrationUtilTest {
                         mAppSearchImpl,
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
-                        /* logger= */ null);
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
         assertThat(mAppSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
