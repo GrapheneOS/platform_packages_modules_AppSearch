@@ -227,9 +227,9 @@ public final class AppSearchImpl implements Closeable {
     @VisibleForTesting
     IcingSearchEngineInterface mIcingSearchEngineLocked;
 
-    private boolean mResetVisibilityStore;
+    private boolean mIsVMEnabled;
 
-    @NonNull private final LaunchVmFeatures mLaunchVmFeatures;
+    private boolean mResetVisibilityStore;
 
     private boolean mIsIcingSchemaDatabaseEnabled;
 
@@ -346,30 +346,45 @@ public final class AppSearchImpl implements Closeable {
      * <p>Instead, logger instance needs to be passed to each individual method, like create, query
      * and putDocument.
      *
-     * @param icingDir The directory where AppSearch data should be stored.
-     * @param config The configuration for AppSearch.
-     * @param appSearchUserPlugins Optional plugins and instrumentation builders (such as stats
-     *     collectors, visibility checkers, or a mock search engine) to enhance or monitor the
-     *     engine's behavior. If no extensions are needed, pass {@link AppSearchUserPlugins#EMPTY}.
-     * @param optimizeStrategy The strategy to use for deciding when to trigger database
-     *     optimization.
-     * @throws AppSearchException if error occurs during initialization.
+     * @param initStatsBuilder collects stats for initialization if provided.
+     * @param visibilityChecker The {@link VisibilityChecker} that check whether the caller has
+     *     access to aa specific schema. Pass null will lost that ability and global querier could
+     *     only get their own data.
+     * @param icingSearchEngine the underlying icing instance to use. If not provided, a new {@link
+     *     IcingSearchEngine} instance will be created and used.
      */
-
-    // Functional interface parameters should be last to improve Kotlin interoperability;
     public static @NonNull AppSearchImpl create(
             @NonNull File icingDir,
             @NonNull AppSearchConfig config,
-            @NonNull AppSearchUserPlugins appSearchUserPlugins,
+            InitializeStats.@Nullable Builder initStatsBuilder,
+            CallStats.@Nullable Builder callStatsBuilder,
+            @Nullable VisibilityChecker visibilityChecker,
+            @Nullable RevocableFileDescriptorStore revocableFileDescriptorStore,
+            @Nullable IcingSearchEngineInterface icingSearchEngine,
             @NonNull OptimizeStrategy optimizeStrategy)
             throws AppSearchException {
-        return new AppSearchImpl(icingDir, config, appSearchUserPlugins, optimizeStrategy);
+        return new AppSearchImpl(
+                icingDir,
+                config,
+                initStatsBuilder,
+                callStatsBuilder,
+                visibilityChecker,
+                revocableFileDescriptorStore,
+                icingSearchEngine,
+                optimizeStrategy);
     }
 
+    /**
+     * @param initStatsBuilder collects stats for initialization if provided.
+     */
     private AppSearchImpl(
             @NonNull File icingDir,
             @NonNull AppSearchConfig config,
-            @NonNull AppSearchUserPlugins appSearchUserPlugins,
+            InitializeStats.@Nullable Builder initStatsBuilder,
+            CallStats.@Nullable Builder callStatsBuilder,
+            @Nullable VisibilityChecker visibilityChecker,
+            @Nullable RevocableFileDescriptorStore revocableFileDescriptorStore,
+            @Nullable IcingSearchEngineInterface icingSearchEngine,
             @NonNull OptimizeStrategy optimizeStrategy)
             throws AppSearchException {
         Objects.requireNonNull(icingDir);
@@ -381,11 +396,8 @@ public final class AppSearchImpl implements Closeable {
         mBlobFilesDir = new File(icingDir, "blob_dir/blob_files");
         mConfig = Objects.requireNonNull(config);
         mOptimizeStrategy = Objects.requireNonNull(optimizeStrategy);
-        Objects.requireNonNull(appSearchUserPlugins);
-        mVisibilityCheckerLocked = appSearchUserPlugins.getVisibilityChecker();
-        mRevocableFileDescriptorStore = appSearchUserPlugins.getRevocableFileDescriptorStore();
-        CallStats.Builder callStatsBuilder = appSearchUserPlugins.getCallStatsBuilder();
-        InitializeStats.Builder initStatsBuilder = appSearchUserPlugins.getInitStatsBuilder();
+        mVisibilityCheckerLocked = visibilityChecker;
+        mRevocableFileDescriptorStore = revocableFileDescriptorStore;
         mNeedsPersistToDisk.set(false);
 
         // By default, we don't perform any retries.
@@ -395,17 +407,17 @@ public final class AppSearchImpl implements Closeable {
         long javaLockAcquisitionEndTimeMillis = 0;
         mReadWriteLock.writeLock().lock();
         try {
-            mLaunchVmFeatures = appSearchUserPlugins.getLaunchVmFeatures();
             javaLockAcquisitionEndTimeMillis = SystemClock.elapsedRealtime();
             // We synchronize here because we don't want to call IcingSearchEngine.initialize() more
             // than once. It's unnecessary and can be a costly operation.
-            if (appSearchUserPlugins.getIcingSearchEngine() == null) {
+            if (icingSearchEngine == null) {
+                mIsVMEnabled = false;
                 if (Flags.enableInitializationRetriesBeforeReset()) {
                     maxInitRetries = 2;
                 }
                 IcingSearchEngineOptions options =
                         mConfig.toIcingSearchEngineOptions(
-                                icingDir.getAbsolutePath(), mLaunchVmFeatures.isVmEnabled());
+                                icingDir.getAbsolutePath(), mIsVMEnabled);
                 LogUtil.piiTrace(TAG, "Constructing IcingSearchEngine, request", options);
                 mIcingSearchEngineLocked = new IcingSearchEngine(options);
                 mIsIcingSchemaDatabaseEnabled = options.getEnableSchemaDatabase();
@@ -414,12 +426,12 @@ public final class AppSearchImpl implements Closeable {
                         "Constructing IcingSearchEngine, response",
                         Objects.hashCode(mIcingSearchEngineLocked));
             } else {
-                mIcingSearchEngineLocked = appSearchUserPlugins.getIcingSearchEngine();
+                mIcingSearchEngineLocked = icingSearchEngine;
+                mIsVMEnabled = true;
                 mIsIcingSchemaDatabaseEnabled = true;
                 maxInitRetries = 2;
             }
-            mResetVisibilityStore =
-                    Flags.enableResetVisibilityStore() || mLaunchVmFeatures.isVmEnabled();
+            mResetVisibilityStore = Flags.enableResetVisibilityStore() || mIsVMEnabled;
 
             // The core initialization procedure. If any part of this fails, we bail into
             // resetLocked(), deleting all data (but hopefully allowing AppSearchImpl to come up).
@@ -461,12 +473,11 @@ public final class AppSearchImpl implements Closeable {
                                     statusProtoToResultCode(initializeResultProto.getStatus()))
                             // TODO(b/173532925) how to get DeSyncs value
                             .setHasDeSync(false)
-                            .setLaunchVmEnabled(mLaunchVmFeatures.isVmEnabled())
-                            .setLaunchAiSealEnabled(mLaunchVmFeatures.isAiSealEnabled())
+                            .setLaunchVMEnabled(mIsVMEnabled)
                             .addGetVmLatencyMillis(initializeResultProto.getGetVmLatencyMs());
                     AppSearchLoggerHelper.copyNativeStats(
                             initializeResultProto.getInitializeStats(), initStatsBuilder);
-                    if (isVmEnabled()) {
+                    if (isVMEnabled()) {
                         // TODO(b/415387509): Add an actual atom field to capture this value.
                         // Hack to propagate the failure cause early
                         // Store value in IcuDataStatus because that field doesn't matter in
@@ -752,8 +763,8 @@ public final class AppSearchImpl implements Closeable {
     }
 
     /** Returns whether pVM is enabled in this AppSearchImpl instance. */
-    public boolean isVmEnabled() {
-        return mLaunchVmFeatures.isVmEnabled();
+    public boolean isVMEnabled() {
+        return mIsVMEnabled;
     }
 
     /** Returns whether this AppSearchImpl instance should use database-scoped set and get schema */
@@ -762,24 +773,22 @@ public final class AppSearchImpl implements Closeable {
     }
 
     public boolean enableEarlySetSchemaExit() {
-        // isAiSealEnabled will only be true if isVmEnabled is true, only verify isVmEnabled should
-        // be sufficient.
-        return Flags.enableEarlySetSchemaExit() || isVmEnabled();
+        return Flags.enableEarlySetSchemaExit() || isVMEnabled();
     }
 
     /** Atomic method to set a new icing search engine and return the previous engine. */
     @GuardedBy("mReadWriteLock")
     public @NonNull IcingSearchEngineInterface swapIcingSearchEngineLocked(
-            @NonNull IcingSearchEngineInterface icingSearchEngineLocked, boolean isVm1Enabled) {
+            @NonNull IcingSearchEngineInterface icingSearchEngineLocked, boolean isVmEnabled) {
         Objects.requireNonNull(icingSearchEngineLocked);
         mReadWriteLock.writeLock().lock();
         try {
             IcingSearchEngineInterface previousIcingSearchEngine = mIcingSearchEngineLocked;
             mIcingSearchEngineLocked = icingSearchEngineLocked;
-            mLaunchVmFeatures.setVmEnabled(isVm1Enabled);
+            mIsVMEnabled = isVmEnabled;
             mIsIcingSchemaDatabaseEnabled =
-                    Flags.enableDatabaseScopedSchemaOperations() || isVm1Enabled;
-            mResetVisibilityStore = Flags.enableResetVisibilityStore() || isVm1Enabled;
+                    Flags.enableDatabaseScopedSchemaOperations() || isVmEnabled;
+            mResetVisibilityStore = Flags.enableResetVisibilityStore() || isVmEnabled;
             return previousIcingSearchEngine;
         } finally {
             mReadWriteLock.writeLock().unlock();
@@ -885,8 +894,7 @@ public final class AppSearchImpl implements Closeable {
                         .setLastBlockingOperation(mLastReadOrWriteOperationLocked)
                         .setLastBlockingOperationLatencyMillis(
                                 mLastReadOrWriteOperationLatencyMillisLocked)
-                        .setLaunchVmEnabled(mLaunchVmFeatures.isVmEnabled())
-                        .setLaunchAiSealEnabled(mLaunchVmFeatures.isAiSealEnabled());
+                        .setLaunchVMEnabled(mIsVMEnabled);
             }
             if (mObserverManager.isPackageObserved(packageName)) {
                 if (useDatabaseScopedSchemaOperations()) {
@@ -2025,8 +2033,7 @@ public final class AppSearchImpl implements Closeable {
                 PutDocumentStats.Builder pStatsBuilder =
                         statsBuilders
                                 .get(i)
-                                .setLaunchVmEnabled(mLaunchVmFeatures.isVmEnabled())
-                                .setLaunchAiSealEnabled(mLaunchVmFeatures.isAiSealEnabled())
+                                .setLaunchVMEnabled(mIsVMEnabled)
                                 .setJavaLockAcquisitionLatencyMillis(
                                         (int)
                                                 (javaLockAcquisitionEndTimeMillis
@@ -2200,8 +2207,7 @@ public final class AppSearchImpl implements Closeable {
         if (logger != null) {
             pStatsBuilder =
                     new PutDocumentStats.Builder(packageName, databaseName)
-                            .setLaunchVmEnabled(mLaunchVmFeatures.isVmEnabled())
-                            .setLaunchAiSealEnabled(mLaunchVmFeatures.isAiSealEnabled());
+                            .setLaunchVMEnabled(mIsVMEnabled);
         }
         long totalLatencyStartMillis = SystemClock.elapsedRealtime();
         long javaLockAcquisitionEndTimeMillis = 0;
@@ -3320,8 +3326,7 @@ public final class AppSearchImpl implements Closeable {
                         new QueryStats.Builder(QueryStats.VISIBILITY_SCOPE_LOCAL, packageName)
                                 .setDatabase(databaseName)
                                 .setSearchSourceLogTag(searchSpec.getSearchSourceLogTag())
-                                .setLaunchVmEnabled(mLaunchVmFeatures.isVmEnabled())
-                                .setLaunchAiSealEnabled(mLaunchVmFeatures.isAiSealEnabled())
+                                .setLaunchVMEnabled(mIsVMEnabled)
                                 .setLastBlockingOperation(mLastWriteOperationLocked)
                                 .setLastBlockingOperationLatencyMillis(
                                         mLastWriteOperationLatencyMillisLocked)
@@ -3417,8 +3422,7 @@ public final class AppSearchImpl implements Closeable {
                                         QueryStats.VISIBILITY_SCOPE_GLOBAL,
                                         callerAccess.getCallingPackageName())
                                 .setSearchSourceLogTag(searchSpec.getSearchSourceLogTag())
-                                .setLaunchVmEnabled(mLaunchVmFeatures.isVmEnabled())
-                                .setLaunchAiSealEnabled(mLaunchVmFeatures.isAiSealEnabled())
+                                .setLaunchVMEnabled(mIsVMEnabled)
                                 .setLastBlockingOperation(mLastWriteOperationLocked)
                                 .setLastBlockingOperationLatencyMillis(
                                         mLastWriteOperationLatencyMillisLocked)
@@ -3522,10 +3526,10 @@ public final class AppSearchImpl implements Closeable {
         // All processes are counted in rewriteSearchSpecLatencyMillis
         long rewriteSearchSpecLatencyStartMillis = SystemClock.elapsedRealtime();
         SearchSpecProto finalSearchSpec =
-                searchSpecToProtoConverter.toSearchSpecProto(mLaunchVmFeatures.isVmEnabled());
+                searchSpecToProtoConverter.toSearchSpecProto(mIsVMEnabled);
         ResultSpecProto finalResultSpec =
                 searchSpecToProtoConverter.toResultSpecProto(
-                        mNamespaceCacheLocked, mSchemaCacheLocked, mLaunchVmFeatures.isVmEnabled());
+                        mNamespaceCacheLocked, mSchemaCacheLocked, mIsVMEnabled);
         ScoringSpecProto scoringSpec = searchSpecToProtoConverter.toScoringSpecProto();
         if (sStatsBuilder != null) {
             sStatsBuilder.setRewriteSearchSpecLatencyMillis(
@@ -3880,8 +3884,7 @@ public final class AppSearchImpl implements Closeable {
                 queryStatsBuilder
                         .setJavaLockAcquisitionLatencyMillis(
                                 (int) (javaLockAcquisitionEndTimeMillis - totalLatencyStartMillis))
-                        .setLaunchVmEnabled(mLaunchVmFeatures.isVmEnabled())
-                        .setLaunchAiSealEnabled(mLaunchVmFeatures.isAiSealEnabled())
+                        .setLaunchVMEnabled(mIsVMEnabled)
                         .setLastBlockingOperation(mLastWriteOperationLocked)
                         .setLastBlockingOperationLatencyMillis(
                                 mLastWriteOperationLatencyMillisLocked);
@@ -4066,8 +4069,7 @@ public final class AppSearchImpl implements Closeable {
      * @return a {@link HandleExpiredDocumentsResultProto} object with success code
      * @throws AppSearchException if Icing failed to handle expired documents
      */
-    public @NonNull HandleExpiredDocumentsResultProto handleExpiredDocuments()
-            throws AppSearchException {
+    public HandleExpiredDocumentsResultProto handleExpiredDocuments() throws AppSearchException {
         mReadWriteLock.writeLock().lock();
         try {
             throwIfClosedLocked();
@@ -4214,8 +4216,7 @@ public final class AppSearchImpl implements Closeable {
             if (removeStatsBuilder != null) {
                 removeStatsBuilder
                         .setStatusCode(statusProtoToResultCode(deleteResultProto.getStatus()))
-                        .setLaunchVmEnabled(mLaunchVmFeatures.isVmEnabled())
-                        .setLaunchAiSealEnabled(mLaunchVmFeatures.isAiSealEnabled())
+                        .setLaunchVMEnabled(mIsVMEnabled)
                         .setJavaLockAcquisitionLatencyMillis(
                                 (int) (javaLockAcquisitionEndTimeMillis - totalLatencyStartMillis))
                         .setLastBlockingOperation(mLastReadOrWriteOperationLocked)
@@ -4338,7 +4339,7 @@ public final class AppSearchImpl implements Closeable {
             }
 
             SearchSpecProto finalSearchSpec =
-                    searchSpecToProtoConverter.toSearchSpecProto(mLaunchVmFeatures.isVmEnabled());
+                    searchSpecToProtoConverter.toSearchSpecProto(mIsVMEnabled);
 
             Set<String> prefixedObservedSchemas = null;
             if (mObserverManager.isPackageObserved(packageName)) {
@@ -4373,8 +4374,7 @@ public final class AppSearchImpl implements Closeable {
                 removeStatsBuilder
                         .setTotalLatencyMillis(
                                 (int) (SystemClock.elapsedRealtime() - totalLatencyStartMillis))
-                        .setLaunchVmEnabled(mLaunchVmFeatures.isVmEnabled())
-                        .setLaunchAiSealEnabled(mLaunchVmFeatures.isAiSealEnabled());
+                        .setLaunchVMEnabled(mIsVMEnabled);
             }
         }
     }
@@ -4450,12 +4450,7 @@ public final class AppSearchImpl implements Closeable {
             String namespace = null;
             if (deletedIds != null) {
                 namespace = removePrefix(group.getNamespace());
-                Set<String> deletedIdSet = deletedIds.get(namespace);
-                if (deletedIdSet == null) {
-                    deletedIds.put(namespace, new ArraySet<>(group.getUrisList()));
-                } else {
-                    deletedIdSet.addAll(group.getUrisList());
-                }
+                deletedIds.put(namespace, new ArraySet<>(group.getUrisList()));
             }
             // 2. If this schema type is observed, then notify the observer
             if (prefixedObservedSchemas != null
@@ -4847,8 +4842,7 @@ public final class AppSearchImpl implements Closeable {
                                 .setLastBlockingOperation(mLastReadOrWriteOperationLocked)
                                 .setLastBlockingOperationLatencyMillis(
                                         mLastReadOrWriteOperationLatencyMillisLocked)
-                                .setLaunchVmEnabled(mLaunchVmFeatures.isVmEnabled())
-                                .setLaunchAiSealEnabled(mLaunchVmFeatures.isAiSealEnabled());
+                                .setLaunchVMEnabled(mIsVMEnabled);
             }
 
             LogUtil.piiTrace(TAG, "persistToDisk, request", persistType);
@@ -5624,8 +5618,7 @@ public final class AppSearchImpl implements Closeable {
                         .setLastBlockingOperation(mLastReadOrWriteOperationLocked)
                         .setLastBlockingOperationLatencyMillis(
                                 mLastReadOrWriteOperationLatencyMillisLocked)
-                        .setLaunchVmEnabled(mLaunchVmFeatures.isVmEnabled())
-                        .setLaunchAiSealEnabled(mLaunchVmFeatures.isAiSealEnabled())
+                        .setLaunchVMEnabled(mIsVMEnabled)
                         .addGetVmLatencyMillis(optimizeResultProto.getGetVmLatencyMs());
                 AppSearchLoggerHelper.copyNativeStats(
                         optimizeResultProto.getOptimizeStats(), optimizeStatsBuilder);

@@ -23,7 +23,6 @@ import android.app.appsearch.GenericDocument;
 import android.app.appsearch.testutil.FakeAppSearchConfig;
 
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
-import com.android.server.appsearch.external.localstorage.AppSearchUserPlugins;
 import com.android.server.appsearch.icing.proto.DebugInfoProto;
 import com.android.server.appsearch.icing.proto.DebugInfoVerbosity;
 import com.android.server.appsearch.icing.proto.DocumentDebugInfoProto;
@@ -133,7 +132,11 @@ public class AdbDumpUtilTest {
                 AppSearchImpl.create(
                         mTemporaryFolder.newFolder(),
                         new FakeAppSearchConfig(),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         optimizeInfo -> true);
         List<AppSearchSchema> schemas = Collections.singletonList(new AppSearchSchema.Builder(
                 PERSON_TYPE).addProperty(new AppSearchSchema.StringPropertyConfig.Builder(

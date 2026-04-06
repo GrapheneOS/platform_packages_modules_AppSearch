@@ -195,7 +195,7 @@ public final class SetSchemaRequest {
      *     with this constant, therefore keeping the constant here for compatibility reasons.
      * @hide
      */
-    @Deprecated public static final int EXECUTE_APP_FUNCTIONS_TRUSTED = 10;
+    public static final int EXECUTE_APP_FUNCTIONS_TRUSTED = 10;
 
     /**
      * The {@link android.Manifest.permission#PACKAGE_USAGE_STATS} AppSearch supported in {@link
@@ -219,8 +219,8 @@ public final class SetSchemaRequest {
     public static final int PRIVATE_COMPUTE_CORE_UID_ACCESS = 12;
 
     /**
-     * The {@link android.Manifest.permission#DISCOVER_APP_FUNCTIONS} AppSearch supported in {@link
-     * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}.
+     * The {@link android.Manifest.permission#DISCOVER_APP_FUNCTIONS} AppSearch supported in
+     * {@link SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}.
      *
      * @hide
      */
@@ -603,11 +603,6 @@ public final class SetSchemaRequest {
                 @AppSearchSupportedPermission @NonNull Set<Integer> permissions) {
             Objects.requireNonNull(schemaType);
             Objects.requireNonNull(permissions);
-            if (AppSearchEnvironmentFactory.getEnvironmentInstance().getEnvironment()
-                    != AppSearchEnvironment.FRAMEWORK_ENVIRONMENT) {
-                Preconditions.checkArgument(
-                        !permissions.isEmpty(), "The set of required permissions cannot be empty");
-            }
             for (int permission : permissions) {
                 if (android.app.appfunctions.flags.Flags.enableAppFunctionPermissionV2()) {
                     Preconditions.checkArgumentInRange(
