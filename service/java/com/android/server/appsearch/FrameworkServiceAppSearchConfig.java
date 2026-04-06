@@ -133,6 +133,7 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             "isolated_storage_migration_disabled";
     public static final String KEY_ISOLATED_STORAGE_DELETE_CE_VMS =
             "isolated_storage_delete_ce_vms";
+    public static final String KEY_AISEAL_STORAGE_ENABLED = "aiseal_storage_enabled";
 
     public static final String KEY_ISOLATED_STORAGE_ENABLE_UNFREEZING_MIGRATION =
             "isolated_storage_enable_unfreezing_migration";
@@ -797,6 +798,14 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
     }
 
     @Override
+    public boolean getAiSealStorageEnabled() {
+        return DeviceConfig.getBoolean(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_AISEAL_STORAGE_ENABLED,
+                IsolatedStorageServiceManager.DEFAULT_AISEAL_STORAGE_ENABLED);
+    }
+
+        @Override
     public boolean getIsolatedStorageEnableUnfreezingMigration() {
         return DeviceConfig.getBoolean(
                 DeviceConfig.NAMESPACE_APPSEARCH,

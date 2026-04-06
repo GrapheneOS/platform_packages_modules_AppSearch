@@ -472,12 +472,12 @@ public final class AppSearchUserInstanceManager {
                         });
             } else {
                 Log.i(TAG, "Data Migration file is being deleted !");
-                DataMigrationUtil.deleteMigrationStatus(
-                        userHandle,
-                        appSearchDir,
-                        IsolatedStorageServiceManager.isAiSealEnabled()
+                String migrationFile =
+                        (isolatedStorageServiceManager != null
+                                && isolatedStorageServiceManager.isAiSealEnabled())
                                 ? DataMigrationUtil.AISEAL_MIGRATION_FILE
-                                : DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                                : DataMigrationUtil.AEGIS_MIGRATION_FILE;
+                DataMigrationUtil.deleteMigrationStatus(userHandle, appSearchDir, migrationFile);
             }
         }
 
@@ -871,7 +871,7 @@ public final class AppSearchUserInstanceManager {
                         .getAppSearchDir(userContext, userHandle);
 
         String targetStatusFile =
-                IsolatedStorageServiceManager.isAiSealEnabled()
+                isolatedStorageServiceManager.isAiSealEnabled()
                         ? DataMigrationUtil.AISEAL_MIGRATION_FILE
                         : DataMigrationUtil.AEGIS_MIGRATION_FILE;
 
@@ -904,7 +904,7 @@ public final class AppSearchUserInstanceManager {
 
         int dataMigrationStatus =
                 DataMigrationUtil.needDataMigration(
-                        userContext, userHandle, IsolatedStorageServiceManager.isAiSealEnabled());
+                        userContext, userHandle, isolatedStorageServiceManager.isAiSealEnabled());
 
         int activeBackend;
         if (isReverseMigration) {
@@ -918,7 +918,7 @@ public final class AppSearchUserInstanceManager {
             }
         } else {
             activeBackend =
-                    IsolatedStorageServiceManager.isAiSealEnabled()
+                    isolatedStorageServiceManager.isAiSealEnabled()
                             ? IsolatedStorageServiceManager.BACKEND_AISEAL
                             : IsolatedStorageServiceManager.BACKEND_AEGIS;
         }
@@ -1122,7 +1122,7 @@ public final class AppSearchUserInstanceManager {
             int dataMigrationStatus,
             @NonNull File appSearchDir) {
         String statusFileName =
-                IsolatedStorageServiceManager.isAiSealEnabled()
+                isolatedStorageServiceManager.isAiSealEnabled()
                         ? DataMigrationUtil.AISEAL_MIGRATION_FILE
                         : DataMigrationUtil.AEGIS_MIGRATION_FILE;
 

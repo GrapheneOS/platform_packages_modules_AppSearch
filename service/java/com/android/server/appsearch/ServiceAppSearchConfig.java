@@ -296,6 +296,10 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
         return IsolatedStorageServiceManager.DEFAULT_ISOLATED_STORAGE_DELETE_CE_VMS;
     }
 
+    default boolean getAiSealStorageEnabled() {
+        return IsolatedStorageServiceManager.DEFAULT_AISEAL_STORAGE_ENABLED;
+    }
+
     /**
      * Default min time interval between consecutive optimize calls in millis if there is no value
      * set for {@link #getCachedMinTimeOptimizeThresholdMs()} in the flag system.

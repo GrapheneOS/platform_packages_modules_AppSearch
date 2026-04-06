@@ -92,6 +92,7 @@ public class IsolatedStorageServiceManager {
     public static final long DEFAULT_MEMORY_BYTES = 79 * 1024 * 1024;
     public static final boolean DEFAULT_ISOLATED_STORAGE_DISABLED = false;
     public static final boolean DEFAULT_ISOLATED_STORAGE_MIGRATION_DISABLED = false;
+    public static final boolean DEFAULT_AISEAL_STORAGE_ENABLED = false;
     public static final boolean DEFAULT_ISOLATED_STORAGE_DELETE_CE_VMS = false;
     public static final boolean DEFAULT_ISOLATED_STORAGE_ENABLE_UNFREEZING_MIGRATION = false;
     public static final boolean DEFAULT_ISOLATED_STORAGE_ENABLE_REVERSE_MIGRATION = false;
@@ -121,6 +122,7 @@ public class IsolatedStorageServiceManager {
 
     final Context mContext;
     private final ServiceAppSearchConfig mAppSearchConfig;
+    private final boolean mAiSealEnabled;
     private final VmBackend mAegisBackend;
     private final VmBackend mAiSealBackend;
 
@@ -180,7 +182,8 @@ public class IsolatedStorageServiceManager {
         mVmStateSignaler = new VmStateSignaler(mScheduledExecutorService);
         mAegisBackend = new AegisBackend(this);
         mAiSealBackend = new AiSealBackend(this);
-        if (isAiSealEnabled()) {
+        mAiSealEnabled = isAiSealEnabled(appSearchConfig);
+        if (mAiSealEnabled) {
             mActiveVm = mAiSealBackend;
         } else {
             mActiveVm = mAegisBackend;
@@ -248,7 +251,7 @@ public class IsolatedStorageServiceManager {
         if (appSearchConfig.getIsolatedStorageDisabled() || !isolatedStorageFlagsSet()) {
             return false;
         }
-        if (isAiSealEnabled()) {
+        if (isAiSealEnabled(appSearchConfig)) {
             return isAiSealAvailable(context);
         } else {
             return deviceSupportsVmsAndNewApis(context);
@@ -295,9 +298,15 @@ public class IsolatedStorageServiceManager {
         return SystemProperties.getBoolean(
                 SYSTEM_PROPERTY_ENABLE_NONPROTECTED_APPSEARCH_VM, /* def= */ false);
     }
+    
+    /** Checks if the AiSeal feature is enabled in the system configuration. */
+    public boolean isAiSealEnabled() {
+        return mAiSealEnabled;
+    }
 
-    public static boolean isAiSealEnabled() {
+    private static boolean isAiSealEnabled(@NonNull ServiceAppSearchConfig appSearchConfig) {
         return Flags.enableAisealIsolatedStorage()
+                && appSearchConfig.getAiSealStorageEnabled()
                 && SystemProperties.getBoolean(SYSTEM_PROPERTY_ENABLE_AISEAL, /* def= */ false);
     }
 
