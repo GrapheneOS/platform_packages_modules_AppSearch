@@ -36,6 +36,7 @@ import com.android.appsearch.flags.Flags;
 import com.android.server.appsearch.external.localstorage.AppSearchConfig;
 import com.android.server.appsearch.external.localstorage.AppSearchConfigImpl;
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
+import com.android.server.appsearch.external.localstorage.AppSearchUserPlugins;
 import com.android.server.appsearch.external.localstorage.IcingOptionsConfig;
 import com.android.server.appsearch.external.localstorage.LocalStorageIcingOptionsConfig;
 import com.android.server.appsearch.external.localstorage.NamespaceCache;
@@ -102,11 +103,7 @@ public class SearchSpecToProtoConverterTest {
                 AppSearchImpl.create(
                         mTemporaryFolder.newFolder(),
                         config,
-                        /* initStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
+                        AppSearchUserPlugins.EMPTY,
                         ALWAYS_OPTIMIZE);
     }
 

@@ -28,6 +28,7 @@ import android.os.Parcelable;
 import android.util.ArraySet;
 
 import com.android.appsearch.flags.Flags;
+import com.android.internal.util.Preconditions;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -212,6 +213,12 @@ public final class SchemaVisibilityConfig extends AbstractSafeParcelable {
         @CanIgnoreReturnValue
         public @NonNull Builder addRequiredPermissions(@NonNull Set<Integer> visibleToPermissions) {
             Objects.requireNonNull(visibleToPermissions);
+            if (AppSearchEnvironmentFactory.getEnvironmentInstance().getEnvironment()
+                    != AppSearchEnvironment.FRAMEWORK_ENVIRONMENT) {
+                Preconditions.checkArgument(
+                        !visibleToPermissions.isEmpty(),
+                        "The set of required permissions cannot be empty");
+            }
             resetIfBuilt();
             mRequiredPermissions.add(new VisibilityPermissionConfig(visibleToPermissions));
             return this;

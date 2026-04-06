@@ -16,15 +16,18 @@
 
 package android.app.appsearch;
 
+import android.annotation.CurrentTimeMillisLong;
+
 /**
  * An internal class for put document response.
  *
  * @hide
  */
 public final class InternalPutDocumentResponse {
-    private final long mDocumentExpirationTimestampMillis;
+    private final @CurrentTimeMillisLong long mDocumentExpirationTimestampMillis;
 
-    public InternalPutDocumentResponse(long documentExpirationTimestampMillis) {
+    public InternalPutDocumentResponse(
+            @CurrentTimeMillisLong long documentExpirationTimestampMillis) {
         mDocumentExpirationTimestampMillis = documentExpirationTimestampMillis;
     }
 
@@ -43,6 +46,7 @@ public final class InternalPutDocumentResponse {
      * @see GenericDocument#getCreationTimestampMillis
      * @see GenericDocument#getTtlMillis()
      */
+    @CurrentTimeMillisLong
     public long getDocumentExpirationTimestampMillis() {
         return mDocumentExpirationTimestampMillis;
     }

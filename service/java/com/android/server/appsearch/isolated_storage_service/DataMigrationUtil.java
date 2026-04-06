@@ -511,7 +511,7 @@ public class DataMigrationUtil {
                                 .setCallType(
                                         CallStats
                                                 .INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION)
-                                .setLaunchVMEnabled(source.isVMEnabled());
+                                .setLaunchVmEnabled(source.isVmEnabled());
                 if (migrationStats != null) {
                     callStatsBuilder.setNumOperationsSucceeded(
                             (int) migrationStats.getNumberOfDocsSucceeded());

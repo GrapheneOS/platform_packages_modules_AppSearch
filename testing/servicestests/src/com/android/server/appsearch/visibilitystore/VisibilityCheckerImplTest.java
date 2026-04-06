@@ -65,6 +65,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.android.appsearch.flags.Flags;
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
+import com.android.server.appsearch.external.localstorage.AppSearchUserPlugins;
 import com.android.server.appsearch.external.localstorage.OptimizeStrategy;
 import com.android.server.appsearch.external.localstorage.util.PrefixUtil;
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityStore;
@@ -144,11 +145,9 @@ public class VisibilityCheckerImplTest {
                 AppSearchImpl.create(
                         mTemporaryFolder.newFolder(),
                         new FakeAppSearchConfig(),
-                        /* initStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null,
-                        mVisibilityChecker,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
+                        new AppSearchUserPlugins.Builder()
+                                .setVisibilityChecker(mVisibilityChecker)
+                                .build(),
                         ALWAYS_OPTIMIZE);
         mVisibilityStore =
                 VisibilityStore.createDocumentVisibilityStore(
