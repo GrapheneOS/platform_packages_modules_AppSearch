@@ -4108,6 +4108,26 @@ public class AppSearchManagerService extends SystemService {
         }
 
         @BinderThread
+        @SuppressLint("WrongThread")
+        private void dumpMigrationStats(
+                @NonNull PrintWriter pw,
+                @NonNull File appSearchDir,
+                @NonNull String statusFileName) {
+            File dataMigrationStatus = new File(appSearchDir, statusFileName);
+            if (dataMigrationStatus.exists()) {
+                try {
+                    DataMigrationStats migrationStats = new DataMigrationStats();
+                    PersistableBundle bundle =
+                            PersistableBundleSettingsStore.readBundle(dataMigrationStatus);
+                    migrationStats.setBundle(bundle);
+                    pw.println(migrationStats);
+                } catch (IOException e) {
+                    Log.e(TAG, "Fail to read data migration stats for " + statusFileName, e);
+                }
+            }
+        }
+
+        @BinderThread
         // Now we would read a data_migration_status file, and
         // PersistableBundleSettingsStore.readBundle requires
         // to be run on WorkerThread
@@ -4151,18 +4171,11 @@ public class AppSearchManagerService extends SystemService {
 
                 File appSearchDir = AppSearchEnvironmentFactory
                         .getEnvironmentInstance().getAppSearchDir(mContext, currentUser);
-                File dataMigrationStatus =
-                        new File(appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
-                if (dataMigrationStatus.exists()) {
-                    try {
-                        DataMigrationStats migrationStats = new DataMigrationStats();
-                        PersistableBundle bundle =
-                                PersistableBundleSettingsStore.readBundle(dataMigrationStatus);
-                        migrationStats.setBundle(bundle);
-                        pw.println(migrationStats);
-                    } catch (IOException e) {
-                        Log.e(TAG, "Fail to read data migration stats.", e);
-                    }
+
+                dumpMigrationStats(pw, appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
+
+                if (Flags.enableAisealIsolatedStorage()) {
+                    dumpMigrationStats(pw, appSearchDir, DataMigrationUtil.AISEAL_MIGRATION_FILE);
                 }
             } catch (Exception e) {
                 String errorMessage =
