@@ -465,7 +465,7 @@ public class AppSearchManagerService extends SystemService {
                                             mIsIsolatedStorageAvailable);
                             instance.getAppSearchImpl().clearPackageData(packageName);
 
-                            if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                            if (Flags.enableDelayedPersistToDisk() || instance.isVMEnabled()) {
                                 maybeSchedulePersistToDisk(
                                         /* callingPackageName= */ null,
                                         BaseStats.INTERNAL_CALL_TYPE_HANDLE_PACKAGE_REMOVED,
@@ -563,7 +563,7 @@ public class AppSearchManagerService extends SystemService {
 
                             // Note: this is different from the "daily fully persist job" scheduled
                             //   in the next section.
-                            if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                            if (Flags.enableDelayedPersistToDisk() || instance.isVMEnabled()) {
                                 maybeSchedulePersistToDisk(
                                         /* callingPackageName= */ null,
                                         BaseStats.INTERNAL_CALL_TYPE_ON_USER_UNLOCKING,
@@ -628,8 +628,8 @@ public class AppSearchManagerService extends SystemService {
             // Cancel any ongoing user instance creation.
             mAppSearchUserInstanceManager.cancelUserCreation(userHandle);
 
-            boolean isVmEnabledForUser = isVmEnabledForUser(userHandle);
-            if (!isVmEnabledForUser || requiresShutdown) {
+            boolean isVMEnabledForUser = isVmEnabledForUser(userHandle);
+            if (!isVMEnabledForUser || requiresShutdown) {
                 if (LogUtil.INFO) {
                     Log.i(TAG,
                             "Shutting down executor and closing AppSearch for user " + userHandle);
@@ -782,7 +782,7 @@ public class AppSearchManagerService extends SystemService {
                     invokeCallbackOnResult(callback, AppSearchResultParcel
                             .fromInternalSetSchemaResponse(internalSetSchemaResponse));
 
-                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                    if (Flags.enableDelayedPersistToDisk() || instance.isVMEnabled()) {
                         maybeSchedulePersistToDisk(
                                 callingPackageName,
                                 BaseStats.CALL_TYPE_SET_SCHEMA,
@@ -867,7 +867,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -876,7 +876,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setStatusCode(statusCode)
                                 .setSchemaMigrationCallType(request.getSchemaMigrationCallType())
                                 .setTotalLatencyMillis(totalLatencyMillis)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .build());
 
                         SetSchemaStats setSchemaStats =
@@ -885,7 +885,7 @@ public class AppSearchManagerService extends SystemService {
                                     .setSchemaMigrationCallType(request
                                         .getSchemaMigrationCallType())
                                     .setTotalLatencyMillis(totalLatencyMillis)
-                                    .setLaunchVmEnabled(instance.isVmEnabled())
+                                    .setLaunchVMEnabled(instance.isVMEnabled())
                                     .build();
                         if (setSchemaStats.getNewTypeCount() > 0
                                 || setSchemaStats.getDeletedTypeCount() > 0
@@ -1012,7 +1012,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1113,7 +1113,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1243,7 +1243,7 @@ public class AppSearchManagerService extends SystemService {
                         }
 
                         // Now that the batch has been written, persist the newly written data.
-                        if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                        if (Flags.enableDelayedPersistToDisk() || instance.isVMEnabled()) {
                             maybeSchedulePersistToDisk(
                                     callingPackageName,
                                     BaseStats.CALL_TYPE_PUT_DOCUMENTS,
@@ -1382,7 +1382,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1396,7 +1396,7 @@ public class AppSearchManagerService extends SystemService {
                                             callingPackageName,
                                             request.getDatabaseName(),
                                             takenActionGenericDocuments,
-                                            instance.isVmEnabled()));
+                                            instance.isVMEnabled()));
                         }
                     }
                 }
@@ -1595,7 +1595,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1715,7 +1715,7 @@ public class AppSearchManagerService extends SystemService {
                                         estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1839,7 +1839,7 @@ public class AppSearchManagerService extends SystemService {
                                         estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1964,7 +1964,7 @@ public class AppSearchManagerService extends SystemService {
                                         estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2101,7 +2101,7 @@ public class AppSearchManagerService extends SystemService {
                                         estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2173,7 +2173,7 @@ public class AppSearchManagerService extends SystemService {
                             visibilityConfigs,
                             callStatsBuilder);
 
-                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                    if (Flags.enableDelayedPersistToDisk() || instance.isVMEnabled()) {
                         maybeSchedulePersistToDisk(
                                 callingPackageName,
                                 BaseStats.CALL_TYPE_SET_BLOB_VISIBILITY,
@@ -2220,7 +2220,7 @@ public class AppSearchManagerService extends SystemService {
                                         estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2327,7 +2327,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2447,7 +2447,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2575,7 +2575,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis));
@@ -2671,7 +2671,7 @@ public class AppSearchManagerService extends SystemService {
                                     .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                     .setNumOperationsSucceeded(operationSuccessCount)
                                     .setNumOperationsFailed(operationFailureCount)
-                                    .setLaunchVmEnabled(instance.isVmEnabled())
+                                    .setLaunchVMEnabled(instance.isVMEnabled())
                                     .setGetUserInstanceLatency(
                                             (int) (getUserInstanceEndTimeMillis
                                                     - getUserInstanceStartTimeMillis))
@@ -2793,7 +2793,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2898,7 +2898,7 @@ public class AppSearchManagerService extends SystemService {
                         checkForOptimize(targetUser, instance, /*scheduleWithDelay=*/ false);
                     }
 
-                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                    if (Flags.enableDelayedPersistToDisk() || instance.isVMEnabled()) {
                         maybeSchedulePersistToDisk(
                                 callingPackageName,
                                 BaseStats.CALL_TYPE_PUT_DOCUMENTS_FROM_FILE,
@@ -2965,13 +2965,13 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
                                 .build());
                         long enabledFeatures = new CallStats.Builder()
-                                .setLaunchVmEnabled(true).build().getEnabledFeatures();
+                                .setLaunchVMEnabled(true).build().getEnabledFeatures();
                         instance.getLogger().logStats(schemaMigrationStatsBuilder
                                 .setStatusCode(statusCode)
                                 .setTotalLatencyMillis(totalLatencyMillis)
@@ -3077,7 +3077,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3200,7 +3200,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3240,7 +3240,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ request.getRemoveByDocumentIdRequest().getIds().size())) {
                 return;
             }
-            boolean isVmEnabledForUser = isVmEnabledForUser(targetUser);
+            boolean isVMEnabledForUser = isVmEnabledForUser(targetUser);
             CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
@@ -3259,49 +3259,74 @@ public class AppSearchManagerService extends SystemService {
                     getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
                     getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
-                    if (request.getRemoveByDocumentIdRequest().getIds().isEmpty()) {
-                        if (LogUtil.DEBUG) {
-                            Log.d(TAG, "Request to delete items in namespace "
-                                    + request.getRemoveByDocumentIdRequest().getNamespace()
-                                    + " specified no ids!");
+                    if (Flags.enableRemoveByIdUsesQuery() || isVMEnabledForUser) {
+                        if (request.getRemoveByDocumentIdRequest().getIds().isEmpty()) {
+                            if (LogUtil.DEBUG) {
+                                Log.d(TAG, "Request to delete items in namespace "
+                                        + request.getRemoveByDocumentIdRequest().getNamespace()
+                                        + " specified no ids!");
+                            }
+                            invokeCallbackOnResult(callback, AppSearchBatchResultParcel.fromStringToVoid(
+                                    resultBuilder.build()));
+                            return;
                         }
-                        invokeCallbackOnResult(callback, AppSearchBatchResultParcel.fromStringToVoid(
-                                resultBuilder.build()));
-                        return;
-                    }
-                    try {
-                        Map<String, Set<String>> deletedIds = new ArrayMap<>();
-                        SearchSpec searchSpec =
-                                new SearchSpec.Builder()
-                                        .addFilterDocumentIds(request.getRemoveByDocumentIdRequest().getIds())
-                                        .addFilterNamespaces(request.getRemoveByDocumentIdRequest().getNamespace())
-                                        .addFilterPackageNames(callingPackageName)
-                                        .build();
-                        instance.getAppSearchImpl().removeByQuery(callingPackageName,
-                                request.getDatabaseName(), /* queryExpression= */"",
-                                searchSpec, deletedIds, /*removeStatsBuilder=*/null,
-                                /* callStatsBuilder= */null);
-                        Set<String> deletionSet = deletedIds.get(request.getRemoveByDocumentIdRequest().getNamespace());
+                        try {
+                            Map<String, Set<String>> deletedIds = new ArrayMap<>();
+                            SearchSpec searchSpec =
+                                    new SearchSpec.Builder()
+                                            .addFilterDocumentIds(request.getRemoveByDocumentIdRequest().getIds())
+                                            .addFilterNamespaces(request.getRemoveByDocumentIdRequest().getNamespace())
+                                            .addFilterPackageNames(callingPackageName)
+                                            .build();
+                            instance.getAppSearchImpl().removeByQuery(callingPackageName,
+                                    request.getDatabaseName(), /* queryExpression= */"",
+                                    searchSpec, deletedIds, /*removeStatsBuilder=*/null,
+                                    /* callStatsBuilder= */null);
+                            Set<String> deletionSet = deletedIds.get(request.getRemoveByDocumentIdRequest().getNamespace());
+                            for (String id : request.getRemoveByDocumentIdRequest().getIds()) {
+                                if (deletionSet != null && deletionSet.contains(id)) {
+                                    resultBuilder.setSuccess(id, /*value=*/null);
+                                } else {
+                                    resultBuilder.setResult(id, AppSearchResult.newFailedResult(
+                                            AppSearchResult.RESULT_NOT_FOUND,
+                                            /*errorMessage=*/ "Document id '" + id
+                                                    + "' doesn't exist"));
+                                }
+                            }
+                        } catch (AppSearchException | RuntimeException e) {
+                            AppSearchResult<Void> failure = throwableToFailedResult(e);
+                            for (String id : request.getRemoveByDocumentIdRequest().getIds()) {
+                                resultBuilder.setResult(id, failure);
+                            }
+                            statusCode = failure.getResultCode();
+                            operationFailureCount = request.getRemoveByDocumentIdRequest().getIds().size();
+                        }
+                    } else {
                         for (String id : request.getRemoveByDocumentIdRequest().getIds()) {
-                            if (deletionSet != null && deletionSet.contains(id)) {
-                                resultBuilder.setSuccess(id, /*value=*/null);
-                            } else {
-                                resultBuilder.setResult(id, AppSearchResult.newFailedResult(
-                                        AppSearchResult.RESULT_NOT_FOUND,
-                                        /*errorMessage=*/ "Document id '" + id
-                                                + "' doesn't exist"));
+                            try {
+                                instance.getAppSearchImpl().remove(
+                                        callingPackageName,
+                                        request.getDatabaseName(),
+                                        request.getRemoveByDocumentIdRequest().getNamespace(),
+                                        id,
+                                        /* removeStatsBuilder= */ null,
+                                        /* callStatsBuilder= */ null);
+                                ++operationSuccessCount;
+                                resultBuilder.setSuccess(id, /*result= */ null);
+                            } catch (AppSearchException | RuntimeException e) {
+                                // We don't rethrow here, so we can still keep trying for the following
+                                // ones.
+                                AppSearchResult<Void> result = throwableToFailedResult(e);
+                                resultBuilder.setResult(id, result);
+                                // Since we can only include one status code in the atom,
+                                // for failures, we would just save the one for the last failure
+                                statusCode = result.getResultCode();
+                                ++operationFailureCount;
                             }
                         }
-                    } catch (AppSearchException | RuntimeException e) {
-                        AppSearchResult<Void> failure = throwableToFailedResult(e);
-                        for (String id : request.getRemoveByDocumentIdRequest().getIds()) {
-                            resultBuilder.setResult(id, failure);
-                        }
-                        statusCode = failure.getResultCode();
-                        operationFailureCount = request.getRemoveByDocumentIdRequest().getIds().size();
                     }
 
-                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                    if (Flags.enableDelayedPersistToDisk() || instance.isVMEnabled()) {
                         maybeSchedulePersistToDisk(callingPackageName,
                                 BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_ID,
                                 targetUser,
@@ -3360,7 +3385,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3428,7 +3453,7 @@ public class AppSearchManagerService extends SystemService {
                             /* removeStatsBuilder= */ null,
                             callStatsBuilder);
 
-                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                    if (Flags.enableDelayedPersistToDisk() || instance.isVMEnabled()) {
                         maybeSchedulePersistToDisk(callingPackageName,
                                 BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_SEARCH,
                                 targetUser,
@@ -3487,7 +3512,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3584,7 +3609,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3661,7 +3686,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(1)
                                 .setNumOperationsFailed(0)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3729,7 +3754,7 @@ public class AppSearchManagerService extends SystemService {
                                     .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                     .setNumOperationsSucceeded(operationSuccessCount)
                                     .setNumOperationsFailed(operationFailureCount)
-                                    .setLaunchVmEnabled(instance.isVmEnabled())
+                                    .setLaunchVMEnabled(instance.isVMEnabled())
                                     .setGetUserInstanceLatency(
                                             (int) (getUserInstanceEndTimeMillis
                                                     - getUserInstanceStartTimeMillis))
@@ -3843,7 +3868,7 @@ public class AppSearchManagerService extends SystemService {
                             .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                             .setNumOperationsSucceeded(operationSuccessCount)
                             .setNumOperationsFailed(operationFailureCount)
-                            .setLaunchVmEnabled(instance.isVmEnabled())
+                            .setLaunchVMEnabled(instance.isVMEnabled())
                             .setGetUserInstanceLatency(
                                     (int) (getUserInstanceEndTimeMillis
                                             - getUserInstanceStartTimeMillis))
@@ -3919,7 +3944,7 @@ public class AppSearchManagerService extends SystemService {
                             .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                             .setNumOperationsSucceeded(operationSuccessCount)
                             .setNumOperationsFailed(operationFailureCount)
-                            .setLaunchVmEnabled(instance.isVmEnabled())
+                            .setLaunchVMEnabled(instance.isVMEnabled())
                             .setGetUserInstanceLatency(
                                     (int) (getUserInstanceEndTimeMillis
                                             - getUserInstanceStartTimeMillis))
@@ -4024,7 +4049,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchVMEnabled(instance.isVMEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -4700,7 +4725,7 @@ public class AppSearchManagerService extends SystemService {
                                             .setOnExecutorLatencyMillis(onExecutorLatencyMillis)
                                             .setNumOperationsSucceeded(operationSuccessCount)
                                             .setNumOperationsFailed(operationFailureCount)
-                                            .setLaunchVmEnabled(instance.isVmEnabled())
+                                            .setLaunchVMEnabled(instance.isVMEnabled())
                                             .setGetUserInstanceLatency(
                                                     (int) (getUserInstanceEndTimeMillis
                                                             - getUserInstanceStartTimeMillis))

@@ -510,6 +510,13 @@ flag {
 }
 
 flag {
+    name: "enable_smaller_decompression_buffer_size"
+    namespace: "appsearch"
+    description: "Enables gzip decompression buffer size memory optimization."
+    bug: "405420968"
+}
+
+flag {
     name: "enable_new_optimize_strategy_for_active_result_states"
     namespace: "appsearch"
     description: "Enables new optimize strategy for active result states."
@@ -665,6 +672,13 @@ flag {
 }
 
 flag {
+    name: "enable_remove_by_id_uses_query"
+    namespace: "appsearch"
+    description: "Enable using removeByQuery to implement removeById."
+    bug: "401245772"
+}
+
+flag {
     name: "enable_proto_log_new_header_format"
     namespace: "appsearch"
     description: "Enable the new header format in PortableFileBackedProtoLog."
@@ -700,6 +714,20 @@ flag {
     metadata {
         purpose: PURPOSE_BUGFIX
     }
+}
+
+flag {
+    name: "enable_embedding_iterator_v2"
+    namespace: "appsearch"
+    description: "Enable new version of the embedding iterator which has a more efficient access pattern."
+    bug: "435005853"
+}
+
+flag {
+    name: "enable_reusable_decompression_buffer"
+    namespace: "appsearch"
+    description: "Enable portable-file-backed-proto-log maintaining a buffer for decompression rather than allocating new ones."
+    bug: "435754056"
 }
 
 flag {

@@ -42,7 +42,6 @@ import android.util.ArrayMap;
 import androidx.test.core.app.ApplicationProvider;
 
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
-import com.android.server.appsearch.external.localstorage.AppSearchUserPlugins;
 import com.android.server.appsearch.external.localstorage.OptimizeStrategy;
 import com.android.server.appsearch.external.localstorage.util.PrefixUtil;
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityStore;
@@ -102,9 +101,11 @@ public class PccVisibilityCheckerImplTest {
                 AppSearchImpl.create(
                         mTemporaryFolder.newFolder(),
                         new FakeAppSearchConfig(),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mVisibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mVisibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         mVisibilityStore =
                 VisibilityStore.createDocumentVisibilityStore(

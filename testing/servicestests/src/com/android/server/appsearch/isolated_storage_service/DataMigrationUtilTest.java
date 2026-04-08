@@ -51,7 +51,6 @@ import com.android.appsearch.flags.Flags;
 import com.android.server.appsearch.external.localstorage.AppSearchConfig;
 import com.android.server.appsearch.external.localstorage.AppSearchConfigImpl;
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
-import com.android.server.appsearch.external.localstorage.AppSearchUserPlugins;
 import com.android.server.appsearch.external.localstorage.JetpackRevocableFileDescriptorStore;
 import com.android.server.appsearch.external.localstorage.LocalStorageIcingOptionsConfig;
 import com.android.server.appsearch.external.localstorage.OptimizeStrategy;
@@ -125,10 +124,10 @@ public class DataMigrationUtilTest {
                     new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()) {
                 @Override
                 public @NonNull IcingSearchEngineOptions toIcingSearchEngineOptions(
-                        @NonNull String baseDir, boolean isVmEnabled) {
+                        @NonNull String baseDir, boolean isVMEnabled) {
                     IcingSearchEngineOptions.Builder builder =
                             IcingSearchEngineOptions.newBuilder(
-                                    super.toIcingSearchEngineOptions(baseDir, isVmEnabled));
+                                    super.toIcingSearchEngineOptions(baseDir, isVMEnabled));
                     // Turn off schema database.
                     builder.setEnableSchemaDatabase(false);
                     return builder.build();
@@ -306,10 +305,11 @@ public class DataMigrationUtilTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         mVmIcingSearchEngineDir = mTemporaryFolder.newFolder("vm");
         mVmIcingSearchEngine =
@@ -342,7 +342,14 @@ public class DataMigrationUtilTest {
                 });
         // This should create appsearchDir/icing/version file
         AppSearchImpl.create(
-                icingDir, mUnlimitedConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
+                icingDir,
+                mUnlimitedConfig,
+                /* initStatsBuilder= */ null,
+                /* callStatsBuilder= */ null,
+                /* visibilityChecker= */ null,
+                /* revocableFileDescriptorStore= */ null,
+                /* icingSearchEngine= */ null,
+                ALWAYS_OPTIMIZE);
         File icingVersion = new File(appSearchDir, "icing/version");
 
         assertThat(icingVersion.exists()).isTrue();
@@ -370,7 +377,14 @@ public class DataMigrationUtilTest {
                 });
         // This should create appsearchDir/icing/version file
         AppSearchImpl.create(
-                icingDir, mUnlimitedConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
+                icingDir,
+                mUnlimitedConfig,
+                /* initStatsBuilder= */ null,
+                /* callStatsBuilder= */ null,
+                /* visibilityChecker= */ null,
+                /* revocableFileDescriptorStore= */ null,
+                /* icingSearchEngine= */ null,
+                ALWAYS_OPTIMIZE);
         File icingVersion = new File(appSearchDir, "icing/version");
         File dataMigrationStatusFile =
                 new File(appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
@@ -484,13 +498,20 @@ public class DataMigrationUtilTest {
         // This should create appsearchDir/icing/version file
         AppSearchImpl appSearchImpl =
                 AppSearchImpl.create(
-                        icingDir, mUnlimitedConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
+                        icingDir,
+                        mUnlimitedConfig,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
+                        ALWAYS_OPTIMIZE);
         int docCount = 100;
         populateEmailsInAppSearchImpl(appSearchImpl, "package1", "database1", "id", docCount);
 
         // migration status file doesn't exist before migration.
         assertThat(dataMigrationStatusFile.exists()).isFalse();
-        assertThat(appSearchImpl.isVmEnabled()).isFalse();
+        assertThat(appSearchImpl.isVMEnabled()).isFalse();
 
         // Do data migration.
         DataMigrationStats stats =
@@ -502,7 +523,7 @@ public class DataMigrationUtilTest {
                         /* enableVm= */ true,
                         /* logger= */ null,
                         DataMigrationUtil.AEGIS_MIGRATION_FILE);
-        assertThat(appSearchImpl.isVmEnabled()).isTrue();
+        assertThat(appSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
         int okStatusCode = StatusProto.Code.OK.getNumber();
@@ -578,7 +599,14 @@ public class DataMigrationUtilTest {
         // This should create appsearchDir/icing/version file
         AppSearchImpl appSearchImpl =
                 AppSearchImpl.create(
-                        icingDir, mUnlimitedConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
+                        icingDir,
+                        mUnlimitedConfig,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
+                        ALWAYS_OPTIMIZE);
 
         int docCount = 100;
         populateEmailsInAppSearchImpl(appSearchImpl, "package1", "database1", "id", docCount);
@@ -602,7 +630,7 @@ public class DataMigrationUtilTest {
                         /* enableVm= */ true,
                         /* logger= */ null,
                         DataMigrationUtil.AEGIS_MIGRATION_FILE);
-        assertThat(appSearchImpl.isVmEnabled()).isTrue();
+        assertThat(appSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
         int okStatusCode = StatusProto.Code.OK.getNumber();
@@ -678,7 +706,14 @@ public class DataMigrationUtilTest {
         // This should create appsearchDir/icing/version file
         AppSearchImpl appSearchImpl =
                 AppSearchImpl.create(
-                        icingDir, mUnlimitedConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
+                        icingDir,
+                        mUnlimitedConfig,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
+                        ALWAYS_OPTIMIZE);
 
         int docCount = 100;
         populateEmailsInAppSearchImpl(appSearchImpl, "package1", "database1", "id", docCount);
@@ -699,7 +734,7 @@ public class DataMigrationUtilTest {
                         /* enableVm= */ true,
                         /* logger= */ null,
                         DataMigrationUtil.AEGIS_MIGRATION_FILE);
-        assertThat(appSearchImpl.isVmEnabled()).isTrue();
+        assertThat(appSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
         int okStatusCode = StatusProto.Code.OK.getNumber();
@@ -773,7 +808,14 @@ public class DataMigrationUtilTest {
         // This should create appsearchDir/icing/version file
         AppSearchImpl appSearchImpl =
                 AppSearchImpl.create(
-                        icingDir, mUnlimitedConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
+                        icingDir,
+                        mUnlimitedConfig,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
+                        ALWAYS_OPTIMIZE);
 
         int docCount = 50;
         populateEmailsInAppSearchImpl(appSearchImpl, "package1", "database1", "id", docCount);
@@ -798,7 +840,7 @@ public class DataMigrationUtilTest {
                         DataMigrationUtil.AEGIS_MIGRATION_FILE);
 
         // check stats
-        assertThat(appSearchImpl.isVmEnabled()).isFalse();
+        assertThat(appSearchImpl.isVMEnabled()).isFalse();
         int okStatusCode = StatusProto.Code.OK.getNumber();
         assertThat(stats.getDataMigrationStatus()).isEqualTo(internalErrorCode.getNumber());
         assertThat(stats.getVMInitStatus()).isEqualTo(okStatusCode);
@@ -880,7 +922,7 @@ public class DataMigrationUtilTest {
                         DataMigrationUtil.AEGIS_MIGRATION_FILE);
 
         // check stats
-        assertThat(appSearchImpl.isVmEnabled()).isFalse();
+        assertThat(appSearchImpl.isVMEnabled()).isFalse();
         assertThat(stats.getDataMigrationStatus()).isEqualTo(StatusProto.Code.ABORTED.getNumber());
         assertThat(stats.getVMInitStatus()).isEqualTo(okStatusCode);
         assertThat(stats.getResetStatus()).isEqualTo(okStatusCode);
@@ -923,7 +965,7 @@ public class DataMigrationUtilTest {
                         DataMigrationUtil.AEGIS_MIGRATION_FILE);
 
         // check stats
-        assertThat(appSearchImpl.isVmEnabled()).isTrue();
+        assertThat(appSearchImpl.isVMEnabled()).isTrue();
         assertThat(stats.getDataMigrationStatus()).isEqualTo(okStatusCode);
         assertThat(stats.getVMInitStatus()).isEqualTo(okStatusCode);
         assertThat(stats.getResetStatus()).isEqualTo(okStatusCode);
@@ -968,7 +1010,7 @@ public class DataMigrationUtilTest {
                         /* enableVm= */ true,
                         /* logger= */ null,
                         DataMigrationUtil.AEGIS_MIGRATION_FILE);
-        assertThat(mAppSearchImpl.isVmEnabled()).isTrue();
+        assertThat(mAppSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
         int okStatusCode = StatusProto.Code.OK.getNumber();
@@ -1007,7 +1049,14 @@ public class DataMigrationUtilTest {
         // This should create appsearchDir/icing/version file
         AppSearchImpl appSearchImpl =
                 AppSearchImpl.create(
-                        icingDir, mUnlimitedConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
+                        icingDir,
+                        mUnlimitedConfig,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
+                        ALWAYS_OPTIMIZE);
         int newDocCount = docCount / 2;
         populateEmailsInAppSearchImpl(appSearchImpl, "package1", "database1", "id", newDocCount);
 
@@ -1019,7 +1068,7 @@ public class DataMigrationUtilTest {
                 /* enableVm= */ true,
                 /* logger= */ null,
                 DataMigrationUtil.AEGIS_MIGRATION_FILE);
-        assertThat(appSearchImpl.isVmEnabled()).isTrue();
+        assertThat(appSearchImpl.isVMEnabled()).isTrue();
 
         // Check AppSearchImpl after migration
         searchSpec =
@@ -1057,11 +1106,18 @@ public class DataMigrationUtilTest {
         // This should create appsearchDir/icing/version file
         AppSearchImpl appSearchImpl =
                 AppSearchImpl.create(
-                        icingDir, mUnlimitedConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
+                        icingDir,
+                        mUnlimitedConfig,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
+                        ALWAYS_OPTIMIZE);
 
         // migration status file doesn't exist before migration.
         assertThat(dataMigrationStatusFile.exists()).isFalse();
-        assertThat(appSearchImpl.isVmEnabled()).isFalse();
+        assertThat(appSearchImpl.isVMEnabled()).isFalse();
 
         // Do data migration.
         DataMigrationStats stats =
@@ -1075,7 +1131,7 @@ public class DataMigrationUtilTest {
                         DataMigrationUtil.AEGIS_MIGRATION_FILE);
 
         int okStatusCode = StatusProto.Code.OK.getNumber();
-        assertThat(appSearchImpl.isVmEnabled()).isTrue();
+        assertThat(appSearchImpl.isVMEnabled()).isTrue();
         assertThat(dataMigrationStatusFile.exists()).isTrue();
         assertThat(stats.getDataMigrationStatus()).isEqualTo(okStatusCode);
         assertThat(stats.getVMInitStatus()).isEqualTo(okStatusCode);
@@ -1096,7 +1152,11 @@ public class DataMigrationUtilTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mAppSearchConfigWithDatabaseSchemaDisabled,
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         assertThat(mAppSearchImpl.useDatabaseScopedSchemaOperations()).isFalse();
 
@@ -1151,7 +1211,11 @@ public class DataMigrationUtilTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mAppSearchConfigWithDatabaseSchemaDisabled,
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         assertThat(mAppSearchImpl.useDatabaseScopedSchemaOperations()).isFalse();
 
@@ -1226,7 +1290,11 @@ public class DataMigrationUtilTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mAppSearchConfigWithDatabaseSchemaDisabled,
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         assertThat(mAppSearchImpl.useDatabaseScopedSchemaOperations()).isFalse();
 
@@ -1327,7 +1395,7 @@ public class DataMigrationUtilTest {
         // 2. Swap icing instances so that we have a reference to the icing instance that we just
         // populated.
         IcingSearchEngineInterface destIcing =
-                mAppSearchImpl.swapIcingSearchEngineLocked(sourceIcing, /* isVmEnabled= */ true);
+                mAppSearchImpl.swapIcingSearchEngineLocked(sourceIcing, /* isVMEnabled= */ true);
 
         // 3. Recreate AppSearchImpl with destIcing. This is a weird workaround - AppSearch caches
         // info including schema information. Swapping Icing instances with different schemas (as we
@@ -1339,9 +1407,11 @@ public class DataMigrationUtilTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setIcingSearchEngine(sourceIcing)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ sourceIcing,
                         ALWAYS_OPTIMIZE);
 
         // 4. Add documents. AppSearchImpl is using srcIcing and will insert docs there.
@@ -1422,7 +1492,7 @@ public class DataMigrationUtilTest {
                         /* enableVm= */ true,
                         /* logger= */ null,
                         DataMigrationUtil.AEGIS_MIGRATION_FILE);
-        assertThat(mAppSearchImpl.isVmEnabled()).isTrue();
+        assertThat(mAppSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
         int okStatusCode = StatusProto.Code.OK.getNumber();
@@ -1507,7 +1577,7 @@ public class DataMigrationUtilTest {
                         /* enableVm= */ true,
                         /* logger= */ null,
                         DataMigrationUtil.AEGIS_MIGRATION_FILE);
-        assertThat(mAppSearchImpl.isVmEnabled()).isTrue();
+        assertThat(mAppSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
         int okStatusCode = StatusProto.Code.OK.getNumber();
@@ -1550,7 +1620,7 @@ public class DataMigrationUtilTest {
                         /* enableVm= */ true,
                         /* logger= */ null,
                         DataMigrationUtil.AEGIS_MIGRATION_FILE);
-        assertThat(mAppSearchImpl.isVmEnabled()).isTrue();
+        assertThat(mAppSearchImpl.isVMEnabled()).isTrue();
 
         // check stats
         int okStatusCode = StatusProto.Code.OK.getNumber();

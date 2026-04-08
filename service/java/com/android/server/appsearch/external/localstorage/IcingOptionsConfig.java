@@ -382,13 +382,16 @@ public interface IcingOptionsConfig {
                                 : getCompressionMemLevel())
                 .setEnableSchemaDatabase(
                         Flags.enableDatabaseScopedSchemaOperations() || isVMEnabled)
-                .setEnableSmallerDecompressionBufferSize(true)
+                .setEnableSmallerDecompressionBufferSize(
+                        Flags.enableSmallerDecompressionBufferSize() || isVMEnabled)
                 .setEnableEigenEmbeddingScoring(Flags.enableEigenEmbeddingScoring() || isVMEnabled)
                 .setEnablePassingFilterToChildren(
                         Flags.enablePassingFilterToChildren() || isVMEnabled)
-                .setEnableProtoLogNewHeaderFormat(true)
-                .setEnableEmbeddingIteratorV2(true)
-                .setEnableReusableDecompressionBuffer(true)
+                .setEnableProtoLogNewHeaderFormat(
+                        Flags.enableProtoLogNewHeaderFormat() || isVMEnabled)
+                .setEnableEmbeddingIteratorV2(Flags.enableEmbeddingIteratorV2() || isVMEnabled)
+                .setEnableReusableDecompressionBuffer(
+                        Flags.enableReusableDecompressionBuffer() || isVMEnabled)
                 .setEmbeddingIndexNumShards(
                         Flags.enableShardedEmbeddingStorage()
                                 ? Math.max(1, getEmbeddingIndexNumShards())

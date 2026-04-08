@@ -94,7 +94,11 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         mTemporaryFolder.newFolder(),
                         mConfig,
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         mLogger = new SimpleTestLogger();
     }
@@ -635,9 +639,11 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         mTemporaryFolder.newFolder(),
                         mConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         InitializeStats iStats = initStatsBuilder.build();
         appSearchImpl.close();
@@ -678,7 +684,15 @@ public class AppSearchLoggerTest {
         final File folder = mTemporaryFolder.newFolder();
 
         AppSearchImpl appSearchImpl =
-                AppSearchImpl.create(folder, mConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
+                AppSearchImpl.create(
+                        folder,
+                        mConfig,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
+                        ALWAYS_OPTIMIZE);
         List<AppSearchSchema> schemas =
                 ImmutableList.of(
                         new AppSearchSchema.Builder("Type1").build(),
@@ -719,9 +733,11 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         folder,
                         mConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         InitializeStats iStats = initStatsBuilder.build();
 
@@ -767,10 +783,11 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         folder,
                         mConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         List<AppSearchSchema> schemas =
@@ -813,9 +830,11 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         folder,
                         mConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         InitializeStats iStats = initStatsBuilder.build();
 
@@ -845,7 +864,15 @@ public class AppSearchLoggerTest {
         final File folder = mTemporaryFolder.newFolder();
 
         AppSearchImpl appSearchImpl =
-                AppSearchImpl.create(folder, mConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
+                AppSearchImpl.create(
+                        folder,
+                        mConfig,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
+                        ALWAYS_OPTIMIZE);
 
         List<AppSearchSchema> schemas =
                 ImmutableList.of(
@@ -891,9 +918,11 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         folder,
                         mConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         InitializeStats iStats = initStatsBuilder.build();
 
