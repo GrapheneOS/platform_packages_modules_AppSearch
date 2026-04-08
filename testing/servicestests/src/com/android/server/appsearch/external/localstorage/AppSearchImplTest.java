@@ -74,7 +74,6 @@ import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.app.appsearch.testutil.TestObserverCallback;
 import android.content.Context;
 import android.os.ParcelFileDescriptor;
-import android.os.SystemClock;
 import android.platform.test.annotations.RequiresFlagsDisabled;
 import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.util.ArrayMap;
@@ -192,7 +191,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
     }
 
@@ -691,9 +694,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Check recovery state
@@ -777,16 +782,17 @@ public class AppSearchImplTest {
 
         InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
         // Initializing with a custom icing instance will cause AppSearch to assume
-        // isVmEnabled. This will enable both database-scoped operations and init retries.
+        // isVMEnabled. This will enable both database-scoped operations and init retries.
         mAppSearchImpl =
                 AppSearchImpl.create(
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setIcingSearchEngine(mMockIcingSearchEngine)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        mMockIcingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         // Check recovery state
@@ -808,16 +814,17 @@ public class AppSearchImplTest {
 
         InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
         // Initializing with a custom icing instance will cause AppSearch to assume
-        // isVmEnabled. This will enable both database-scoped operations and init retries.
+        // isVMEnabled. This will enable both database-scoped operations and init retries.
         mAppSearchImpl =
                 AppSearchImpl.create(
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setIcingSearchEngine(mMockIcingSearchEngine)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        mMockIcingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         // Check recovery state
@@ -840,16 +847,17 @@ public class AppSearchImplTest {
 
         InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
         // Initializing with a custom icing instance will cause AppSearch to assume
-        // isVmEnabled. This will enable both database-scoped operations and init retries.
+        // isVMEnabled. This will enable both database-scoped operations and init retries.
         mAppSearchImpl =
                 AppSearchImpl.create(
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setIcingSearchEngine(mMockIcingSearchEngine)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        mMockIcingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         // Check recovery state
@@ -872,16 +880,17 @@ public class AppSearchImplTest {
 
         InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
         // Initializing with a custom icing instance will cause AppSearch to assume
-        // isVmEnabled. This will enable both database-scoped operations and init retries.
+        // isVMEnabled. This will enable both database-scoped operations and init retries.
         mAppSearchImpl =
                 AppSearchImpl.create(
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setIcingSearchEngine(mMockIcingSearchEngine)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        mMockIcingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         // Check recovery state
@@ -904,16 +913,17 @@ public class AppSearchImplTest {
 
         InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
         // Initializing with a custom icing instance will cause AppSearch to assume
-        // isVmEnabled. This will enable both database-scoped operations and init retries.
+        // isVMEnabled. This will enable both database-scoped operations and init retries.
         mAppSearchImpl =
                 AppSearchImpl.create(
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setIcingSearchEngine(mMockIcingSearchEngine)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        mMockIcingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         // Check recovery state
@@ -942,16 +952,17 @@ public class AppSearchImplTest {
 
         InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
         // Initializing with a custom icing instance will cause AppSearch to assume
-        // isVmEnabled. This will enable both database-scoped operations and init retries.
+        // isVMEnabled. This will enable both database-scoped operations and init retries.
         mAppSearchImpl =
                 AppSearchImpl.create(
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setIcingSearchEngine(mMockIcingSearchEngine)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        mMockIcingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         // Check recovery state
@@ -986,16 +997,17 @@ public class AppSearchImplTest {
 
         InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
         // Initializing with a custom icing instance will cause AppSearch to assume
-        // isVmEnabled. This will enable both database-scoped operations and init retries.
+        // isVMEnabled. This will enable both database-scoped operations and init retries.
         mAppSearchImpl =
                 AppSearchImpl.create(
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setIcingSearchEngine(mMockIcingSearchEngine)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        mMockIcingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         // Check recovery state
@@ -1013,10 +1025,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         File blobFilesDir = new File(mAppSearchDir, "blob_dir/blob_files");
 
@@ -1125,11 +1138,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Check recovery state
@@ -1242,7 +1255,7 @@ public class AppSearchImplTest {
         IcingSearchEngineOptions.Builder optionsBuilder =
                 IcingSearchEngineOptions.newBuilder(
                         mUnlimitedConfig.toIcingSearchEngineOptions(
-                                mAppSearchDir.getAbsolutePath(), /* isVmEnabled= */ false));
+                                mAppSearchDir.getAbsolutePath(), /* isVMEnabled= */ false));
         // Initialize Icing without schema database enabled.
         IcingSearchEngine icingSearchEngine =
                 new IcingSearchEngine(optionsBuilder.setEnableSchemaDatabase(false).build());
@@ -1250,14 +1263,15 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                // Initializing with a custom icing instance will cause AppSearch to
-                                // assume
-                                // isVmEnabled. Therefore we cannot call AppSearch::setSchema below
-                                // since
-                                // it'll still use database-scoped operations.
-                                .setIcingSearchEngine(icingSearchEngine)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        // Initializing with a custom icing instance will cause AppSearch to assume
+                        // isVMEnabled. Therefore we cannot call AppSearch::setSchema below since
+                        // it'll
+                        // still use database-scoped operations.
+                        icingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         SchemaProto existingSchema =
@@ -1310,10 +1324,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setIcingSearchEngine(icingSearchEngine)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        icingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         // Initialization should NOT trigger a recovery
@@ -1438,16 +1453,17 @@ public class AppSearchImplTest {
 
         InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
         // Initializing with a custom icing instance will cause AppSearch to assume
-        // isVmEnabled. This will enable both database-scoped operations and init retries.
+        // isVMEnabled. This will enable both database-scoped operations and init retries.
         mAppSearchImpl =
                 AppSearchImpl.create(
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setIcingSearchEngine(mMockIcingSearchEngine)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        mMockIcingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         // Check recovery state
@@ -1477,7 +1493,7 @@ public class AppSearchImplTest {
         IcingSearchEngineOptions icingOptions =
                 IcingSearchEngineOptions.newBuilder(
                                 mUnlimitedConfig.toIcingSearchEngineOptions(
-                                        mAppSearchDir.getAbsolutePath(), /* isVmEnabled= */ false))
+                                        mAppSearchDir.getAbsolutePath(), /* isVMEnabled= */ false))
                         .setEnableStrictPageByteSizeLimit(true)
                         // We need to enable schema database as by passing in a custom Icing
                         // instance, AppSearch assumes that the VM is enabled and will use
@@ -1501,9 +1517,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         appSearchConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setIcingSearchEngine(icingSearchEngine)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        icingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -1971,9 +1989,11 @@ public class AppSearchImplTest {
                         tempFolder,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mockVisibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mockVisibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert package1 schema
@@ -2178,9 +2198,11 @@ public class AppSearchImplTest {
                         tempFolder,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mockVisibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mockVisibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         AppSearchSchema.StringPropertyConfig personField =
@@ -3727,16 +3749,14 @@ public class AppSearchImplTest {
                         .addFilterSchemas("FakeType")
                         .setTermMatch(TermMatchType.Code.PREFIX_VALUE)
                         .build();
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
         mAppSearchImpl.removeByQuery(
                 "package",
                 "EmptyDatabase",
                 "",
                 searchSpec,
-                deletedIds,
+                /* deletedIds= */ null,
                 /* statsBuilder= */ null,
                 /* callStatsBuilder= */ null);
-        assertThat(deletedIds).isEmpty();
 
         searchSpec =
                 new SearchSpec.Builder()
@@ -3751,7 +3771,6 @@ public class AppSearchImplTest {
                 /* deletedIds= */ null,
                 /* statsBuilder= */ null,
                 /* callStatsBuilder= */ null);
-        assertThat(deletedIds).isEmpty();
 
         searchSpec = new SearchSpec.Builder().setTermMatch(TermMatchType.Code.PREFIX_VALUE).build();
         mAppSearchImpl.removeByQuery(
@@ -3762,7 +3781,6 @@ public class AppSearchImplTest {
                 /* deletedIds= */ null,
                 /* statsBuilder= */ null,
                 /* callStatsBuilder= */ null);
-        assertThat(deletedIds).isEmpty();
     }
 
     @Test
@@ -4221,10 +4239,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20 * 1024); // 20 KiB
         byte[] digest = calculateDigest(data);
@@ -4259,10 +4278,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20 * 1024); // 20 KiB
         byte[] digest = calculateDigest(data);
@@ -4300,10 +4320,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20 * 1024); // 20 KiB
         byte[] digest = calculateDigest(data);
@@ -4342,10 +4363,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20 * 1024); // 20 KiB
         byte[] digest = calculateDigest(data);
@@ -4382,10 +4404,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20 * 1024); // 20 KiB
         byte[] wrongData = generateRandomBytes(10 * 1024); // 10 KiB
@@ -4435,10 +4458,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20); // 20 Bytes
         byte[] digest = calculateDigest(data);
@@ -4481,10 +4505,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20); // 20 Bytes
         byte[] digest = calculateDigest(data);
@@ -4507,10 +4532,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20); // 20 Bytes
         byte[] digest = calculateDigest(data);
@@ -4536,10 +4562,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20); // 20 Bytes
         byte[] digest = calculateDigest(data);
@@ -4587,10 +4614,11 @@ public class AppSearchImplTest {
                                         return 1L;
                                     }
                                 }),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Write the blob and commit it.
@@ -4646,10 +4674,11 @@ public class AppSearchImplTest {
                                         return 1L;
                                     }
                                 }),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Write the blob and commit it.
@@ -4749,10 +4778,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20 * 1024); // 20 KiB
         byte[] digest = calculateDigest(data);
@@ -4804,10 +4834,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20 * 1024); // 20 KiB
         byte[] digest = calculateDigest(data);
@@ -4853,10 +4884,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         SchemaVisibilityConfig visibleToConfig =
@@ -4918,7 +4950,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         SchemaVisibilityConfig visibleToConfig =
@@ -4958,10 +4994,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         SchemaVisibilityConfig visibleToConfig1 =
@@ -5131,9 +5168,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mockVisibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mockVisibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         byte[] data = generateRandomBytes(20 * 1024); // 20 KiB
@@ -5165,11 +5204,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mockVisibilityChecker)
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mockVisibilityChecker,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Set mock visibility setting.
@@ -5239,11 +5278,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mockVisibilityChecker)
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mockVisibilityChecker,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Set mock visibility setting.
@@ -5716,10 +5755,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         // Insert schema
         List<AppSearchSchema> schemas1 =
@@ -6223,10 +6263,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         byte[] data1 = generateRandomBytes(5 * 1024); // 5 KiB
@@ -6290,10 +6331,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data1 = generateRandomBytes(5 * 1024); // 5 KiB
         byte[] digest1 = calculateDigest(data1);
@@ -6558,9 +6600,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        /* initStatsBuilder= */ initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Initialization should trigger a recovery
@@ -6686,9 +6730,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        /* initStatsBuilder= */ initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Initialization should trigger a recovery
@@ -6784,7 +6830,6 @@ public class AppSearchImplTest {
         assertThat(getResult).isEqualTo(document2);
 
         // Delete the first document
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
         mAppSearchImpl.removeByQuery(
                 "package",
                 "database",
@@ -6793,11 +6838,9 @@ public class AppSearchImplTest {
                         .addFilterNamespaces("namespace1")
                         .setTermMatch(SearchSpec.TERM_MATCH_EXACT_ONLY)
                         .build(),
-                deletedIds,
+                /* deletedIds= */ null,
                 /* statsBuilder= */ null,
                 /* callStatsBuilder= */ null);
-        assertThat(deletedIds).containsKey("namespace1");
-        assertThat(deletedIds.get("namespace1")).containsExactly("id1");
         mAppSearchImpl.persistToDisk(
                 "package",
                 BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_SEARCH,
@@ -6831,9 +6874,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        /* initStatsBuilder= */ initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Initialization should trigger a recovery
@@ -6917,9 +6962,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        /* initStatsBuilder= */ initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Initialization should NOT trigger a recovery
@@ -7045,9 +7092,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        /* initStatsBuilder= */ initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Initialization should NOT trigger a recovery.
@@ -7143,7 +7192,6 @@ public class AppSearchImplTest {
         assertThat(getResult).isEqualTo(document2);
 
         // Delete the first document
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
         mAppSearchImpl.removeByQuery(
                 "package",
                 "database",
@@ -7152,11 +7200,9 @@ public class AppSearchImplTest {
                         .addFilterNamespaces("namespace1")
                         .setTermMatch(SearchSpec.TERM_MATCH_EXACT_ONLY)
                         .build(),
-                deletedIds,
+                /* deletedIds= */ null,
                 /* statsBuilder= */ null,
                 /* callStatsBuilder= */ null);
-        assertThat(deletedIds).containsKey("namespace1");
-        assertThat(deletedIds.get("namespace1")).containsExactly("id1");
         mAppSearchImpl.persistToDisk(
                 "package",
                 BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_SEARCH,
@@ -7190,9 +7236,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        /* initStatsBuilder= */ initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Initialization should NOT trigger a recovery.
@@ -7282,10 +7330,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         List<AppSearchSchema> schemas =
                 Collections.singletonList(new AppSearchSchema.Builder("type").build());
@@ -7391,10 +7440,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         List<AppSearchSchema> schemas =
                 Collections.singletonList(new AppSearchSchema.Builder("type").build());
@@ -7444,30 +7494,28 @@ public class AppSearchImplTest {
     }
 
     @Test
-    public void testStatsIsLaunchVm() throws Exception {
+    public void testStatsIsLaunchVM() throws Exception {
         InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
         IcingSearchEngineOptions options =
                 mUnlimitedConfig.toIcingSearchEngineOptions(
-                        mAppSearchDir.getAbsolutePath(), /* isVmEnabled= */ true);
+                        mAppSearchDir.getAbsolutePath(), /* isVMEnabled= */ true);
         IcingSearchEngine icingSearchEngine = new IcingSearchEngine(options);
         // the bit mask for only enable launch VM feature.
-        int onlyLaunchVmFeature = 1;
-        LaunchVmFeatures launchVmFeatures = new LaunchVmFeatures();
-        launchVmFeatures.setVmEnabled(true);
+        int onlyLaunchVMFeature = 1;
         mAppSearchImpl =
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setIcingSearchEngine(icingSearchEngine)
-                                .setLaunchVmFeatures(launchVmFeatures)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        icingSearchEngine,
                         ALWAYS_OPTIMIZE);
 
         // Initialization and check initStats
         InitializeStats initStats = initStatsBuilder.build();
-        assertThat(initStats.getEnabledFeatures()).isEqualTo(onlyLaunchVmFeature);
+        assertThat(initStats.getEnabledFeatures()).isEqualTo(onlyLaunchVMFeature);
 
         // Set a schema and check SetSchemaStats
         List<AppSearchSchema> schemas =
@@ -7487,19 +7535,19 @@ public class AppSearchImplTest {
                         /* callStatsBuilder= */ null);
         assertThat(internalSetSchemaResponse.isSuccess()).isTrue();
         SetSchemaStats setSchemaStats = setSchemaStatsBuilder.build();
-        assertThat(setSchemaStats.getEnabledFeatures()).isEqualTo(onlyLaunchVmFeature);
+        assertThat(setSchemaStats.getEnabledFeatures()).isEqualTo(onlyLaunchVMFeature);
 
         // Add documents and test putDocumentStats.
         AppSearchLogger fakeLogger =
                 new AppSearchLogger() {
                     @Override
                     public void logStats(@NonNull PutDocumentStats stats) {
-                        assertThat(stats.getEnabledFeatures()).isEqualTo(onlyLaunchVmFeature);
+                        assertThat(stats.getEnabledFeatures()).isEqualTo(onlyLaunchVMFeature);
                     }
 
                     @Override
                     public void logStats(@NonNull QueryStats stats) {
-                        assertThat(stats.getEnabledFeatures()).isEqualTo(onlyLaunchVmFeature);
+                        assertThat(stats.getEnabledFeatures()).isEqualTo(onlyLaunchVMFeature);
                     }
                 };
         GenericDocument document =
@@ -7536,7 +7584,6 @@ public class AppSearchImplTest {
 
         // Delete the document and check remove stats
         RemoveStats.Builder removeStatsBuilder = new RemoveStats.Builder("package", "database");
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
         mAppSearchImpl.removeByQuery(
                 "package",
                 "database",
@@ -7545,249 +7592,21 @@ public class AppSearchImplTest {
                         .addFilterNamespaces("namespace1")
                         .setTermMatch(SearchSpec.TERM_MATCH_EXACT_ONLY)
                         .build(),
-                deletedIds,
+                /* deletedIds= */ null,
                 removeStatsBuilder,
                 /* callStatsBuilder= */ null);
-        assertThat(deletedIds).containsKey("namespace1");
-        assertThat(deletedIds.get("namespace1")).containsExactly("id1");
         RemoveStats removeStats = removeStatsBuilder.build();
-        assertThat(removeStats.getEnabledFeatures()).isEqualTo(onlyLaunchVmFeature);
+        assertThat(removeStats.getEnabledFeatures()).isEqualTo(onlyLaunchVMFeature);
 
         // Trigger optimize and check optimize stats
         OptimizeStats.Builder optimizeStatsBuilder = new OptimizeStats.Builder();
         mAppSearchImpl.optimize(optimizeStatsBuilder, /* callStatsBuilder= */ null);
         OptimizeStats optimizeStats = optimizeStatsBuilder.build();
-        assertThat(optimizeStats.getEnabledFeatures()).isEqualTo(onlyLaunchVmFeature);
+        assertThat(optimizeStats.getEnabledFeatures()).isEqualTo(onlyLaunchVMFeature);
     }
 
     @Test
-    public void testStatsOnlyAiSealEnabled() throws Exception {
-        InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
-        // the bit mask for only enable launch VM feature.
-        int noLaunchFeature = 0;
-        LaunchVmFeatures launchVmFeatures = new LaunchVmFeatures();
-        launchVmFeatures.setAiSealEnabled(true);
-        mAppSearchImpl =
-                AppSearchImpl.create(
-                        mAppSearchDir,
-                        mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setLaunchVmFeatures(launchVmFeatures)
-                                .build(),
-                        ALWAYS_OPTIMIZE);
-
-        // Initialization and check initStats
-        InitializeStats initStats = initStatsBuilder.build();
-        assertThat(initStats.getEnabledFeatures()).isEqualTo(noLaunchFeature);
-
-        // Set a schema and check SetSchemaStats
-        List<AppSearchSchema> schemas =
-                Collections.singletonList(new AppSearchSchema.Builder("type").build());
-        SetSchemaStats.Builder setSchemaStatsBuilder =
-                new SetSchemaStats.Builder("package", "database");
-        InternalSetSchemaResponse internalSetSchemaResponse =
-                mAppSearchImpl.setSchema(
-                        "package",
-                        "database",
-                        schemas,
-                        /* visibilityConfigs= */ Collections.emptyList(),
-                        /* accountPropertyPaths= */ ImmutableMap.of(),
-                        /* forceOverride= */ false,
-                        /* version= */ 0,
-                        setSchemaStatsBuilder,
-                        /* callStatsBuilder= */ null);
-        assertThat(internalSetSchemaResponse.isSuccess()).isTrue();
-        SetSchemaStats setSchemaStats = setSchemaStatsBuilder.build();
-        assertThat(setSchemaStats.getEnabledFeatures()).isEqualTo(noLaunchFeature);
-
-        // Add documents and test putDocumentStats.
-        AppSearchLogger fakeLogger =
-                new AppSearchLogger() {
-                    @Override
-                    public void logStats(@NonNull PutDocumentStats stats) {
-                        assertThat(stats.getEnabledFeatures()).isEqualTo(noLaunchFeature);
-                    }
-
-                    @Override
-                    public void logStats(@NonNull QueryStats stats) {
-                        assertThat(stats.getEnabledFeatures()).isEqualTo(noLaunchFeature);
-                    }
-                };
-        GenericDocument document =
-                new GenericDocument.Builder<>("namespace1", "id1", "type").build();
-        mAppSearchImpl.putDocument(
-                "package",
-                "database",
-                document,
-                /* sendChangeNotifications= */ false,
-                fakeLogger,
-                /* callStatsBuilder= */ null);
-
-        List<GenericDocument> documents = new ArrayList<>();
-        documents.add(document);
-
-        AppSearchBatchResult.Builder<String, InternalPutDocumentResponse> resultBuilder =
-                new AppSearchBatchResult.Builder<>();
-        mAppSearchImpl.batchPutDocuments(
-                "package1",
-                "database1",
-                documents,
-                resultBuilder,
-                /* sendChangeNotifications= */ false,
-                fakeLogger,
-                PersistType.Code.LITE,
-                /* callStatsBuilder= */ null);
-
-        mAppSearchImpl.query(
-                "package",
-                "database",
-                "",
-                new SearchSpec.Builder().build(),
-                fakeLogger,
-                /* callStatsBuilder= */ null);
-
-        // Delete the document and check remove stats
-        RemoveStats.Builder removeStatsBuilder = new RemoveStats.Builder("package", "database");
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
-        mAppSearchImpl.removeByQuery(
-                "package",
-                "database",
-                "",
-                new SearchSpec.Builder()
-                        .addFilterNamespaces("namespace1")
-                        .setTermMatch(SearchSpec.TERM_MATCH_EXACT_ONLY)
-                        .build(),
-                deletedIds,
-                removeStatsBuilder,
-                /* callStatsBuilder= */ null);
-        assertThat(deletedIds).containsKey("namespace1");
-        assertThat(deletedIds.get("namespace1")).containsExactly("id1");
-        RemoveStats removeStats = removeStatsBuilder.build();
-        assertThat(removeStats.getEnabledFeatures()).isEqualTo(noLaunchFeature);
-
-        // Trigger optimize and check optimize stats
-        OptimizeStats.Builder optimizeStatsBuilder = new OptimizeStats.Builder();
-        mAppSearchImpl.optimize(optimizeStatsBuilder, /* callStatsBuilder= */ null);
-        OptimizeStats optimizeStats = optimizeStatsBuilder.build();
-        assertThat(optimizeStats.getEnabledFeatures()).isEqualTo(noLaunchFeature);
-    }
-
-    @Test
-    public void testStatsVmAndAiSealEnabled() throws Exception {
-        InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
-        // the bit mask for only enable launch VM feature.
-        int launchVmAndAiSealFeature = 3;
-        LaunchVmFeatures launchVmFeatures = new LaunchVmFeatures();
-        launchVmFeatures.setVmEnabled(true);
-        launchVmFeatures.setAiSealEnabled(true);
-        mAppSearchImpl =
-                AppSearchImpl.create(
-                        mAppSearchDir,
-                        mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .setLaunchVmFeatures(launchVmFeatures)
-                                .build(),
-                        ALWAYS_OPTIMIZE);
-
-        // Initialization and check initStats
-        InitializeStats initStats = initStatsBuilder.build();
-        assertThat(initStats.getEnabledFeatures()).isEqualTo(launchVmAndAiSealFeature);
-
-        // Set a schema and check SetSchemaStats
-        List<AppSearchSchema> schemas =
-                Collections.singletonList(new AppSearchSchema.Builder("type").build());
-        SetSchemaStats.Builder setSchemaStatsBuilder =
-                new SetSchemaStats.Builder("package", "database");
-        InternalSetSchemaResponse internalSetSchemaResponse =
-                mAppSearchImpl.setSchema(
-                        "package",
-                        "database",
-                        schemas,
-                        /* visibilityConfigs= */ Collections.emptyList(),
-                        /* accountPropertyPaths= */ ImmutableMap.of(),
-                        /* forceOverride= */ false,
-                        /* version= */ 0,
-                        setSchemaStatsBuilder,
-                        /* callStatsBuilder= */ null);
-        assertThat(internalSetSchemaResponse.isSuccess()).isTrue();
-        SetSchemaStats setSchemaStats = setSchemaStatsBuilder.build();
-        assertThat(setSchemaStats.getEnabledFeatures()).isEqualTo(launchVmAndAiSealFeature);
-
-        // Add documents and test putDocumentStats.
-        AppSearchLogger fakeLogger =
-                new AppSearchLogger() {
-                    @Override
-                    public void logStats(@NonNull PutDocumentStats stats) {
-                        assertThat(stats.getEnabledFeatures()).isEqualTo(launchVmAndAiSealFeature);
-                    }
-
-                    @Override
-                    public void logStats(@NonNull QueryStats stats) {
-                        assertThat(stats.getEnabledFeatures()).isEqualTo(launchVmAndAiSealFeature);
-                    }
-                };
-        GenericDocument document =
-                new GenericDocument.Builder<>("namespace1", "id1", "type").build();
-        mAppSearchImpl.putDocument(
-                "package",
-                "database",
-                document,
-                /* sendChangeNotifications= */ false,
-                fakeLogger,
-                /* callStatsBuilder= */ null);
-
-        List<GenericDocument> documents = new ArrayList<>();
-        documents.add(document);
-        AppSearchBatchResult.Builder<String, InternalPutDocumentResponse> resultBuilder =
-                new AppSearchBatchResult.Builder<>();
-        mAppSearchImpl.batchPutDocuments(
-                "package1",
-                "database1",
-                documents,
-                resultBuilder,
-                /* sendChangeNotifications= */ false,
-                fakeLogger,
-                PersistType.Code.LITE,
-                /* callStatsBuilder= */ null);
-
-        mAppSearchImpl.query(
-                "package",
-                "database",
-                "",
-                new SearchSpec.Builder().build(),
-                fakeLogger,
-                /* callStatsBuilder= */ null);
-
-        // Delete the document and check remove stats
-        RemoveStats.Builder removeStatsBuilder = new RemoveStats.Builder("package", "database");
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
-        mAppSearchImpl.removeByQuery(
-                "package",
-                "database",
-                "",
-                new SearchSpec.Builder()
-                        .addFilterNamespaces("namespace1")
-                        .setTermMatch(SearchSpec.TERM_MATCH_EXACT_ONLY)
-                        .build(),
-                deletedIds,
-                removeStatsBuilder,
-                /* callStatsBuilder= */ null);
-        assertThat(deletedIds).containsKey("namespace1");
-        assertThat(deletedIds.get("namespace1")).containsExactly("id1");
-        RemoveStats removeStats = removeStatsBuilder.build();
-        assertThat(removeStats.getEnabledFeatures()).isEqualTo(launchVmAndAiSealFeature);
-
-        // Trigger optimize and check optimize stats
-        OptimizeStats.Builder optimizeStatsBuilder = new OptimizeStats.Builder();
-        mAppSearchImpl.optimize(optimizeStatsBuilder, /* callStatsBuilder= */ null);
-        OptimizeStats optimizeStats = optimizeStatsBuilder.build();
-        assertThat(optimizeStats.getEnabledFeatures()).isEqualTo(launchVmAndAiSealFeature);
-    }
-
-    @Test
-    public void testStatsNoLaunchFeature() throws Exception {
+    public void testStatsIsNotLaunchVM() throws Exception {
         InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
         // the bit mask for nothing enabled feature.
         int noLaunchFeature = 0;
@@ -7795,9 +7614,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Initialization and check initStats
@@ -7871,7 +7692,6 @@ public class AppSearchImplTest {
 
         // Delete the document and check remove stats
         RemoveStats.Builder removeStatsBuilder = new RemoveStats.Builder("package", "database");
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
         mAppSearchImpl.removeByQuery(
                 "package",
                 "database",
@@ -7880,11 +7700,9 @@ public class AppSearchImplTest {
                         .addFilterNamespaces("namespace1")
                         .setTermMatch(SearchSpec.TERM_MATCH_EXACT_ONLY)
                         .build(),
-                deletedIds,
+                /* deletedIds= */ null,
                 removeStatsBuilder,
                 /* callStatsBuilder= */ null);
-        assertThat(deletedIds).containsKey("namespace1");
-        assertThat(deletedIds.get("namespace1")).containsExactly("id1");
         RemoveStats removeStats = removeStatsBuilder.build();
         assertThat(removeStats.getEnabledFeatures()).isEqualTo(noLaunchFeature);
 
@@ -7901,10 +7719,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Set a schema and check last write operation is Initialize
@@ -8060,16 +7879,14 @@ public class AppSearchImplTest {
         // RemoveByQuery and check last write operation is REMOVE_DOCUMENT_BY_ID
         removeStatsBuilder = new RemoveStats.Builder("package", "database");
         callStatsBuilder = new CallStats.Builder();
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
         mAppSearchImpl.removeByQuery(
                 "package",
                 "database",
                 "",
                 new SearchSpec.Builder().build(),
-                deletedIds,
+                /* deletedIds= */ null,
                 removeStatsBuilder,
                 callStatsBuilder);
-        assertThat(deletedIds).isEmpty();
         removeStats = removeStatsBuilder.build();
         assertThat(removeStats.getLastBlockingOperation())
                 .isEqualTo(BaseStats.CALL_TYPE_REMOVE_DOCUMENT_BY_ID);
@@ -8223,13 +8040,12 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setCallStatsBuilder(callStatsBuilder)
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        callStatsBuilder,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
-
         // initialize + GetSchema + GetStorage + SetVisibilitySchema + SetBlobVisibilitySchema
         assertThat(callStatsBuilder.build().getNumIcingCalls()).isEqualTo(5);
 
@@ -8324,18 +8140,15 @@ public class AppSearchImplTest {
         assertThat(callStatsBuilder.build().getNumIcingCalls()).isEqualTo(1);
 
         // RemoveByQuery
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
         callStatsBuilder = new CallStats.Builder();
         mAppSearchImpl.removeByQuery(
                 "package",
                 "database",
                 "",
                 new SearchSpec.Builder().build(),
-                deletedIds,
+                /* deletedIds= */ null,
                 /* removeStatsBuilder= */ null,
                 callStatsBuilder);
-        assertThat(deletedIds).containsKey("namespace");
-        assertThat(deletedIds.get("namespace")).containsExactly("id2", "id3");
         assertThat(callStatsBuilder.build().getNumIcingCalls()).isEqualTo(1);
 
         // Optimize
@@ -8419,7 +8232,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -8534,7 +8351,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -8619,7 +8440,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Make sure the limit is maintained
@@ -8680,7 +8505,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -8848,7 +8677,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -8984,7 +8817,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // package1 should still be out of space
@@ -9073,7 +8910,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -9152,16 +8993,14 @@ public class AppSearchImplTest {
                 .contains("Package \"package\" exceeded limit of 3 documents");
 
         // Run removebyquery, deleting nothing
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
         mAppSearchImpl.removeByQuery(
                 "package",
                 "database",
                 "nothing",
                 new SearchSpec.Builder().build(),
-                deletedIds,
+                /* deletedIds= */ null,
                 /* removeStatsBuilder= */ null,
                 /* callStatsBuilder= */ null);
-        assertThat(deletedIds).isEmpty();
 
         // Should still fail
         e =
@@ -9186,11 +9025,9 @@ public class AppSearchImplTest {
                 "database",
                 "tab",
                 new SearchSpec.Builder().build(),
-                deletedIds,
+                /* deletedIds= */ null,
                 /* removeStatsBuilder= */ null,
                 /* callStatsBuilder= */ null);
-        assertThat(deletedIds).containsKey("namespace");
-        assertThat(deletedIds.get("namespace")).containsExactly("id1", "id2");
 
         // Now doc4 and doc5 should work
         mAppSearchImpl.putDocument(
@@ -9288,7 +9125,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -9403,7 +9244,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -9486,7 +9331,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Index id2. This should pass but only because we check for replacements.
@@ -9558,7 +9407,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         AppSearchException e =
@@ -9619,7 +9472,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -9701,7 +9558,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schemas for thress packages
@@ -9863,7 +9724,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -9964,7 +9829,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -10138,7 +10007,11 @@ public class AppSearchImplTest {
                                     }
                                 },
                                 new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Insert schema
@@ -10269,17 +10142,14 @@ public class AppSearchImplTest {
 
         // Remove two documents by query. Now we should be under the limit and be able to add
         // another document.
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
         mAppSearchImpl.removeByQuery(
                 "package",
                 "database",
                 "evenOdd:odd",
                 new SearchSpec.Builder().build(),
-                deletedIds,
+                /* deletedIds= */ null,
                 /* removeStatsBuilder= */ null,
                 /* callStatsBuilder= */ null);
-        assertThat(deletedIds).containsKey("namespace");
-        assertThat(deletedIds.get("namespace")).containsExactly("id1", "id3");
         mAppSearchImpl.putDocument(
                 "package",
                 "database",
@@ -10332,10 +10202,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         tempFolder,
                         config,
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(config))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(config),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         // We could open only 2 fds per package.
         byte[] data1 = generateRandomBytes(20 * 1024); // 20 KiB
@@ -10416,10 +10287,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         tempFolder,
                         config,
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(config))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(config),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Write and commit one blob
@@ -10650,9 +10522,11 @@ public class AppSearchImplTest {
                         tempFolder,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mockVisibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mockVisibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         InternalSetSchemaResponse internalSetSchemaResponse =
@@ -10715,9 +10589,11 @@ public class AppSearchImplTest {
                         tempFolder,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mockVisibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mockVisibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         InternalSetSchemaResponse internalSetSchemaResponse =
@@ -10776,9 +10652,11 @@ public class AppSearchImplTest {
                         tempFolder,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mockVisibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mockVisibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         InternalSetSchemaResponse internalSetSchemaResponse =
@@ -10861,9 +10739,11 @@ public class AppSearchImplTest {
                         tempFolder,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mockVisibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mockVisibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         InternalSetSchemaResponse internalSetSchemaResponse =
@@ -11288,7 +11168,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         String prefix = PrefixUtil.createPrefix("packageName", "databaseName");
@@ -11334,7 +11218,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         assertThat(mAppSearchImpl.mDocumentVisibilityStoreLocked.getVisibility(prefix + "Email"))
@@ -11370,9 +11258,11 @@ public class AppSearchImplTest {
                         tempFolder,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mockVisibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mockVisibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Add a schema type that is not displayed by the system
@@ -11507,9 +11397,11 @@ public class AppSearchImplTest {
                         tempFolder,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(mockVisibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        mockVisibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Add two schema types that are not displayed by the system.
@@ -11601,9 +11493,11 @@ public class AppSearchImplTest {
                         tempFolder,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(publicAclMockChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        publicAclMockChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         List<InternalVisibilityConfig> visibilityConfigs =
@@ -11723,9 +11617,11 @@ public class AppSearchImplTest {
                         tempFolder,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(publicAclMockChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        publicAclMockChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         List<InternalVisibilityConfig> visibilityConfigs =
@@ -11944,9 +11840,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(rejectChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        rejectChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Add a schema type
@@ -12074,9 +11972,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(visibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        visibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Add a schema type
@@ -12140,9 +12040,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(rejectChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        rejectChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Add a schema type
@@ -12540,9 +12442,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(visibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        visibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Register an observer
@@ -12740,9 +12644,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(visibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        visibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Add a schema.
@@ -12862,9 +12768,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(visibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        visibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Add a schema.
@@ -12981,9 +12889,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setVisibilityChecker(visibilityChecker)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        visibilityChecker,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Add a schema.
@@ -13195,7 +13105,7 @@ public class AppSearchImplTest {
         IcingSearchEngineInterface modifiedIcingInstance =
                 new IcingSearchEngine(
                         mUnlimitedConfig.toIcingSearchEngineOptions(
-                                mAppSearchDir.getAbsolutePath(), /* isVmEnabled= */ true)) {
+                                mAppSearchDir.getAbsolutePath(), /* isVMEnabled= */ true)) {
                     @Override
                     public GetSchemaResultProto getSchema() {
                         GetSchemaResultProto.Builder resultBuilder = super.getSchema().toBuilder();
@@ -13209,9 +13119,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setIcingSearchEngine(modifiedIcingInstance)
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        modifiedIcingInstance,
                         ALWAYS_OPTIMIZE);
         List<SchemaTypeConfigProto> existingSchemas =
                 mAppSearchImpl.getSchemaProtoLocked(/* callStatsBuilder= */ null).getTypesList();
@@ -13303,7 +13215,11 @@ public class AppSearchImplTest {
                                         return 10;
                                     }
                                 }),
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Set schema
@@ -13382,7 +13298,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         configLargeThreshold,
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Run optimize, and test that the document is decompressed based on the new threshold.
@@ -13480,10 +13400,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20 * 1024); // 20 KiB
         byte[] digest = calculateDigest(data);
@@ -14134,7 +14055,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         GenericDocument outDocument =
                 mAppSearchImpl.getDocument(
@@ -14205,7 +14130,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        AppSearchUserPlugins.EMPTY,
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         // Create an account in System
@@ -14321,9 +14250,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         // Sanity check for initStats.
         InitializeStats initStats = initStatsBuilder.build();
@@ -14419,9 +14350,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         mUnlimitedConfig,
-                        new AppSearchUserPlugins.Builder()
-                                .setInitStatsBuilder(initStatsBuilder)
-                                .build(),
+                        initStatsBuilder,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         // Sanity check for initStats.
         InitializeStats initStats = initStatsBuilder.build();
@@ -14961,7 +14894,6 @@ public class AppSearchImplTest {
         assertThat(mAppSearchImpl.getAndResetNeedPersistToDisk()).isFalse();
 
         // Remove by query. Need persistToDisk.
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
         mAppSearchImpl.removeByQuery(
                 "package",
                 "database",
@@ -14970,11 +14902,9 @@ public class AppSearchImplTest {
                         .addFilterNamespaces("namespace")
                         .setTermMatch(SearchSpec.TERM_MATCH_PREFIX)
                         .build(),
-                deletedIds,
+                /* deletedIds= */ null,
                 /* statsBuilder= */ null,
                 /* callStatsBuilder= */ null);
-        assertThat(deletedIds).containsKey("namespace");
-        assertThat(deletedIds.get("namespace")).containsExactly("id");
         assertThat(mAppSearchImpl.getAndResetNeedPersistToDisk()).isTrue();
     }
 
@@ -14987,10 +14917,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
         byte[] data = generateRandomBytes(20 * 1024); // 20 KiB
         byte[] digest = calculateDigest(data);
@@ -15023,10 +14954,11 @@ public class AppSearchImplTest {
                         mAppSearchDir,
                         new AppSearchConfigImpl(
                                 new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
-                        new AppSearchUserPlugins.Builder()
-                                .setRevocableFileDescriptorStore(
-                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
-                                .build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig),
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         SchemaVisibilityConfig visibleToConfig =
@@ -15048,198 +14980,6 @@ public class AppSearchImplTest {
     }
 
     @Test
-    public void testRemoveByQuery_multipleNamespaces_returnsDeletedIds() throws Exception {
-        List<AppSearchSchema> schemas =
-                Arrays.asList(
-                        new AppSearchSchema.Builder("Type1")
-                                .addProperty(
-                                        new AppSearchSchema.StringPropertyConfig.Builder("body")
-                                                .setCardinality(
-                                                        AppSearchSchema.PropertyConfig
-                                                                .CARDINALITY_OPTIONAL)
-                                                .setIndexingType(
-                                                        AppSearchSchema.StringPropertyConfig
-                                                                .INDEXING_TYPE_PREFIXES)
-                                                .setTokenizerType(
-                                                        AppSearchSchema.StringPropertyConfig
-                                                                .TOKENIZER_TYPE_PLAIN)
-                                                .build())
-                                .build(),
-                        new AppSearchSchema.Builder("Type2")
-                                .addProperty(
-                                        new AppSearchSchema.StringPropertyConfig.Builder("body")
-                                                .setCardinality(
-                                                        AppSearchSchema.PropertyConfig
-                                                                .CARDINALITY_OPTIONAL)
-                                                .setIndexingType(
-                                                        AppSearchSchema.StringPropertyConfig
-                                                                .INDEXING_TYPE_PREFIXES)
-                                                .setTokenizerType(
-                                                        AppSearchSchema.StringPropertyConfig
-                                                                .TOKENIZER_TYPE_PLAIN)
-                                                .build())
-                                .build());
-        InternalSetSchemaResponse internalSetSchemaResponse =
-                mAppSearchImpl.setSchema(
-                        "package",
-                        "database",
-                        schemas,
-                        /* visibilityConfigs= */ Collections.emptyList(),
-                        /* accountPropertyPaths= */ ImmutableMap.of(),
-                        /* forceOverride= */ false,
-                        /* version= */ 0,
-                        /* setSchemaStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null);
-        assertThat(internalSetSchemaResponse.isSuccess()).isTrue();
-
-        GenericDocument doc1 =
-                new GenericDocument.Builder<>("namespace1", "id", "Type1")
-                        .setPropertyString("body", "foo bar baz")
-                        .build();
-        mAppSearchImpl.putDocument(
-                "package",
-                "database",
-                doc1,
-                /* sendChangeNotifications= */ false,
-                /* logger= */ null,
-                /* callStatsBuilder= */ null);
-        GenericDocument doc2 =
-                new GenericDocument.Builder<>("namespace2", "id", "Type1")
-                        .setPropertyString("body", "foo bar baz")
-                        .build();
-        mAppSearchImpl.putDocument(
-                "package",
-                "database",
-                doc2,
-                /* sendChangeNotifications= */ false,
-                /* logger= */ null,
-                /* callStatsBuilder= */ null);
-        GenericDocument doc3 =
-                new GenericDocument.Builder<>("namespace1", "id2", "Type2")
-                        .setPropertyString("body", "foo bar baz")
-                        .build();
-        mAppSearchImpl.putDocument(
-                "package",
-                "database",
-                doc3,
-                /* sendChangeNotifications= */ false,
-                /* logger= */ null,
-                /* callStatsBuilder= */ null);
-
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
-        mAppSearchImpl.removeByQuery(
-                "package",
-                "database",
-                /* queryExpression= */ "foo",
-                new SearchSpec.Builder()
-                        .addFilterSchemas("Type1")
-                        .setTermMatch(SearchSpec.TERM_MATCH_PREFIX)
-                        .build(),
-                deletedIds,
-                /* statsBuilder= */ null,
-                /* callStatsBuilder= */ null);
-        assertThat(deletedIds).containsKey("namespace1");
-        assertThat(deletedIds.get("namespace1")).containsExactly("id");
-        assertThat(deletedIds).containsKey("namespace2");
-        assertThat(deletedIds.get("namespace2")).containsExactly("id");
-    }
-
-    @Test
-    public void testRemoveByQuery_multipleTypes_returnsDeletedIds() throws Exception {
-        List<AppSearchSchema> schemas =
-                Arrays.asList(
-                        new AppSearchSchema.Builder("Type1")
-                                .addProperty(
-                                        new AppSearchSchema.StringPropertyConfig.Builder("body")
-                                                .setCardinality(
-                                                        AppSearchSchema.PropertyConfig
-                                                                .CARDINALITY_OPTIONAL)
-                                                .setIndexingType(
-                                                        AppSearchSchema.StringPropertyConfig
-                                                                .INDEXING_TYPE_PREFIXES)
-                                                .setTokenizerType(
-                                                        AppSearchSchema.StringPropertyConfig
-                                                                .TOKENIZER_TYPE_PLAIN)
-                                                .build())
-                                .build(),
-                        new AppSearchSchema.Builder("Type2")
-                                .addProperty(
-                                        new AppSearchSchema.StringPropertyConfig.Builder("body")
-                                                .setCardinality(
-                                                        AppSearchSchema.PropertyConfig
-                                                                .CARDINALITY_OPTIONAL)
-                                                .setIndexingType(
-                                                        AppSearchSchema.StringPropertyConfig
-                                                                .INDEXING_TYPE_PREFIXES)
-                                                .setTokenizerType(
-                                                        AppSearchSchema.StringPropertyConfig
-                                                                .TOKENIZER_TYPE_PLAIN)
-                                                .build())
-                                .build());
-        InternalSetSchemaResponse internalSetSchemaResponse =
-                mAppSearchImpl.setSchema(
-                        "package",
-                        "database",
-                        schemas,
-                        /* visibilityConfigs= */ Collections.emptyList(),
-                        /* accountPropertyPaths= */ ImmutableMap.of(),
-                        /* forceOverride= */ false,
-                        /* version= */ 0,
-                        /* setSchemaStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null);
-        assertThat(internalSetSchemaResponse.isSuccess()).isTrue();
-
-        GenericDocument doc1 =
-                new GenericDocument.Builder<>("namespace1", "id", "Type1")
-                        .setPropertyString("body", "foo bar baz")
-                        .build();
-        mAppSearchImpl.putDocument(
-                "package",
-                "database",
-                doc1,
-                /* sendChangeNotifications= */ false,
-                /* logger= */ null,
-                /* callStatsBuilder= */ null);
-        GenericDocument doc2 =
-                new GenericDocument.Builder<>("namespace2", "id", "Type1")
-                        .setPropertyString("body", "foo bar baz")
-                        .build();
-        mAppSearchImpl.putDocument(
-                "package",
-                "database",
-                doc2,
-                /* sendChangeNotifications= */ false,
-                /* logger= */ null,
-                /* callStatsBuilder= */ null);
-        GenericDocument doc3 =
-                new GenericDocument.Builder<>("namespace1", "id2", "Type2")
-                        .setPropertyString("body", "foo bar baz")
-                        .build();
-        mAppSearchImpl.putDocument(
-                "package",
-                "database",
-                doc3,
-                /* sendChangeNotifications= */ false,
-                /* logger= */ null,
-                /* callStatsBuilder= */ null);
-
-        Map<String, Set<String>> deletedIds = new ArrayMap<>();
-        mAppSearchImpl.removeByQuery(
-                "package",
-                "database",
-                /* queryExpression= */ "foo",
-                new SearchSpec.Builder()
-                        .addFilterNamespaces("namespace1")
-                        .setTermMatch(SearchSpec.TERM_MATCH_PREFIX)
-                        .build(),
-                deletedIds,
-                /* statsBuilder= */ null,
-                /* callStatsBuilder= */ null);
-        assertThat(deletedIds).containsKey("namespace1");
-        assertThat(deletedIds.get("namespace1")).containsExactly("id", "id2");
-    }
-
-    @Test
     @RequiresFlagsEnabled(Flags.FLAG_ENABLE_DELETE_PROPAGATION_RW)
     public void testHandleExpiredDocuments() throws AppSearchException, InterruptedException {
         AppSearchConfig customConfig =
@@ -15247,8 +14987,6 @@ public class AppSearchImplTest {
                         new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()) {
                     @Override
                     public boolean enableIcingBackgroundTaskScheduler() {
-                        // Disable Icing background task scheduler, so handle expired documents
-                        // won't be triggered there, and it can be tested here.
                         return false;
                     }
 
@@ -15262,7 +15000,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         customConfig,
-                        new AppSearchUserPlugins.Builder().build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         AppSearchSchema personSchema = new AppSearchSchema.Builder("Person").build();
@@ -15346,7 +15088,7 @@ public class AppSearchImplTest {
         //
         // Sleep until document "Bob" expires and call handleExpiredDocuments to purge it and
         // propagate deletion to its child document "email3".
-        SystemClock.sleep(Long.max(docCreationTimeMillis + 20 - System.currentTimeMillis(), 0));
+        Thread.sleep(Long.max(docCreationTimeMillis + 20 - System.currentTimeMillis(), 0));
         HandleExpiredDocumentsResultProto resultProto = mAppSearchImpl.handleExpiredDocuments();
 
         // Both "Bob" and "email3" should be purged. Although email3 was not expired, the parent
@@ -15411,8 +15153,6 @@ public class AppSearchImplTest {
                         new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()) {
                     @Override
                     public boolean enableIcingBackgroundTaskScheduler() {
-                        // Disable Icing background task scheduler, so handle expired documents
-                        // won't be triggered there, and it can be tested here.
                         return false;
                     }
 
@@ -15426,7 +15166,11 @@ public class AppSearchImplTest {
                 AppSearchImpl.create(
                         mAppSearchDir,
                         customConfig,
-                        new AppSearchUserPlugins.Builder().build(),
+                        /* initStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null,
+                        /* visibilityChecker= */ null,
+                        /* revocableFileDescriptorStore= */ null,
+                        /* icingSearchEngine= */ null,
                         ALWAYS_OPTIMIZE);
 
         AppSearchSchema personSchema = new AppSearchSchema.Builder("Person").build();
@@ -15488,7 +15232,7 @@ public class AppSearchImplTest {
         //
         // Sleep until the document expires and call handleExpiredDocuments for the 2nd time to
         // purge it.
-        SystemClock.sleep(docCreationTimeMillis + 100 - System.currentTimeMillis());
+        Thread.sleep(docCreationTimeMillis + 100 - System.currentTimeMillis());
         HandleExpiredDocumentsResultProto resultProto2 = mAppSearchImpl.handleExpiredDocuments();
 
         // One document was expired and purged. NeedsPersistToDisk should be set to true.

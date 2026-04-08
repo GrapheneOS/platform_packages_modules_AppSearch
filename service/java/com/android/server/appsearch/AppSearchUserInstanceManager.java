@@ -45,8 +45,6 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.SystemService;
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
 import com.android.server.appsearch.external.localstorage.AppSearchLogger;
-import com.android.server.appsearch.external.localstorage.AppSearchUserPlugins;
-import com.android.server.appsearch.external.localstorage.LaunchVmFeatures;
 import com.android.server.appsearch.external.localstorage.stats.CallStats;
 import com.android.server.appsearch.external.localstorage.stats.InitializeStats;
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityChecker;
@@ -413,7 +411,7 @@ public final class AppSearchUserInstanceManager {
         // isIsolatedStorageAvailable
         // returns false but isolatedStorageServiceManager will be non-null as we initialized it in
         // onUserUnlock for reverse migration.
-        boolean isVmEnabledForUser =
+        boolean isVMEnabledForUser =
                 (enableIsolatedStorageReverseDataMigration
                                 ? isIsolatedStorageAvailable
                                 : isolatedStorageServiceManager != null)
@@ -429,7 +427,7 @@ public final class AppSearchUserInstanceManager {
                                         appSearchDir,
                                         DataMigrationUtil.AISEAL_MIGRATION_FILE));
 
-        if (isVmEnabledForUser
+        if (isVMEnabledForUser
                 || (enableIsolatedStorageReverseDataMigration && wasVmEnabledBefore)) {
             if (LogUtil.INFO) {
                 Log.i(
@@ -444,7 +442,7 @@ public final class AppSearchUserInstanceManager {
                             userHandle,
                             config,
                             executorManager,
-                            /* isReverseMigration= */ !isVmEnabledForUser,
+                            /* isReverseMigration= */ !isVMEnabledForUser,
                             isolatedStorageServiceManager,
                             logger,
                             enableIsolatedStorageReverseDataMigration);
@@ -485,7 +483,7 @@ public final class AppSearchUserInstanceManager {
 
         // Reverse Migration needed.
         if (enableIsolatedStorageReverseDataMigration
-                && !isVmEnabledForUser
+                && !isVMEnabledForUser
                 && wasVmEnabledBefore) {
             Log.i(TAG, "Schedule reverse migration.");
             // icingInstance for VM has been created.
@@ -504,26 +502,31 @@ public final class AppSearchUserInstanceManager {
                     new FrameworkRevocableFileDescriptorStore(userContext, config);
         }
         @AppSearchResult.ResultCode int statusCode = RESULT_OK;
-        LaunchVmFeatures launchVmFeatures = new LaunchVmFeatures();
-        launchVmFeatures.setVmEnabled(isVmEnabledForUser);
-        launchVmFeatures.setAiSealEnabled(
-                IsolatedStorageServiceManager.isAiSealEnabled()
-                        && IsolatedStorageServiceManager.isAiSealAvailable(userContext));
         AppSearchImpl appSearchImpl = null;
         try {
             appSearchImpl =
                     AppSearchImpl.create(
                             icingDir,
                             config,
-                            new AppSearchUserPlugins.Builder()
-                                    .setInitStatsBuilder(initStatsBuilder)
-                                    .setVisibilityChecker(visibilityCheckerImpl)
-                                    .setRevocableFileDescriptorStore(
-                                            frameworkRevocableFileDescriptorStore)
-                                    .setIcingSearchEngine(icingInstance)
-                                    .setLaunchVmFeatures(launchVmFeatures)
-                                    .build(),
-                            new ServiceOptimizeStrategy(config, isVmEnabledForUser));
+                            initStatsBuilder,
+                            /* callStatsBuilder= */ null,
+                            visibilityCheckerImpl,
+                            frameworkRevocableFileDescriptorStore,
+                            // TODO(b/430289015): Right now AppSearchImpl infers isVMEnabledForUser
+                            // from whether this is null or not.
+                            // We should refactor to use the same value other places are using.
+                            // Caveats are for the very 1st time, we will treat the system as vm
+                            // disabled until migration finishes. We might want to refactor that
+                            // part as well.
+                            icingInstance,
+                            // This isVMEnabledForUser might not be accurate when data migration is
+                            // scheduled. Before it finishes, the system would behave like VM is
+                            // disabled, but this boolean is true.
+                            // But, since the optimization strategy itself can apply on non-vm
+                            // cases, and we are still targeting right devices, we can just
+                            // make it simple by just enabling it directly using this
+                            // isVMEnabledForUser boolean.
+                            new ServiceOptimizeStrategy(config, isVMEnabledForUser));
 
             // Update storage info file
             UserStorageInfo userStorageInfo =
@@ -897,7 +900,7 @@ public final class AppSearchUserInstanceManager {
                         isolatedStorageServiceManager,
                         userHandle,
                         config.toIcingSearchEngineOptions(
-                                /* baseDir= */ "appsearch", /* isVmEnabled= */ true));
+                                /* baseDir= */ "appsearch", /* isVMEnabled= */ true));
 
         int dataMigrationStatus =
                 DataMigrationUtil.needDataMigration(
@@ -964,7 +967,7 @@ public final class AppSearchUserInstanceManager {
                                 .setCallType(
                                         CallStats
                                                 .INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION)
-                                .setLaunchVmEnabled(true)
+                                .setLaunchVMEnabled(true)
                                 .setNumOperationsSucceeded(0)
                                 .setNumOperationsFailed(0);
                 logger.logStats(callStatsBuilder.build());
@@ -1043,7 +1046,7 @@ public final class AppSearchUserInstanceManager {
                             File icingDir = new File(appSearchDir, "icing");
                             IcingSearchEngineOptions options =
                                     config.toIcingSearchEngineOptions(
-                                            icingDir.getAbsolutePath(), /* isVmEnabled= */ false);
+                                            icingDir.getAbsolutePath(), /* isVMEnabled= */ false);
                             // Create an empty Icing instance on destination as data will be
                             // migrated
                             // back from VM to this host instance.
