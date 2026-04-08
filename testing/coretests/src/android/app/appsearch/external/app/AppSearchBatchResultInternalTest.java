@@ -20,6 +20,7 @@ import static com.google.common.truth.Truth.assertThat;
 
 import org.junit.Test;
 
+/** Tests for private APIs of {@link AppSearchBatchResult}. */
 public class AppSearchBatchResultInternalTest {
     @Test
     public void testToVoidBatchResult() {

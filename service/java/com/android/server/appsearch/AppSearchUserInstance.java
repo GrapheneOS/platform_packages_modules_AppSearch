@@ -112,8 +112,8 @@ public final class AppSearchUserInstance {
     }
 
     /** Whether the pVM is enabled in AppSearch */
-    public boolean isVMEnabled() {
-        return mAppSearchImpl.isVMEnabled();
+    public boolean isVmEnabled() {
+        return mAppSearchImpl.isVmEnabled();
     }
 
     @VisibleForTesting

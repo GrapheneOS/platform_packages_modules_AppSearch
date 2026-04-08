@@ -330,7 +330,7 @@ public interface IcingOptionsConfig {
      * @param baseDir base directory of the icing instance.
      */
     default @NonNull IcingSearchEngineOptions toIcingSearchEngineOptions(
-            @NonNull String baseDir, boolean isVMEnabled) {
+            @NonNull String baseDir, boolean isVmEnabled) {
         return IcingSearchEngineOptions.newBuilder()
                 .setBaseDir(baseDir)
                 .setMaxTokenLength(getMaxTokenLength())
@@ -371,27 +371,24 @@ public interface IcingOptionsConfig {
                 // own trunk-stable flag, therefore this can be included there. Otherwise, we should
                 // use this trank-stable flag.
                 .setEnableStrictPageByteSizeLimit(
-                        Flags.enableStrictPageByteSizeLimit() || isVMEnabled)
+                        Flags.enableStrictPageByteSizeLimit() || isVmEnabled)
                 .setCompressionThresholdBytes(
-                        (Flags.enableCompressionThreshold() || isVMEnabled)
+                        (Flags.enableCompressionThreshold() || isVmEnabled)
                                 ? Math.max(0, getCompressionThresholdBytes())
                                 : 0)
                 .setCompressionMemLevel(
-                        (Flags.enableCompressionMemLevelOne() || isVMEnabled)
+                        (Flags.enableCompressionMemLevelOne() || isVmEnabled)
                                 ? 1
                                 : getCompressionMemLevel())
                 .setEnableSchemaDatabase(
-                        Flags.enableDatabaseScopedSchemaOperations() || isVMEnabled)
-                .setEnableSmallerDecompressionBufferSize(
-                        Flags.enableSmallerDecompressionBufferSize() || isVMEnabled)
-                .setEnableEigenEmbeddingScoring(Flags.enableEigenEmbeddingScoring() || isVMEnabled)
+                        Flags.enableDatabaseScopedSchemaOperations() || isVmEnabled)
+                .setEnableSmallerDecompressionBufferSize(true)
+                .setEnableEigenEmbeddingScoring(Flags.enableEigenEmbeddingScoring() || isVmEnabled)
                 .setEnablePassingFilterToChildren(
-                        Flags.enablePassingFilterToChildren() || isVMEnabled)
-                .setEnableProtoLogNewHeaderFormat(
-                        Flags.enableProtoLogNewHeaderFormat() || isVMEnabled)
-                .setEnableEmbeddingIteratorV2(Flags.enableEmbeddingIteratorV2() || isVMEnabled)
-                .setEnableReusableDecompressionBuffer(
-                        Flags.enableReusableDecompressionBuffer() || isVMEnabled)
+                        Flags.enablePassingFilterToChildren() || isVmEnabled)
+                .setEnableProtoLogNewHeaderFormat(true)
+                .setEnableEmbeddingIteratorV2(true)
+                .setEnableReusableDecompressionBuffer(true)
                 .setEmbeddingIndexNumShards(
                         Flags.enableShardedEmbeddingStorage()
                                 ? Math.max(1, getEmbeddingIndexNumShards())

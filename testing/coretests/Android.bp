@@ -21,6 +21,7 @@ android_test {
     srcs: ["src/**/*.java"],
     static_libs: [
         "CtsAppSearchTestUtils",
+        "android.app.appfunctions.exported-flags-aconfig-java",
         "androidx.test.ext.junit",
         "androidx.test.rules",
         "appsearch_flags_java_exported_lib",
