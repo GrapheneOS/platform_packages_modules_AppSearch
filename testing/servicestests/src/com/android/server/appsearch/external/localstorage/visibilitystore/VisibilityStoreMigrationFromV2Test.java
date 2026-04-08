@@ -33,6 +33,7 @@ import android.app.appsearch.exceptions.AppSearchException;
 import com.android.server.appsearch.external.localstorage.AppSearchConfig;
 import com.android.server.appsearch.external.localstorage.AppSearchConfigImpl;
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
+import com.android.server.appsearch.external.localstorage.AppSearchUserPlugins;
 import com.android.server.appsearch.external.localstorage.LocalStorageIcingOptionsConfig;
 import com.android.server.appsearch.external.localstorage.OptimizeStrategy;
 import com.android.server.appsearch.external.localstorage.UnlimitedLimitConfig;
@@ -90,15 +91,7 @@ public class VisibilityStoreMigrationFromV2Test {
 
         // Create AppSearchImpl with visibility document version 2;
         AppSearchImpl appSearchImplInV2 =
-                AppSearchImpl.create(
-                        mFile,
-                        mConfig,
-                        /* initStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
-                        ALWAYS_OPTIMIZE);
+                AppSearchImpl.create(mFile, mConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
 
         // Erase overlay schemas since it doesn't exist in released V2 schema.
         InternalSetSchemaResponse internalSetAndroidVSchemaResponse =
@@ -180,15 +173,7 @@ public class VisibilityStoreMigrationFromV2Test {
         // Persist to disk and re-open the AppSearchImpl
         appSearchImplInV2.close();
         AppSearchImpl appSearchImpl =
-                AppSearchImpl.create(
-                        mFile,
-                        mConfig,
-                        /* initStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
-                        ALWAYS_OPTIMIZE);
+                AppSearchImpl.create(mFile, mConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
 
         InternalVisibilityConfig actualConfig =
                 VisibilityToDocumentConverter.createInternalVisibilityConfig(

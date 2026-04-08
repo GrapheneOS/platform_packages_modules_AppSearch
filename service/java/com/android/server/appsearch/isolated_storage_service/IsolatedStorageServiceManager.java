@@ -296,12 +296,14 @@ public class IsolatedStorageServiceManager {
                 SYSTEM_PROPERTY_ENABLE_NONPROTECTED_APPSEARCH_VM, /* def= */ false);
     }
 
+    /** Checks if the AiSeal feature is enabled in the system configuration. */
     public static boolean isAiSealEnabled() {
         return Flags.enableAisealIsolatedStorage()
                 && SystemProperties.getBoolean(SYSTEM_PROPERTY_ENABLE_AISEAL, /* def= */ false);
     }
 
-    private static boolean isAiSealAvailable(@NonNull Context context) {
+    /** Determines if the AiSeal service is currently available and accessible on the device. */
+    public static boolean isAiSealAvailable(@NonNull Context context) {
         Objects.requireNonNull(context);
         if (context.getSystemService(AiSealManager.class) == null) {
             Log.w(TAG, "AiSeal is enabled, but AiSealManager is not available");
