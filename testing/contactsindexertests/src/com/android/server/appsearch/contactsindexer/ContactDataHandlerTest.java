@@ -20,7 +20,6 @@ import static com.google.common.truth.Truth.assertThat;
 
 import static org.junit.Assert.assertThrows;
 
-import android.app.appsearch.AppSearchAccount;
 import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.content.ContentValues;
 import android.content.Context;
@@ -30,7 +29,6 @@ import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.provider.ContactsContract.CommonDataKinds;
 import android.provider.ContactsContract.Data;
-import android.provider.ContactsContract.RawContacts;
 
 import androidx.test.core.app.ApplicationProvider;
 
@@ -1192,139 +1190,6 @@ public class ContactDataHandlerTest {
         values.put(CommonDataKinds.Event.START_DATE, startDate);
         values.put(CommonDataKinds.Event.TYPE, type);
         values.put(CommonDataKinds.Event.LABEL, label);
-        long creationTimestampMillis = System.currentTimeMillis();
-        Cursor cursor = makeCursorFromContentValues(values);
-
-        Person.Builder expectedBuilder = new Person.Builder(TEST_NAMESPACE, TEST_ID, name);
-        Person personExpected =
-                new PersonBuilderHelper(TEST_ID, expectedBuilder)
-                        .setCreationTimestampMillis(creationTimestampMillis)
-                        .buildPerson();
-
-        PersonBuilderHelper helperTested =
-                new PersonBuilderHelper(TEST_ID, new Person.Builder(TEST_NAMESPACE, TEST_ID, name))
-                        .setCreationTimestampMillis(creationTimestampMillis);
-        convertRowToPerson(cursor, helperTested);
-        Person personTested = helperTested.buildPerson();
-
-        assertThat(personTested).isEqualTo(personExpected);
-    }
-
-    @Test
-    public void testConvertCurrentRowToPerson_account() {
-        String name = "name";
-        String accountName = "accountName";
-        String accountType = "accountType";
-        ContentValues values = new ContentValues();
-        values.put(Data.MIMETYPE, RawContacts.CONTENT_ITEM_TYPE);
-        values.put(RawContacts.ACCOUNT_NAME, accountName);
-        values.put(RawContacts.ACCOUNT_TYPE, accountType);
-        long creationTimestampMillis = System.currentTimeMillis();
-        Cursor cursor = makeCursorFromContentValues(values);
-
-        Person.Builder expectedBuilder = new Person.Builder(TEST_NAMESPACE, TEST_ID, name);
-        if (Flags.enableContactsIndexerExtendedProperties()
-                && Flags.enableSchemasWipeoutAccountPropertyPaths()) {
-            expectedBuilder.addAccount(
-                    new AppSearchAccount.Builder(AppSearchHelper.NAMESPACE_NAME, "")
-                            .setAccountName(accountName)
-                            .setAccountType(accountType)
-                            .setCreationTimestampMillis(0)
-                            .build());
-        }
-        Person personExpected =
-                new PersonBuilderHelper(TEST_ID, expectedBuilder)
-                        .setCreationTimestampMillis(creationTimestampMillis)
-                        .buildPerson();
-
-        PersonBuilderHelper helperTested =
-                new PersonBuilderHelper(TEST_ID, new Person.Builder(TEST_NAMESPACE, TEST_ID, name))
-                        .setCreationTimestampMillis(creationTimestampMillis);
-        convertRowToPerson(cursor, helperTested);
-        Person personTested = helperTested.buildPerson();
-
-        assertThat(personTested).isEqualTo(personExpected);
-    }
-
-    @Test
-    public void testConvertCurrentRowToPerson_account_emptyAccountName() {
-        String name = "name";
-        String accountName = "";
-        String accountType = "accountType";
-        ContentValues values = new ContentValues();
-        values.put(Data.MIMETYPE, RawContacts.CONTENT_ITEM_TYPE);
-        values.put(RawContacts.ACCOUNT_NAME, accountName);
-        values.put(RawContacts.ACCOUNT_TYPE, accountType);
-        long creationTimestampMillis = System.currentTimeMillis();
-        Cursor cursor = makeCursorFromContentValues(values);
-
-        Person.Builder expectedBuilder = new Person.Builder(TEST_NAMESPACE, TEST_ID, name);
-        if (Flags.enableContactsIndexerExtendedProperties()
-                && Flags.enableSchemasWipeoutAccountPropertyPaths()) {
-            expectedBuilder.addAccount(
-                    new AppSearchAccount.Builder(AppSearchHelper.NAMESPACE_NAME, "")
-                            .setAccountType(accountType)
-                            .setCreationTimestampMillis(0)
-                            .build());
-        }
-        Person personExpected =
-                new PersonBuilderHelper(TEST_ID, expectedBuilder)
-                        .setCreationTimestampMillis(creationTimestampMillis)
-                        .buildPerson();
-
-        PersonBuilderHelper helperTested =
-                new PersonBuilderHelper(TEST_ID, new Person.Builder(TEST_NAMESPACE, TEST_ID, name))
-                        .setCreationTimestampMillis(creationTimestampMillis);
-        convertRowToPerson(cursor, helperTested);
-        Person personTested = helperTested.buildPerson();
-
-        assertThat(personTested).isEqualTo(personExpected);
-    }
-
-    @Test
-    public void testConvertCurrentRowToPerson_account_emptyAccountType() {
-        String name = "name";
-        String accountName = "accountName";
-        String accountType = "";
-        ContentValues values = new ContentValues();
-        values.put(Data.MIMETYPE, RawContacts.CONTENT_ITEM_TYPE);
-        values.put(RawContacts.ACCOUNT_NAME, accountName);
-        values.put(RawContacts.ACCOUNT_TYPE, accountType);
-        long creationTimestampMillis = System.currentTimeMillis();
-        Cursor cursor = makeCursorFromContentValues(values);
-
-        Person.Builder expectedBuilder = new Person.Builder(TEST_NAMESPACE, TEST_ID, name);
-        if (Flags.enableContactsIndexerExtendedProperties()
-                && Flags.enableSchemasWipeoutAccountPropertyPaths()) {
-            expectedBuilder.addAccount(
-                    new AppSearchAccount.Builder(AppSearchHelper.NAMESPACE_NAME, "")
-                            .setAccountName(accountName)
-                            .setCreationTimestampMillis(0)
-                            .build());
-        }
-        Person personExpected =
-                new PersonBuilderHelper(TEST_ID, expectedBuilder)
-                        .setCreationTimestampMillis(creationTimestampMillis)
-                        .buildPerson();
-
-        PersonBuilderHelper helperTested =
-                new PersonBuilderHelper(TEST_ID, new Person.Builder(TEST_NAMESPACE, TEST_ID, name))
-                        .setCreationTimestampMillis(creationTimestampMillis);
-        convertRowToPerson(cursor, helperTested);
-        Person personTested = helperTested.buildPerson();
-
-        assertThat(personTested).isEqualTo(personExpected);
-    }
-
-    @Test
-    public void testConvertCurrentRowToPerson_account_emptyAccountNameAndType_notAdded() {
-        String name = "name";
-        String accountName = "";
-        String accountType = "";
-        ContentValues values = new ContentValues();
-        values.put(Data.MIMETYPE, RawContacts.CONTENT_ITEM_TYPE);
-        values.put(RawContacts.ACCOUNT_NAME, accountName);
-        values.put(RawContacts.ACCOUNT_TYPE, accountType);
         long creationTimestampMillis = System.currentTimeMillis();
         Cursor cursor = makeCursorFromContentValues(values);
 

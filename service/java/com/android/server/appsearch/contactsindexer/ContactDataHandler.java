@@ -21,7 +21,6 @@ import static com.android.server.appsearch.contactsindexer.appsearchtypes.Signif
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
-import android.app.appsearch.AppSearchAccount;
 import android.content.res.Resources;
 import android.database.Cursor;
 import android.provider.ContactsContract;
@@ -35,7 +34,6 @@ import android.provider.ContactsContract.CommonDataKinds.Relation;
 import android.provider.ContactsContract.CommonDataKinds.StructuredName;
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal;
 import android.provider.ContactsContract.Data;
-import android.provider.ContactsContract.RawContacts;
 import android.text.TextUtils;
 import android.util.ArrayMap;
 import android.util.ArraySet;
@@ -79,9 +77,6 @@ public final class ContactDataHandler {
         mHandlers.put(Note.CONTENT_ITEM_TYPE, new NoteDataHandler());
         if (Flags.enableContactsIndexerExtendedProperties()) {
             mHandlers.put(Event.CONTENT_ITEM_TYPE, new EventDataHandler());
-            if (Flags.enableSchemasWipeoutAccountPropertyPaths()) {
-                mHandlers.put(RawContacts.CONTENT_ITEM_TYPE, new AccountDataHandler());
-            }
         }
 
         // Retrieve all the needed columns from different data handlers.
@@ -654,46 +649,6 @@ public final class ContactDataHandler {
             } catch (DateTimeException e) {
                 return null;
             }
-        }
-    }
-
-    private static final class AccountDataHandler extends DataHandler {
-        private static final String[] COLUMNS = {
-                RawContacts.ACCOUNT_NAME, RawContacts.ACCOUNT_TYPE,
-        };
-
-        @Override
-        public void addNeededColumns(Collection<String> columns) {
-            for (String column : COLUMNS) {
-                columns.add(column);
-            }
-        }
-
-        @Override
-        public void addData(@NonNull PersonBuilderHelper builder, Cursor cursor) {
-            Objects.requireNonNull(builder);
-            String accountName = getColumnString(cursor, RawContacts.ACCOUNT_NAME);
-            String accountType = getColumnString(cursor, RawContacts.ACCOUNT_TYPE);
-            if (TextUtils.isEmpty(accountName) && TextUtils.isEmpty(accountType)) {
-                // Skip if empty
-                return;
-            }
-
-            AppSearchAccount.Builder accountBuilder =
-                    new AppSearchAccount.Builder(
-                            AppSearchHelper.NAMESPACE_NAME,
-                            // doesn't matter for this nested type.
-                            /* id= */ "");
-            if (!TextUtils.isEmpty(accountName)) {
-                accountBuilder.setAccountName(accountName);
-            }
-            if (!TextUtils.isEmpty(accountType)) {
-                accountBuilder.setAccountType(accountType);
-            }
-            // Set creationTimestamp to 0 to make our tests easier -- we only need the timestamp
-            // in the outer Person document anyway
-            accountBuilder.setCreationTimestampMillis(0);
-            builder.getPersonBuilder().addAccount(accountBuilder.build());
         }
     }
 

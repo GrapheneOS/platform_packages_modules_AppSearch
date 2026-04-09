@@ -20,12 +20,14 @@ import static com.google.common.truth.Truth.assertThat;
 
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import android.annotation.NonNull;
+import android.app.appsearch.AppSearchAccount;
 import android.app.appsearch.AppSearchManager;
 import android.app.appsearch.AppSearchSessionShim;
 import android.app.appsearch.SetSchemaRequest;
@@ -37,6 +39,7 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.database.Cursor;
 import android.database.MatrixCursor;
+import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.provider.ContactsContract;
 import android.test.mock.MockContentResolver;
 import android.util.Pair;
@@ -445,6 +448,150 @@ public class ContactsIndexerImplTest extends FakeContactsProviderTestBase {
     }
 
     @Test
+    @RequiresFlagsEnabled({Flags.FLAG_ENABLE_CONTACTS_INDEXER_EXTENDED_PROPERTIES,
+            Flags.FLAG_ENABLE_SCHEMAS_WIPEOUT_ACCOUNT_PROPERTY_PATHS})
+    public void testContactsIndexerImpl_indexContactsFromCursor_checkAccountFields()
+            throws Exception {
+        ContactsIndexerImpl contactsIndexerImpl = new ContactsIndexerImpl(mContext,
+                mAppSearchHelper);
+
+        // 1. Insert a contact into CP2
+        ContentValues dummyValues = new ContentValues();
+        mContext.getContentResolver().insert(ContactsContract.Contacts.CONTENT_URI, dummyValues);
+
+        // 2. Insert account info into raw_contacts table
+        long contactId = 0; // First contact in FakeContactsProvider has ID 0
+        ContentValues rawContactValues = new ContentValues();
+        rawContactValues.put(ContactsContract.RawContacts.CONTACT_ID, contactId);
+        rawContactValues.put(ContactsContract.RawContacts.ACCOUNT_NAME, "test_account_name");
+        rawContactValues.put(ContactsContract.RawContacts.ACCOUNT_TYPE, "test_account_type");
+        mContext.getContentResolver().insert(ContactsContract.RawContacts.CONTENT_URI,
+                rawContactValues);
+
+        // 3. Index contacts
+        List<String> wantedIds = ImmutableList.of(String.valueOf(contactId));
+        contactsIndexerImpl.updatePersonCorpusAsync(wantedIds, /*unWantedIds=*/ ImmutableList.of(),
+                mUpdateStats, /*shouldKeepUpdatingOnError=*/ true).get();
+
+        // 4. Verify indexed contact has account info
+        assertThat(mAppSearchHelper.mIndexedContacts).hasSize(1);
+        Person person = mAppSearchHelper.mIndexedContacts.get(0);
+        assertThat(person.getAccounts()).hasLength(1);
+        AppSearchAccount account = person.getAccounts()[0];
+        assertThat(account.getAccountName()).isEqualTo("test_account_name");
+        assertThat(account.getAccountType()).isEqualTo("test_account_type");
+    }
+
+    @Test
+    @RequiresFlagsEnabled({Flags.FLAG_ENABLE_CONTACTS_INDEXER_EXTENDED_PROPERTIES,
+            Flags.FLAG_ENABLE_SCHEMAS_WIPEOUT_ACCOUNT_PROPERTY_PATHS})
+    public void testContactsIndexerImpl_indexMultipleContacts_checkMultipleAccounts()
+            throws Exception {
+        ContactsIndexerImpl contactsIndexerImpl = new ContactsIndexerImpl(mContext,
+                mAppSearchHelper);
+
+        // Insert 2 contacts
+        mContext.getContentResolver().insert(ContactsContract.Contacts.CONTENT_URI,
+                new ContentValues());
+        mContext.getContentResolver().insert(ContactsContract.Contacts.CONTENT_URI,
+                new ContentValues());
+
+        // Insert account info for contact 0 (2 accounts)
+        ContentValues account1 = new ContentValues();
+        account1.put(ContactsContract.RawContacts.CONTACT_ID, 0);
+        account1.put(ContactsContract.RawContacts.ACCOUNT_NAME, "acc0_1_name");
+        account1.put(ContactsContract.RawContacts.ACCOUNT_TYPE, "acc0_1_type");
+        mContext.getContentResolver().insert(ContactsContract.RawContacts.CONTENT_URI, account1);
+
+        ContentValues account2 = new ContentValues();
+        account2.put(ContactsContract.RawContacts.CONTACT_ID, 0);
+        account2.put(ContactsContract.RawContacts.ACCOUNT_NAME, "acc0_2_name");
+        account2.put(ContactsContract.RawContacts.ACCOUNT_TYPE, "acc0_2_type");
+        mContext.getContentResolver().insert(ContactsContract.RawContacts.CONTENT_URI, account2);
+
+        // Insert account info for contact 1 (1 account)
+        ContentValues account3 = new ContentValues();
+        account3.put(ContactsContract.RawContacts.CONTACT_ID, 1);
+        account3.put(ContactsContract.RawContacts.ACCOUNT_NAME, "acc1_1_name");
+        account3.put(ContactsContract.RawContacts.ACCOUNT_TYPE, "acc1_1_type");
+        mContext.getContentResolver().insert(ContactsContract.RawContacts.CONTENT_URI, account3);
+
+        // Index contacts
+        List<String> wantedIds = ImmutableList.of("0", "1");
+        contactsIndexerImpl.updatePersonCorpusAsync(wantedIds, /*unWantedIds=*/ ImmutableList.of(),
+                mUpdateStats, /*shouldKeepUpdatingOnError=*/ true).get();
+
+        // Verify indexed contacts
+        assertThat(mAppSearchHelper.mIndexedContacts).hasSize(2);
+
+        // Contact 0
+        Person person0 = mAppSearchHelper.mIndexedContacts.get(0);
+        assertThat(person0.getId()).isEqualTo("0");
+        assertThat(person0.getAccounts()).hasLength(2);
+        assertThat(person0.getAccounts()[0].getAccountName()).isEqualTo("acc0_1_name");
+        assertThat(person0.getAccounts()[0].getAccountType()).isEqualTo("acc0_1_type");
+        assertThat(person0.getAccounts()[1].getAccountName()).isEqualTo("acc0_2_name");
+        assertThat(person0.getAccounts()[1].getAccountType()).isEqualTo("acc0_2_type");
+
+        // Contact 1
+        Person person1 = mAppSearchHelper.mIndexedContacts.get(1);
+        assertThat(person1.getId()).isEqualTo("1");
+        assertThat(person1.getAccounts()).hasLength(1);
+        assertThat(person1.getAccounts()[0].getAccountName()).isEqualTo("acc1_1_name");
+        assertThat(person1.getAccounts()[0].getAccountType()).isEqualTo("acc1_1_type");
+    }
+
+    @Test
+    @RequiresFlagsEnabled({Flags.FLAG_ENABLE_CONTACTS_INDEXER_EXTENDED_PROPERTIES,
+            Flags.FLAG_ENABLE_SCHEMAS_WIPEOUT_ACCOUNT_PROPERTY_PATHS})
+    public void testBatchUpdateContacts_multipleBatches_allAccountsPopulated() throws Exception {
+        ContactsIndexerImpl contactsIndexerImpl = new ContactsIndexerImpl(mContext,
+                mAppSearchHelper);
+
+        // Prepare 2 batches worth of contacts containing account information
+        int totalNum = 2 * ContactsIndexerImpl.NUM_CONTACTS_PER_BATCH_FOR_CP2;
+        List<String> wantedIds = new ArrayList<>(totalNum);
+        ContentResolver resolver = mContext.getContentResolver();
+        ContentValues dummyValues = new ContentValues();
+
+        for (int i = 0; i < totalNum; i++) {
+            // Insert the aggregate contact
+            resolver.insert(ContactsContract.Contacts.CONTENT_URI, dummyValues);
+            long contactId = i;
+            wantedIds.add(String.valueOf(contactId));
+
+            ContentValues rawContactValues = new ContentValues();
+            rawContactValues.put(ContactsContract.RawContacts.CONTACT_ID, contactId);
+            rawContactValues.put(ContactsContract.RawContacts.ACCOUNT_NAME, "account_name_" + i);
+            rawContactValues.put(ContactsContract.RawContacts.ACCOUNT_TYPE, "account_type_" + i);
+            resolver.insert(ContactsContract.RawContacts.CONTENT_URI, rawContactValues);
+        }
+
+        contactsIndexerImpl.batchUpdateContactsAsync(
+                wantedIds,
+                mUpdateStats,
+                /*shouldKeepUpdatingOnError=*/ true).get();
+
+        assertThat(mAppSearchHelper.mIndexedContacts).hasSize(totalNum);
+
+        // Verify that all contacts have account info populated
+        for (int i = 0; i < totalNum; i++) {
+            // Find the indexed person by ID to ensure we are checking the right one
+            final String currentId = String.valueOf(i);
+            Person person = mAppSearchHelper.mIndexedContacts.stream()
+                    .filter(p -> p.getId().equals(currentId))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("Contact " + currentId + " not found"));
+
+            // Verify account info exists and is correct
+            assertThat(person.getAccounts()).hasLength(1);
+            AppSearchAccount account = person.getAccounts()[0];
+            assertThat(account.getAccountName()).isEqualTo("account_name_" + i);
+            assertThat(account.getAccountType()).isEqualTo("account_type_" + i);
+        }
+    }
+
+    @Test
     public void testContactsIndexerImpl_indexContactsFromCursor_checkMetadataFields()
             throws Exception {
         ContactsIndexerImpl contactsIndexerImpl = new ContactsIndexerImpl(mContext,
@@ -541,7 +688,9 @@ public class ContactsIndexerImplTest extends FakeContactsProviderTestBase {
         doCallRealMethod()
                 .doReturn(null)
                 .doCallRealMethod()
-                .when(spyContentResolver).query(any(), any(), any(), any(), any());
+                .when(spyContentResolver)
+                .query(/* uri = */eq(ContactsContract.Data.CONTENT_URI), any(), any(), any(),
+                        any());
         Context spyContext = new ContextWrapper(ApplicationProvider.getApplicationContext()) {
             @Override
             public ContentResolver getContentResolver() {
@@ -579,7 +728,17 @@ public class ContactsIndexerImplTest extends FakeContactsProviderTestBase {
         List<String> indexedIds = mAppSearchHelper.mIndexedContacts.stream().map(
                 Person::getId).collect(Collectors.toList());
         assertThat(indexedIds).isEqualTo(ids);
-        verify(spyContentResolver, times(3)).query(any(), any(), any(), any(), any());
+        verify(spyContentResolver, times(3))
+                .query(/* uri = */eq(ContactsContract.Data.CONTENT_URI), any(), any(), any(),
+                        any());
+        if (Flags.enableContactsIndexerExtendedProperties()
+                && Flags.enableSchemasWipeoutAccountPropertyPaths()) {
+            // ContactsIndexer sends a separate query per batch to the RawContacts table when
+            // this is enabled
+            verify(spyContentResolver, times(2))
+                    .query(/* uri =*/eq(ContactsContract.RawContacts.CONTENT_URI), any(), any(),
+                            any(), any());
+        }
     }
 
     @Test
@@ -588,7 +747,8 @@ public class ContactsIndexerImplTest extends FakeContactsProviderTestBase {
         doCallRealMethod()
                 .doReturn(null)
                 .doCallRealMethod()
-                .when(spyContentResolver).query(any(), any(), any(), any(), any());
+                .when(spyContentResolver).query(/* uri =*/eq(ContactsContract.Data.CONTENT_URI),
+                        any(), any(), any(), any());
         Context spyContext = new ContextWrapper(ApplicationProvider.getApplicationContext()) {
             @Override
             public ContentResolver getContentResolver() {
@@ -620,7 +780,16 @@ public class ContactsIndexerImplTest extends FakeContactsProviderTestBase {
         // Contacts indexer should have stopped indexing on/before the second batch
         assertThat(mAppSearchHelper.mIndexedContacts.size()).isAtMost(
                 ContactsIndexerImpl.NUM_CONTACTS_PER_BATCH_FOR_CP2);
-        verify(spyContentResolver, times(2)).query(any(), any(), any(), any(), any());
+        verify(spyContentResolver, times(2))
+                .query(/* uri =*/eq(ContactsContract.Data.CONTENT_URI), any(), any(), any(), any());
+        if (Flags.enableContactsIndexerExtendedProperties()
+                && Flags.enableSchemasWipeoutAccountPropertyPaths()) {
+            // ContactsIndexer sends a separate query per batch to the RawContacts table when
+            // this is enabled
+            verify(spyContentResolver, times(1))
+                    .query(/* uri =*/eq(ContactsContract.RawContacts.CONTENT_URI), any(), any(),
+                            any(), any());
+        }
     }
 
     @Test
@@ -630,7 +799,8 @@ public class ContactsIndexerImplTest extends FakeContactsProviderTestBase {
         doCallRealMethod()
                 .doThrow(new RuntimeException("mock exception"))
                 .doCallRealMethod()
-                .when(spyContentResolver).query(any(), any(), any(), any(), any());
+                .when(spyContentResolver)
+                .query(/* uri =*/eq(ContactsContract.Data.CONTENT_URI), any(), any(), any(), any());
         Context spyContext = new ContextWrapper(ApplicationProvider.getApplicationContext()) {
             @Override
             public ContentResolver getContentResolver() {
@@ -668,7 +838,16 @@ public class ContactsIndexerImplTest extends FakeContactsProviderTestBase {
         List<String> indexedIds = mAppSearchHelper.mIndexedContacts.stream().map(
                 Person::getId).collect(Collectors.toList());
         assertThat(indexedIds).isEqualTo(ids);
-        verify(spyContentResolver, times(3)).query(any(), any(), any(), any(), any());
+        verify(spyContentResolver, times(3))
+                .query(/* uri =*/eq(ContactsContract.Data.CONTENT_URI), any(), any(), any(), any());
+        if (Flags.enableContactsIndexerExtendedProperties()
+                && Flags.enableSchemasWipeoutAccountPropertyPaths()) {
+            // ContactsIndexer sends a separate query per batch to the RawContacts table when
+            // this is enabled
+            verify(spyContentResolver, times(2))
+                    .query(/* uri =*/eq(ContactsContract.RawContacts.CONTENT_URI), any(), any(),
+                            any(), any());
+        }
     }
 
     @Test
@@ -677,7 +856,8 @@ public class ContactsIndexerImplTest extends FakeContactsProviderTestBase {
         doCallRealMethod()
                 .doThrow(new RuntimeException("mock exception"))
                 .doCallRealMethod()
-                .when(spyContentResolver).query(any(), any(), any(), any(), any());
+                .when(spyContentResolver)
+                .query(/* uri =*/eq(ContactsContract.Data.CONTENT_URI), any(), any(), any(), any());
         Context spyContext = new ContextWrapper(ApplicationProvider.getApplicationContext()) {
             @Override
             public ContentResolver getContentResolver() {
@@ -708,6 +888,15 @@ public class ContactsIndexerImplTest extends FakeContactsProviderTestBase {
         // Contacts indexer should have stopped indexing on/before the second batch
         assertThat(mAppSearchHelper.mIndexedContacts.size()).isAtMost(
                 ContactsIndexerImpl.NUM_CONTACTS_PER_BATCH_FOR_CP2);
-        verify(spyContentResolver, times(2)).query(any(), any(), any(), any(), any());
+        verify(spyContentResolver, times(2))
+                .query(/* uri =*/eq(ContactsContract.Data.CONTENT_URI), any(), any(), any(), any());
+        if (Flags.enableContactsIndexerExtendedProperties()
+                && Flags.enableSchemasWipeoutAccountPropertyPaths()) {
+            // ContactsIndexer sends a separate query per batch to the RawContacts table when
+            // this is enabled
+            verify(spyContentResolver, times(1))
+                    .query(/* uri =*/eq(ContactsContract.RawContacts.CONTENT_URI), any(), any(),
+                            any(), any());
+        }
     }
 }
