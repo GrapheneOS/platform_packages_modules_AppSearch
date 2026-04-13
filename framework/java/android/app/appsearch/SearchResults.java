@@ -36,9 +36,11 @@ import android.os.SystemClock;
 import android.os.UserHandle;
 import android.util.Log;
 
+import com.android.appsearch.flags.Flags;
 import com.android.internal.util.Preconditions;
 
 import java.io.Closeable;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executor;
@@ -67,7 +69,8 @@ public class SearchResults implements Closeable {
     private final AppSearchAttributionSource mAttributionSource;
 
     // The database name to search over. If null, this will search over all database names.
-    @Nullable private final String mDatabaseName;
+    @Nullable
+    private final String mDatabaseName;
 
     private final String mQueryExpression;
 
@@ -117,63 +120,9 @@ public class SearchResults implements Closeable {
         Objects.requireNonNull(executor);
         Objects.requireNonNull(callback);
         Preconditions.checkState(!mIsClosed, "SearchResults has already been closed");
-        try {
-            long binderCallStartTimeMillis = SystemClock.elapsedRealtime();
-            if (mIsFirstLoad) {
-                mIsFirstLoad = false;
-                if (mDatabaseName == null) {
-                    // Global search, there's no one package-database combination to check.
-                    mService.globalSearch(
-                            new GlobalSearchAidlRequest(
-                                    mAttributionSource,
-                                    mQueryExpression,
-                                    mSearchSpec,
-                                    mUserHandle,
-                                    binderCallStartTimeMillis,
-                                    mIsForEnterprise),
-                            wrapCallback(executor, callback));
-                } else {
-                    // Normal local search, pass in specified database.
-                    mService.search(
-                            new SearchAidlRequest(
-                                    mAttributionSource,
-                                    mDatabaseName,
-                                    mQueryExpression,
-                                    mSearchSpec,
-                                    mUserHandle,
-                                    binderCallStartTimeMillis),
-                            wrapCallback(executor, callback));
-                }
-            } else {
-                if (mNextPageToken == SearchResultPage.EMPTY_PAGE_TOKEN) {
-                    // Construct an empty page and invoke the callback if the next page token is
-                    // empty token. This will save a binder call.
-                    AppSearchResult<SearchResultPage> searchResultPageResult =
-                            AppSearchResult.newSuccessfulResult(new SearchResultPage());
-                    invokeCallback(searchResultPageResult, callback);
-                } else {
-                    // TODO(b/276349029): Log different join types when they get added.
-                    @AppSearchSchema.StringPropertyConfig.JoinableValueType
-                    int joinType = JOINABLE_VALUE_TYPE_NONE;
-                    JoinSpec joinSpec = mSearchSpec.getJoinSpec();
-                    if (joinSpec != null && !joinSpec.getChildPropertyExpression().isEmpty()) {
-                        joinType = JOINABLE_VALUE_TYPE_QUALIFIED_ID;
-                    }
-                    mService.getNextPage(
-                            new GetNextPageAidlRequest(
-                                    mAttributionSource,
-                                    mDatabaseName,
-                                    mNextPageToken,
-                                    joinType,
-                                    mUserHandle,
-                                    binderCallStartTimeMillis,
-                                    mIsForEnterprise),
-                            wrapCallback(executor, callback));
-                }
-            }
-        } catch (RemoteException e) {
-            ExceptionUtil.handleRemoteException(e);
-        }
+        int targetResultCount = mSearchSpec.getResultCountPerPage();
+        List<SearchResult> accumulatedResults = new ArrayList<>();
+        getNextPageInternal(targetResultCount, accumulatedResults, executor, callback);
     }
 
     @Override
@@ -225,6 +174,130 @@ public class SearchResults implements Closeable {
             }
         } else {
             callback.accept(AppSearchResult.newFailedResult(searchResultPageResult));
+        }
+    }
+
+    private AppSearchResultCallback<SearchResultPage> appSearchPaginationCallback(
+            int resultsRemainingToFetch,
+            @NonNull List<SearchResult> accumulatedResults,
+            @NonNull @CallbackExecutor Executor executor,
+            @NonNull Consumer<AppSearchResult<List<SearchResult>>> callback) {
+        return new AppSearchResultCallback<>() {
+            @Override
+            public void onResult(@NonNull AppSearchResult<SearchResultPage> result) {
+                safeExecute(executor, callback, () -> {
+                    if (!result.isSuccess()) {
+                        callback.accept(AppSearchResult.newFailedResult(result));
+                        return;
+                    }
+                    try {
+                        SearchResultPage page = Objects.requireNonNull(
+                                result.getResultValue());
+
+                        // Update pagination token and accumulate the results for next call
+                        mNextPageToken = page.getNextPageToken();
+                        accumulatedResults.addAll(page.getResults());
+
+                        // Calculate the number of results still needed to form a
+                        // complete page.
+                        int newRemainingToFetch =
+                                resultsRemainingToFetch - page.getResults().size();
+                        if (newRemainingToFetch <= 0
+                                || mNextPageToken == SearchResultPage.EMPTY_PAGE_TOKEN) {
+
+                            callback.accept(AppSearchResult.newSuccessfulResult(
+                                    accumulatedResults));
+                        } else {
+                            getNextPageInternal(newRemainingToFetch, accumulatedResults,
+                                    executor, callback);
+                        }
+                    } catch (RuntimeException e) {
+                        callback.accept(AppSearchResult.throwableToFailedResult(e));
+                    }
+                });
+            }
+        };
+    }
+
+    /**
+     * Helper function that handles making the IPC calls to the service,
+     * accumulating results, and automatically requesting more pages if the target isn't met.
+     */
+    private void getNextPageInternal(
+            int resultsRemainingToFetch,
+            @NonNull List<SearchResult> accumulatedResults,
+            @NonNull @CallbackExecutor Executor executor,
+            @NonNull Consumer<AppSearchResult<List<SearchResult>>> finalCallback) {
+
+        AppSearchResultCallback pageResultCallback;
+        if (Flags.enableClientSidePagination()) {
+            pageResultCallback = appSearchPaginationCallback(resultsRemainingToFetch,
+                    accumulatedResults, executor, finalCallback);
+        } else {
+            pageResultCallback = wrapCallback(executor, finalCallback);
+        }
+
+        try {
+            long binderCallStartTimeMillis = SystemClock.elapsedRealtime();
+            if (mIsFirstLoad) {
+                mIsFirstLoad = false;
+                if (mDatabaseName == null) {
+                    // Global search, there's no one package-database combination to check.
+                    mService.globalSearch(
+                            new GlobalSearchAidlRequest(
+                                    mAttributionSource,
+                                    mQueryExpression,
+                                    mSearchSpec,
+                                    mUserHandle,
+                                    binderCallStartTimeMillis,
+                                    mIsForEnterprise),
+                            pageResultCallback);
+                } else {
+                    // Normal local search, pass in specified database.
+                    mService.search(
+                            new SearchAidlRequest(
+                                    mAttributionSource,
+                                    mDatabaseName,
+                                    mQueryExpression,
+                                    mSearchSpec,
+                                    mUserHandle,
+                                    binderCallStartTimeMillis),
+                            pageResultCallback);
+                }
+            } else {
+                if (mNextPageToken == SearchResultPage.EMPTY_PAGE_TOKEN) {
+                    // Construct an empty page and invoke the callback if the next page token is
+                    // empty token. This will save a binder call.
+                    safeExecute(executor, finalCallback, () ->
+                            finalCallback.accept(
+                                    AppSearchResult.newSuccessfulResult(accumulatedResults)));
+                    return;
+                }
+                // TODO(b/276349029): Log different join types when they get added.
+                @AppSearchSchema.StringPropertyConfig.JoinableValueType
+                int joinType = JOINABLE_VALUE_TYPE_NONE;
+                JoinSpec joinSpec = mSearchSpec.getJoinSpec();
+                if (joinSpec != null) {
+                    String childPropertyExpression = joinSpec.getChildPropertyExpression();
+                    if (childPropertyExpression != null && !childPropertyExpression.isEmpty()) {
+                        joinType = JOINABLE_VALUE_TYPE_QUALIFIED_ID;
+                    }
+                }
+                binderCallStartTimeMillis = SystemClock.elapsedRealtime();
+                mService.getNextPage(
+                        new GetNextPageAidlRequest(
+                                mAttributionSource,
+                                mDatabaseName,
+                                mNextPageToken,
+                                joinType,
+                                mUserHandle,
+                                binderCallStartTimeMillis,
+                                mIsForEnterprise,
+                                resultsRemainingToFetch),
+                        pageResultCallback);
+            }
+        } catch (RemoteException e) {
+            ExceptionUtil.handleRemoteException(e);
         }
     }
 }

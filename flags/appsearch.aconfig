@@ -910,3 +910,9 @@ flag {
     description: "Enables setting and populating more fields in ContactIndexer's Person and ContactPoint schemas."
     bug: "388074595"
 }
+flag {
+    name: "enable_client_side_pagination"
+    namespace: "appsearch"
+    description: "Enable client-side pagination."
+    bug: "492234192"
+}

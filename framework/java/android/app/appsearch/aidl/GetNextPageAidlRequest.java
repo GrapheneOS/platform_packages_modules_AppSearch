@@ -66,6 +66,9 @@ public class GetNextPageAidlRequest extends AbstractSafeParcelable {
     @Field(id = 7, getter = "isForEnterprise")
     private final boolean mIsForEnterprise;
 
+    @Field(id = 8, getter = "getMaxResultsToRetrieveFromPage")
+    private final int mMaxResultsToRetrieveFromPage;
+
     /**
      * Fetches the next page of results of a previously executed search. Results can be empty if
      * next-page token is invalid or all pages have been returned.
@@ -78,6 +81,7 @@ public class GetNextPageAidlRequest extends AbstractSafeParcelable {
      * @param userHandle Handle of the calling user
      * @param binderCallStartTimeMillis start timestamp of binder call in Millis
      * @param isForEnterprise Whether to use the user's enterprise profile AppSearch instance
+     * @param maxResultsToRetrieveFromPage The maximum number of results to retrieve in this call.
      */
     @Constructor
     public GetNextPageAidlRequest(
@@ -87,7 +91,8 @@ public class GetNextPageAidlRequest extends AbstractSafeParcelable {
             @Param(id = 4) @AppSearchSchema.StringPropertyConfig.JoinableValueType int joinType,
             @Param(id = 5) @NonNull UserHandle userHandle,
             @Param(id = 6) @ElapsedRealtimeLong long binderCallStartTimeMillis,
-            @Param(id = 7) boolean isForEnterprise) {
+            @Param(id = 7) boolean isForEnterprise,
+            @Param(id = 8) int maxResultsToRetrieveFromPage) {
         mCallerAttributionSource = Objects.requireNonNull(callerAttributionSource);
         mDatabaseName = databaseName;
         mNextPageToken = nextPageToken;
@@ -95,6 +100,7 @@ public class GetNextPageAidlRequest extends AbstractSafeParcelable {
         mUserHandle = Objects.requireNonNull(userHandle);
         mBinderCallStartTimeMillis = binderCallStartTimeMillis;
         mIsForEnterprise = isForEnterprise;
+        mMaxResultsToRetrieveFromPage = maxResultsToRetrieveFromPage;
     }
 
     @NonNull
@@ -128,6 +134,10 @@ public class GetNextPageAidlRequest extends AbstractSafeParcelable {
 
     public boolean isForEnterprise() {
         return mIsForEnterprise;
+    }
+
+    public int getMaxResultsToRetrieveFromPage() {
+        return mMaxResultsToRetrieveFromPage;
     }
 
     @Override
