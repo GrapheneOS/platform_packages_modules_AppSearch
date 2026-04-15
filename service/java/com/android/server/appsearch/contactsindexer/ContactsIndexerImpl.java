@@ -18,12 +18,14 @@ package com.android.server.appsearch.contactsindexer;
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.app.appsearch.AppSearchAccount;
 import android.app.appsearch.GenericDocument;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.ContactsContract;
 import android.text.TextUtils;
+import android.util.ArrayMap;
 import android.util.ArraySet;
 import android.util.Log;
 
@@ -35,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -53,21 +56,27 @@ public final class ContactsIndexerImpl {
     static final int NUM_CONTACTS_PER_BATCH_FOR_CP2 = 100;
     static final int NUM_UPDATED_CONTACTS_PER_BATCH_FOR_APPSEARCH = 50;
     static final int NUM_DELETED_CONTACTS_PER_BATCH_FOR_APPSEARCH = 500;
-    static final String VIP_MIMETYPE  = "vnd.android.cursor.item/bestie";
+    static final String VIP_MIMETYPE = "vnd.android.cursor.item/bestie";
     // Common columns needed for all kinds of mime types
     static final String[] COMMON_NEEDED_COLUMNS = {
-        ContactsContract.Data.CONTACT_ID,
-        ContactsContract.Data.LOOKUP_KEY,
-        ContactsContract.Data.PHOTO_THUMBNAIL_URI,
-        ContactsContract.Data.DISPLAY_NAME_PRIMARY,
-        ContactsContract.Data.PHONETIC_NAME,
-        ContactsContract.Data.RAW_CONTACT_ID,
-        ContactsContract.Data.STARRED,
-        ContactsContract.Data.CONTACT_LAST_UPDATED_TIMESTAMP,
-        ContactsContract.Data.PINNED,
-        ContactsContract.Data.CUSTOM_RINGTONE,
-        ContactsContract.Data.SEND_TO_VOICEMAIL,
-        ContactsContract.Data.MIMETYPE
+            ContactsContract.Data.CONTACT_ID,
+            ContactsContract.Data.LOOKUP_KEY,
+            ContactsContract.Data.PHOTO_THUMBNAIL_URI,
+            ContactsContract.Data.DISPLAY_NAME_PRIMARY,
+            ContactsContract.Data.PHONETIC_NAME,
+            ContactsContract.Data.RAW_CONTACT_ID,
+            ContactsContract.Data.STARRED,
+            ContactsContract.Data.CONTACT_LAST_UPDATED_TIMESTAMP,
+            ContactsContract.Data.PINNED,
+            ContactsContract.Data.CUSTOM_RINGTONE,
+            ContactsContract.Data.SEND_TO_VOICEMAIL,
+            ContactsContract.Data.MIMETYPE
+    };
+    // Columns needed from the raw contacts table
+    static final String[] RAW_CONTACTS_COLUMNS = {
+            ContactsContract.RawContacts.CONTACT_ID,
+            ContactsContract.RawContacts.ACCOUNT_NAME,
+            ContactsContract.RawContacts.ACCOUNT_TYPE
     };
     // The order for the results returned from CP2.
     static final String ORDER_BY =
@@ -108,11 +117,11 @@ public final class ContactsIndexerImpl {
      * <p>It deletes removed contacts, inserts newly-added ones, and updates existing ones in the
      * Person corpus in AppSearch.
      *
-     * @param wantedContactIds ids for contacts to be updated.
-     * @param unWantedIds ids for contacts to be deleted.
-     * @param updateStats to hold the counters for the update.
+     * @param wantedContactIds          ids for contacts to be updated.
+     * @param unWantedIds               ids for contacts to be deleted.
+     * @param updateStats               to hold the counters for the update.
      * @param shouldKeepUpdatingOnError ContactsIndexer flag controlling whether or not updates
-     *     should continue after encountering errors.
+     *                                  should continue after encountering errors.
      */
     public CompletableFuture<Void> updatePersonCorpusAsync(
             @NonNull List<String> wantedContactIds,
@@ -145,9 +154,9 @@ public final class ContactsIndexerImpl {
     /**
      * Removes contacts in batches.
      *
-     * @param updateStats to hold the counters for the remove.
+     * @param updateStats               to hold the counters for the remove.
      * @param shouldKeepUpdatingOnError ContactsIndexer flag controlling whether or not updates
-     *     should continue after encountering errors.
+     *                                  should continue after encountering errors.
      */
     @VisibleForTesting
     CompletableFuture<Void> batchRemoveContactsAsync(
@@ -183,10 +192,12 @@ public final class ContactsIndexerImpl {
     /**
      * Batch inserts newly-added contacts, and updates recently-updated contacts.
      *
-     * @param updateStats to hold the counters for the update.
+     * @param updateStats               to hold the counters for the update.
      * @param shouldKeepUpdatingOnError ContactsIndexer flag controlling whether or not updates
-     *     should continue after encountering errors. When enabled and we fail to query CP@ for a
-     *     batch of contacts, we continue onto the next batch instead of stopping.
+     *                                  should continue after encountering errors. When enabled and
+     *                                  we fail to query CP2 for a
+     *                                  batch of contacts, we continue onto the next batch instead
+     *                                  of stopping.
      */
     CompletableFuture<Void> batchUpdateContactsAsync(
             @NonNull final List<String> wantedContactIds,
@@ -281,13 +292,15 @@ public final class ContactsIndexerImpl {
      * Reads through cursor, converts the contacts to AppSearch documents, and indexes the documents
      * into AppSearch.
      *
-     * @param cursor pointing to the contacts read from CP2.
-     * @param updateStats to hold the counters for the update.
-     * @param contactsBatcher the batcher that indexes the contacts for this update.
+     * @param cursor                    pointing to the contacts read from CP2.
+     * @param updateStats               to hold the counters for the update.
+     * @param contactsBatcher           the batcher that indexes the contacts for this update.
      * @param shouldKeepUpdatingOnError ContactsIndexer flag controlling whether or not updates
-     *     should continue after encountering errors. When enabled and an exception is thrown, stops
-     *     further indexing and flushes the current batch of contacts but does not return a failed
-     *     future.
+     *                                  should continue after encountering errors. When enabled and
+     *                                  an exception is thrown, stops
+     *                                  further indexing and flushes the current batch of contacts
+     *                                  but does not return a failed
+     *                                  future.
      */
     @VisibleForTesting
     public CompletableFuture<Void> indexContactsFromCursorAsync(
@@ -312,15 +325,16 @@ public final class ContactsIndexerImpl {
             long currentContactId = -1;
             Person.Builder personBuilder;
             PersonBuilderHelper personBuilderHelper = null;
+            Map<Long, PersonBuilderHelper> buildersInThisCursor = new ArrayMap<>();
             while (cursor.moveToNext()) {
                 long contactId = cursor.getLong(contactIdIndex);
                 if (contactId != currentContactId) {
                     // Either it is the very first row (currentContactId = -1), or a row for a new
-                    // new contact_id.
+                    // contact_id.
                     if (currentContactId != -1) {
                         // It is the first row for a new contact_id. We can wrap up the
                         // ContactData for the previous contact_id.
-                        contactsBatcher.add(personBuilderHelper, updateStats);
+                        buildersInThisCursor.put(currentContactId, personBuilderHelper);
                     }
                     // New set of builder and builderHelper for the new contact.
                     currentContactId = contactId;
@@ -343,7 +357,7 @@ public final class ContactsIndexerImpl {
                     Uri lookupUri =
                             lookupKey != null
                                     ? ContactsContract.Contacts.getLookupUri(
-                                            currentContactId, lookupKey)
+                                    currentContactId, lookupKey)
                                     : null;
                     personBuilder.setIsImportant(starred);
                     if (lookupUri != null) {
@@ -401,7 +415,21 @@ public final class ContactsIndexerImpl {
                 // The ContactData for the last contact has not been handled yet. So we need to
                 // build and index it.
                 if (personBuilderHelper != null) {
-                    contactsBatcher.add(personBuilderHelper, updateStats);
+                    buildersInThisCursor.put(currentContactId, personBuilderHelper);
+                }
+            }
+
+            // Process all builders for this cursor
+            if (!buildersInThisCursor.isEmpty()) {
+                // Populate account info first for all builders if needed
+                if (Flags.enableContactsIndexerExtendedProperties()
+                        && Flags.enableSchemasWipeoutAccountPropertyPaths()) {
+                    populateAccountInfo(buildersInThisCursor);
+                }
+
+                // Finally, pass the fully-prepared builders to the batcher for indexing
+                for (Map.Entry<Long, PersonBuilderHelper> entry : buildersInThisCursor.entrySet()) {
+                    contactsBatcher.add(entry.getValue(), updateStats);
                 }
             }
         } catch (RuntimeException e) {
@@ -417,6 +445,77 @@ public final class ContactsIndexerImpl {
 
         // finally force flush all the remaining batched contacts.
         return contactsBatcher.flushAsync(updateStats);
+    }
+
+    /**
+     * Populates account info into the given map of person builders by querying account information
+     * from the {@link ContactsContract.RawContacts} table.
+     *
+     * <p>Gated by feature flags, this method links raw account data to the AppSearch
+     * Person document. Multiple raw contacts for a single ID are handled by
+     * adding multiple accounts to the helper.
+     *
+     * @param builders Map of Contact IDs to helpers being populated for indexing.
+     */
+    private void populateAccountInfo(Map<Long, PersonBuilderHelper> builders) {
+        if (!Flags.enableContactsIndexerExtendedProperties()
+                || !Flags.enableSchemasWipeoutAccountPropertyPaths()) {
+            return;
+        }
+
+        Set<Long> contactIds = builders.keySet();
+        String selection = ContactsContract.RawContacts.CONTACT_ID + " IN ("
+                + TextUtils.join(",", contactIds) + ")";
+
+        try (Cursor accountCursor = mContext.getContentResolver().query(
+                ContactsContract.RawContacts.CONTENT_URI,
+                /* projection= */RAW_CONTACTS_COLUMNS,
+                selection,
+                /* selectionArgs= */null,
+                /* sortOrder= */null)) {
+            if (accountCursor == null) {
+                return;
+            }
+
+            int idIdx = accountCursor.getColumnIndex(ContactsContract.RawContacts.CONTACT_ID);
+            if (idIdx == -1) {
+                // This should never happen
+                return;
+            }
+            int nameIdx = accountCursor.getColumnIndex(
+                    ContactsContract.RawContacts.ACCOUNT_NAME);
+            int typeIdx = accountCursor.getColumnIndex(
+                    ContactsContract.RawContacts.ACCOUNT_TYPE);
+
+            while (accountCursor.moveToNext()) {
+                long contactId = accountCursor.getLong(idIdx);
+                String accountName = getStringFromCursor(accountCursor, nameIdx);
+                String accountType = getStringFromCursor(accountCursor, typeIdx);
+                if (TextUtils.isEmpty(accountName) && TextUtils.isEmpty(accountType)) {
+                    continue;
+                }
+
+                // Update helpers by adding the account info in place
+                PersonBuilderHelper helper = builders.get(contactId);
+                if (helper != null) {
+                    AppSearchAccount.Builder accountBuilder =
+                            new AppSearchAccount.Builder(
+                                    AppSearchHelper.NAMESPACE_NAME,
+                                    // doesn't matter for this nested type.
+                                    /* id= */ "");
+                    if (!TextUtils.isEmpty(accountName)) {
+                        accountBuilder.setAccountName(accountName);
+                    }
+                    if (!TextUtils.isEmpty(accountType)) {
+                        accountBuilder.setAccountType(accountType);
+                    }
+                    // Set creationTimestamp to 0 to make our tests easier -- we only need
+                    // the timestamp in the outer Person document anyway
+                    accountBuilder.setCreationTimestampMillis(0);
+                    helper.getPersonBuilder().addAccount(accountBuilder.build());
+                }
+            }
+        }
     }
 
     /**
@@ -566,7 +665,7 @@ public final class ContactsIndexerImpl {
                                     byte[] oldFingerprint =
                                             doc != null
                                                     ? doc.getPropertyBytes(
-                                                            Person.PERSON_PROPERTY_FINGERPRINT)
+                                                    Person.PERSON_PROPERTY_FINGERPRINT)
                                                     : null;
                                     long docCreationTimestampMillis =
                                             doc != null ? doc.getCreationTimestampMillis() : -1;
