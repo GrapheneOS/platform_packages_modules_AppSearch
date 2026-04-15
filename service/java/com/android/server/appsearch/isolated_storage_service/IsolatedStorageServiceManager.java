@@ -298,7 +298,7 @@ public class IsolatedStorageServiceManager {
         return SystemProperties.getBoolean(
                 SYSTEM_PROPERTY_ENABLE_NONPROTECTED_APPSEARCH_VM, /* def= */ false);
     }
-    
+
     /** Checks if the AiSeal feature is enabled. */
     public boolean isAiSealEnabled() {
         return mAiSealEnabled;
@@ -828,45 +828,6 @@ public class IsolatedStorageServiceManager {
             UserInstance userInstance = mUserInstancesLocked.get(userHandle);
             return userInstance == null ? null : userInstance.getEngine();
         }
-    }
-
-    /** Create Active VM instance */
-    @NonNull
-    public Future<IIcingSearchEngine> getOrCreateActiveVmIcingInstanceAsync(
-            @NonNull UserHandle userHandle) {
-        return getOrCreateSpecificVmIcingInstanceAsync(userHandle, /* isActiveVm= */ true);
-    }
-
-    /** Create Migration VM instance */
-    @NonNull
-    public Future<IIcingSearchEngine> getOrCreateMigrationVmIcingInstanceAsync(
-            @NonNull UserHandle userHandle) {
-        return getOrCreateSpecificVmIcingInstanceAsync(userHandle, /* isActiveVm= */ false);
-    }
-
-    @NonNull
-    private Future<IIcingSearchEngine> getOrCreateSpecificVmIcingInstanceAsync(
-            @NonNull UserHandle userHandle, boolean isActiveVm) {
-        CompletableFuture<IIcingSearchEngine> future = new CompletableFuture<>();
-        mScheduledExecutorService.execute(
-                () -> {
-                    synchronized (mLock) {
-                        try {
-                            initialize();
-                            VmBackend targetVm = isActiveVm ? mActiveVm : mMigrationVm;
-                            String vmName = isActiveVm ? "Active VM" : "Migration VM";
-                            if (targetVm == null) {
-                                future.completeExceptionally(
-                                        new IllegalStateException(vmName + " is not available."));
-                                return;
-                            }
-                            future.complete(targetVm.getOrCreateIcingConnection(userHandle));
-                        } catch (Exception e) {
-                            future.completeExceptionally(e);
-                        }
-                    }
-                });
-        return future;
     }
 
     @NonNull
