@@ -1301,20 +1301,17 @@ public class IsolatedStorageServiceManager {
     }
 
     /**
-     * Manually set the isolated storage service implemented by the VM to access icing.
+     * Manually set the VM backend service to access icing.
      *
      * <p>This API is exposed for testing purposes only. Not to be used in production settings.
      *
-     * @param vmIsolatedStorageService A mock isolated storage service that accesses icing.
+     * @param vmBackend A mock VM backend that accesses icing.
      */
     @VisibleForTesting
-    public void setVmIsolatedStorageServiceForTest(
-            @NonNull
-                    com.android.isolated_storage_service.IIsolatedStorageService
-                            vmIsolatedStorageService) {
+    public void setVmBackendForTest(@NonNull VmBackend vmBackend) {
         mLock.lock();
         try {
-            mVmIsolatedStorageServiceLocked = vmIsolatedStorageService;
+            mActiveVm = vmBackend;
         } finally {
             mLock.unlock();
         }
