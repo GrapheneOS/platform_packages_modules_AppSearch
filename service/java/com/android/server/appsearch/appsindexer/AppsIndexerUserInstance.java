@@ -44,7 +44,6 @@ import com.android.server.appsearch.indexer.IndexerForceUpdateConfig;
 import com.android.server.appsearch.indexer.PersistableBundleSettingsStore;
 import com.android.server.appsearch.indexer.ProtoSettingsStore;
 import com.android.server.appsearch.indexer.SettingsStore;
-import com.android.server.appsearch.stats.AppSearchStatsLog;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -359,11 +358,7 @@ public final class AppsIndexerUserInstance {
                                             .getAppsMaintenanceUpdateIntervalMillis());
                     appsUpdateStats.mTotalLatencyMillis =
                             SystemClock.elapsedRealtime() - updateLatencyStartTimestampMillis;
-                    if (Flags.enableAppsIndexerPlatformLogger()) {
-                        mLogger.logStats(appsUpdateStats);
-                    } else {
-                        logStats(appsUpdateStats);
-                    }
+                    mLogger.logStats(appsUpdateStats);
                 });
 
         if (Flags.enableIndexerForceUpdate()) {
@@ -581,37 +576,6 @@ public final class AppsIndexerUserInstance {
                         }
                     });
         }
-    }
-
-    private void logStats(@NonNull AppsUpdateStats appsUpdateStats) {
-        Objects.requireNonNull(appsUpdateStats);
-        int[] updateStatusArr = new int[appsUpdateStats.mUpdateStatusCodes.size()];
-        int updateIdx = 0;
-        for (int updateStatus : appsUpdateStats.mUpdateStatusCodes) {
-            updateStatusArr[updateIdx] = updateStatus;
-            ++updateIdx;
-        }
-        AppSearchStatsLog.write(
-                AppSearchStatsLog.APP_SEARCH_APPS_INDEXER_STATS_REPORTED,
-                appsUpdateStats.mUpdateType,
-                updateStatusArr,
-                appsUpdateStats.mNumberOfAppsAdded,
-                appsUpdateStats.mNumberOfAppsRemoved,
-                appsUpdateStats.mNumberOfAppsUpdated,
-                appsUpdateStats.mNumberOfAppsUnchanged,
-                appsUpdateStats.mTotalLatencyMillis,
-                appsUpdateStats.mPackageManagerLatencyMillis,
-                appsUpdateStats.mAppSearchGetLatencyMillis,
-                appsUpdateStats.mAppSearchSetSchemaLatencyMillis,
-                appsUpdateStats.mAppSearchPutLatencyMillis,
-                appsUpdateStats.mUpdateStartTimestampMillis,
-                appsUpdateStats.mLastAppUpdateTimestampMillis,
-                appsUpdateStats.mNumberOfFunctionsAdded,
-                appsUpdateStats.mApproximateNumberOfFunctionsRemoved,
-                appsUpdateStats.mNumberOfFunctionsUpdated,
-                appsUpdateStats.mApproximateNumberOfFunctionsUnchanged,
-                appsUpdateStats.mAppSearchRemoveLatencyMillis,
-                appsUpdateStats.mForceUpdateTriggered);
     }
 
     /**

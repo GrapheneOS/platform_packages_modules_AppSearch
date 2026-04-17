@@ -727,13 +727,6 @@ flag {
 }
 
 flag {
-    name: "enable_apps_indexer_platform_logger"
-    namespace: "appsearch"
-    description: "Logs AppUpdateStats from PlatformLogger after calling shouldLogForTypeLocked."
-    bug: "413737868"
-}
-
-flag {
     name: "disable_action_package_removed_pruning"
     namespace: "appsearch"
     description: "Kill switch to stop handling action_package_removed intents with REPLACING and DATA_REMOVED as package uninstalls."
