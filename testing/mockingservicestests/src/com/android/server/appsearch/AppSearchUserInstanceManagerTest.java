@@ -65,12 +65,12 @@ import android.util.Log;
 import androidx.test.core.app.ApplicationProvider;
 
 import com.android.isolated_storage_service.IIcingSearchEngine;
-import com.android.isolated_storage_service.IIsolatedStorageService;
 import com.android.modules.utils.testing.TestableDeviceConfig;
 import com.android.server.appsearch.icing.proto.IcingSearchEngineOptions;
 import com.android.server.appsearch.icing.proto.PersistType;
 import com.android.server.appsearch.isolated_storage_service.IsolatedStorageServiceManager;
 import com.android.server.appsearch.isolated_storage_service.ServiceConfig;
+import com.android.server.appsearch.isolated_storage_service.VmBackend;
 import com.android.server.appsearch.isolated_storage_service.VmStartResult;
 import com.android.server.appsearch.util.ExecutorManager;
 
@@ -540,18 +540,16 @@ public class AppSearchUserInstanceManagerTest {
                                 com.android.server.appsearch.isolated_storage_service
                                         .IIsolatedStorageService.class);
 
-        IIsolatedStorageService vmIsolatedStorageService =
-                Mockito.mock(IIsolatedStorageService.class);
+        VmBackend vmBackend = Mockito.mock(VmBackend.class);
         IIcingSearchEngine icingSearchEngine = Mockito.mock(IIcingSearchEngine.class);
-        when(vmIsolatedStorageService.getOrCreateIcingConnection(anyInt()))
+        when(vmBackend.getOrCreateIcingConnection(any(UserHandle.class)))
                 .thenReturn(icingSearchEngine);
 
         doAnswer(
                         invocation -> {
                             spyIsolatedStorageServiceManager.setIsolatedStorageServiceForTest(
                                     isolatedStorageService);
-                            spyIsolatedStorageServiceManager.setVmIsolatedStorageServiceForTest(
-                                    vmIsolatedStorageService);
+                            spyIsolatedStorageServiceManager.setVmBackendForTest(vmBackend);
                             manager.cancelUserCreation(mUserHandle);
                             invocation.callRealMethod();
                             return null;

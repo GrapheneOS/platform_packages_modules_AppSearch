@@ -298,7 +298,7 @@ public class IsolatedStorageServiceManager {
         return SystemProperties.getBoolean(
                 SYSTEM_PROPERTY_ENABLE_NONPROTECTED_APPSEARCH_VM, /* def= */ false);
     }
-    
+
     /** Checks if the AiSeal feature is enabled. */
     public boolean isAiSealEnabled() {
         return mAiSealEnabled;
@@ -830,45 +830,6 @@ public class IsolatedStorageServiceManager {
         }
     }
 
-    /** Create Active VM instance */
-    @NonNull
-    public Future<IIcingSearchEngine> getOrCreateActiveVmIcingInstanceAsync(
-            @NonNull UserHandle userHandle) {
-        return getOrCreateSpecificVmIcingInstanceAsync(userHandle, /* isActiveVm= */ true);
-    }
-
-    /** Create Migration VM instance */
-    @NonNull
-    public Future<IIcingSearchEngine> getOrCreateMigrationVmIcingInstanceAsync(
-            @NonNull UserHandle userHandle) {
-        return getOrCreateSpecificVmIcingInstanceAsync(userHandle, /* isActiveVm= */ false);
-    }
-
-    @NonNull
-    private Future<IIcingSearchEngine> getOrCreateSpecificVmIcingInstanceAsync(
-            @NonNull UserHandle userHandle, boolean isActiveVm) {
-        CompletableFuture<IIcingSearchEngine> future = new CompletableFuture<>();
-        mScheduledExecutorService.execute(
-                () -> {
-                    synchronized (mLock) {
-                        try {
-                            initialize();
-                            VmBackend targetVm = isActiveVm ? mActiveVm : mMigrationVm;
-                            String vmName = isActiveVm ? "Active VM" : "Migration VM";
-                            if (targetVm == null) {
-                                future.completeExceptionally(
-                                        new IllegalStateException(vmName + " is not available."));
-                                return;
-                            }
-                            future.complete(targetVm.getOrCreateIcingConnection(userHandle));
-                        } catch (Exception e) {
-                            future.completeExceptionally(e);
-                        }
-                    }
-                });
-        return future;
-    }
-
     @NonNull
     Future<IIcingSearchEngine> getOrCreateVmIcingInstanceAsync(@NonNull UserHandle userHandle) {
         Objects.requireNonNull(userHandle);
@@ -1340,20 +1301,17 @@ public class IsolatedStorageServiceManager {
     }
 
     /**
-     * Manually set the isolated storage service implemented by the VM to access icing.
+     * Manually set the VM backend service to access icing.
      *
      * <p>This API is exposed for testing purposes only. Not to be used in production settings.
      *
-     * @param vmIsolatedStorageService A mock isolated storage service that accesses icing.
+     * @param vmBackend A mock VM backend that accesses icing.
      */
     @VisibleForTesting
-    public void setVmIsolatedStorageServiceForTest(
-            @NonNull
-                    com.android.isolated_storage_service.IIsolatedStorageService
-                            vmIsolatedStorageService) {
+    public void setVmBackendForTest(@NonNull VmBackend vmBackend) {
         mLock.lock();
         try {
-            mVmIsolatedStorageServiceLocked = vmIsolatedStorageService;
+            mActiveVm = vmBackend;
         } finally {
             mLock.unlock();
         }
