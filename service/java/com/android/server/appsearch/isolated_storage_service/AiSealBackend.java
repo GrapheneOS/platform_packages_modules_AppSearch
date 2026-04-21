@@ -143,7 +143,8 @@ final class AiSealBackend implements VmBackend {
                     android.app.appsearch.AppSearchResult.RESULT_INTERNAL_ERROR,
                     "AISeal not connected");
         }
-        return service.getOrCreateIcingConnection(userHandle.getIdentifier());
+        return service.getOrCreateIcingConnection(
+                userHandle.getIdentifier(), /* usePerUserStorage= */ true);
     }
 
     @Override
@@ -169,10 +170,10 @@ final class AiSealBackend implements VmBackend {
     }
 
     @Override
-    public void onUserUnlocking() throws RemoteException {
+    public void onUserUnlocking(@NonNull UserHandle userHandle) throws RemoteException {
         IIsolatedStorageService service = getVmIsolatedStorageService();
         if (service != null) {
-            service.onUserUnlocking();
+            service.onUserUnlocking(userHandle.getIdentifier(), /* usePerUserStorage= */ true);
         } else {
             Log.i(TAG, "Isolated storage VM service not connected");
         }

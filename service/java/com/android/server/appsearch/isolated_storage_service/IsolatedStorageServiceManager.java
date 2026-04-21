@@ -429,7 +429,7 @@ public class IsolatedStorageServiceManager {
 
         Log.i(TAG, "onUserUnlocking");
         mVmStateSignaler.scheduleEnablement();
-        mVmUnlocker.onUserUnlocking();
+        mVmUnlocker.onUserUnlocking(userHandle);
 
         synchronized (mLock) {
             if (appSearchConfig.getIsolatedStorageDeleteCeVms()) {
@@ -1211,6 +1211,9 @@ public class IsolatedStorageServiceManager {
         private boolean mIsUserUnlocked = false;
 
         @GuardedBy("mLock")
+        private UserHandle mUnlockedUserHandle = null;
+
+        @GuardedBy("mLock")
         private boolean mIsVmAvailable = false;
 
         @GuardedBy("mLock")
@@ -1229,9 +1232,10 @@ public class IsolatedStorageServiceManager {
             }
         }
 
-        void onUserUnlocking() {
+        void onUserUnlocking(UserHandle userHandle) {
             synchronized (mLock) {
                 mIsUserUnlocked = true;
+                mUnlockedUserHandle = userHandle;
                 try {
                     tryVmDataUnlock();
                 } catch (Exception e) {
@@ -1255,10 +1259,10 @@ public class IsolatedStorageServiceManager {
             Log.i(TAG, "signaling VM to unlock");
             try {
                 if (mActiveVm != null) {
-                    mActiveVm.onUserUnlocking();
+                    mActiveVm.onUserUnlocking(mUnlockedUserHandle);
                 }
                 if (mMigrationVm != null) {
-                    mMigrationVm.onUserUnlocking();
+                    mMigrationVm.onUserUnlocking(mUnlockedUserHandle);
                 }
                 mConsecutiveVmDataUnlockDoeErrorsLocked = 0;
                 Log.i(TAG, "VM unlocked");

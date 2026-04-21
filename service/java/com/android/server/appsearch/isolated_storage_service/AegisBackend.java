@@ -130,7 +130,8 @@ final class AegisBackend implements VmBackend {
         if (service == null) {
             throw new AppSearchException(AppSearchResult.RESULT_INTERNAL_ERROR, "VM not connected");
         }
-        return service.getOrCreateIcingConnection(userHandle.getIdentifier());
+        return service.getOrCreateIcingConnection(
+                userHandle.getIdentifier(), /* usePerUserStorage= */ false);
     }
 
     @Override
@@ -161,10 +162,10 @@ final class AegisBackend implements VmBackend {
     }
 
     @Override
-    public void onUserUnlocking() throws RemoteException {
+    public void onUserUnlocking(@NonNull UserHandle userHandle) throws RemoteException {
         IIsolatedStorageService service = getVmIsolatedStorageService();
         if (service != null) {
-            service.onUserUnlocking();
+            service.onUserUnlocking(userHandle.getIdentifier(), /* usePerUserStorage= */ false);
         } else {
             Log.i(TAG, "Isolated storage VM service not connected");
         }

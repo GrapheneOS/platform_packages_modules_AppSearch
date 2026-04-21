@@ -146,5 +146,5 @@ public interface VmBackend {
      *
      * @throws RemoteException if a binder error occurs.
      */
-    void onUserUnlocking() throws RemoteException;
+    void onUserUnlocking(@NonNull UserHandle userHandle) throws RemoteException;
 }
