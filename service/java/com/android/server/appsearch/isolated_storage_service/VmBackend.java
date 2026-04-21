@@ -23,6 +23,7 @@ import android.os.UserHandle;
 import android.system.virtualmachine.VirtualMachineException;
 
 import com.android.isolated_storage_service.IIcingSearchEngine;
+import com.android.isolated_storage_service.IIsolatedStorageService;
 import com.android.server.appsearch.stats.VmInitializationStats;
 
 /** Interface representing a backend for Isolated Storage VM. */
@@ -60,6 +61,14 @@ public interface VmBackend {
      */
     boolean connectService()
             throws RemoteException, AppSearchException, VirtualMachineException, AiSealException;
+
+    /**
+     * Returns the isolated storage service for the backend.
+     *
+     * @return the IIsolatedStorageService instance for the backend or null if the backend is not
+     *     connected (i.e., {@link #connectService()} was not successfully called).
+     */
+    IIsolatedStorageService getVmIsolatedStorageService();
 
     /**
      * Removes the icing connection for the specified user.
@@ -129,4 +138,13 @@ public interface VmBackend {
      * @throws RemoteException if a binder error occurs.
      */
     void checkVmStatus() throws RemoteException;
+
+    /**
+     * Notifies the backend that the user has unlocked the device.
+     *
+     * <p>This is used to signal the backend to unlock the VM and make it available for use.
+     *
+     * @throws RemoteException if a binder error occurs.
+     */
+    void onUserUnlocking() throws RemoteException;
 }

@@ -27,6 +27,8 @@ import android.os.UserHandle;
 import android.system.virtualmachine.VirtualMachineException;
 import android.util.Log;
 
+import com.android.internal.annotations.GuardedBy;
+
 import com.android.isolated_storage_service.IIcingSearchEngine;
 import com.android.isolated_storage_service.IIsolatedStorageService;
 import com.android.server.appsearch.stats.VmInitializationStats;
@@ -39,8 +41,22 @@ final class AiSealBackend implements VmBackend {
     private static final String TAG = "AppSearchAiSealBackend";
     private final IsolatedStorageServiceManager mManager;
 
+    private final Object mLock = new Object();
+
+    @GuardedBy("mLock")
+    IIsolatedStorageService mVmIsolatedStorageServiceLocked;
+
+    final VmIsolatedStorageServiceDeathRecipient mVmIsolatedStorageServiceDeathRecipient =
+            new VmIsolatedStorageServiceDeathRecipient();
+
     AiSealBackend(IsolatedStorageServiceManager manager) {
         mManager = manager;
+    }
+
+    private boolean isVmConnected() {
+        synchronized (mLock) {
+            return mVmIsolatedStorageServiceLocked != null;
+        }
     }
 
     @Override
@@ -50,15 +66,16 @@ final class AiSealBackend implements VmBackend {
             int numRetriesForVmConnect,
             @VmInitializationStats.VmInitType int vmInitType)
             throws AppSearchException {
-        if (mManager.mIsolatedStorageService == null
-                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
-            mManager.mAiSealManager = mManager.mContext.getSystemService(AiSealManager.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
             if (mManager.mAiSealManager == null) {
-                throw new AppSearchException(
-                        AppSearchResult.RESULT_INTERNAL_ERROR, "Unable to get AiSealManager");
+                mManager.mAiSealManager = mManager.mContext.getSystemService(AiSealManager.class);
+                if (mManager.mAiSealManager == null) {
+                    throw new AppSearchException(
+                            AppSearchResult.RESULT_INTERNAL_ERROR, "Unable to get AiSealManager");
+                }
             }
         }
-        if (mManager.mVmIsolatedStorageServiceLocked == null) {
+        if (!isVmConnected()) {
             VmInitializationStats.Builder statsBuilder =
                     new VmInitializationStats.Builder(vmInitType);
             try {
@@ -79,7 +96,7 @@ final class AiSealBackend implements VmBackend {
             Log.e(TAG, "AISeal is not available.");
             return false;
         }
-        if (mManager.mVmIsolatedStorageServiceLocked == null
+        if (!isVmConnected()
                 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
             IBinder iBinder =
                     mManager.mAiSealManager.connectService(
@@ -87,24 +104,32 @@ final class AiSealBackend implements VmBackend {
             if (iBinder == null) {
                 throw new NullPointerException("Null binder when connecting to VM");
             }
-            mManager.mVmIsolatedStorageServiceLocked =
-                    IIsolatedStorageService.Stub.asInterface(iBinder);
-            iBinder.linkToDeath(mManager.mVmIsolatedStorageServiceDeathRecipient, /* flags= */ 0);
-            mManager.mVmUnlocker.onVmAvailable();
-            if (mManager.mVmIsolatedStorageServiceLocked == null) {
-                Log.e(TAG, "Failed to connect to vm");
-                return false;
+            synchronized (mLock) {
+                mVmIsolatedStorageServiceLocked = IIsolatedStorageService.Stub.asInterface(iBinder);
+                if (mVmIsolatedStorageServiceLocked == null) {
+                    Log.e(TAG, "Failed to connect to vm");
+                    return false;
+                }
             }
+            iBinder.linkToDeath(mVmIsolatedStorageServiceDeathRecipient, /* flags= */ 0);
+            mManager.mVmUnlocker.onVmAvailable();
         }
         Log.i(TAG, "Connected to VM!");
         return true;
     }
 
     @Override
+    public IIsolatedStorageService getVmIsolatedStorageService() {
+        synchronized (mLock) {
+            return mVmIsolatedStorageServiceLocked;
+        }
+    }
+
+    @Override
     public void removeIcingConnection(@NonNull UserHandle userHandle) throws RemoteException {
-        if (mManager.mVmIsolatedStorageServiceLocked != null) {
-            mManager.mVmIsolatedStorageServiceLocked.removeIcingConnection(
-                    userHandle.getIdentifier());
+        IIsolatedStorageService service = getVmIsolatedStorageService();
+        if (service != null) {
+            service.removeIcingConnection(userHandle.getIdentifier());
         }
     }
 
@@ -112,13 +137,13 @@ final class AiSealBackend implements VmBackend {
     @NonNull
     public IIcingSearchEngine getOrCreateIcingConnection(@NonNull UserHandle userHandle)
             throws RemoteException, AppSearchException {
-        if (mManager.mVmIsolatedStorageServiceLocked == null) {
+        IIsolatedStorageService service = getVmIsolatedStorageService();
+        if (service == null) {
             throw new AppSearchException(
                     android.app.appsearch.AppSearchResult.RESULT_INTERNAL_ERROR,
                     "AISeal not connected");
         }
-        return mManager.mVmIsolatedStorageServiceLocked.getOrCreateIcingConnection(
-                userHandle.getIdentifier());
+        return service.getOrCreateIcingConnection(userHandle.getIdentifier());
     }
 
     @Override
@@ -136,10 +161,31 @@ final class AiSealBackend implements VmBackend {
 
     @Override
     public void checkVmStatus() throws RemoteException {
-        if (mManager.mVmIsolatedStorageServiceLocked != null) {
+        if (getVmIsolatedStorageService() != null) {
             Log.i(TAG, "Isolated storage service is connected");
         } else {
             Log.i(TAG, "Isolated storage service not connected");
+        }
+    }
+
+    @Override
+    public void onUserUnlocking() throws RemoteException {
+        IIsolatedStorageService service = getVmIsolatedStorageService();
+        if (service != null) {
+            service.onUserUnlocking();
+        } else {
+            Log.i(TAG, "Isolated storage VM service not connected");
+        }
+    }
+
+    final class VmIsolatedStorageServiceDeathRecipient implements IBinder.DeathRecipient {
+        @Override
+        public void binderDied() {
+            Log.w(TAG, "binderDied: VmIsolatedStorageService");
+            synchronized (mLock) {
+                mVmIsolatedStorageServiceLocked = null;
+            }
+            mManager.onVmIsolatedStorageServiceDied();
         }
     }
 }
