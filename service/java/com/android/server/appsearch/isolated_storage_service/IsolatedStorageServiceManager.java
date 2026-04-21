@@ -141,8 +141,6 @@ public class IsolatedStorageServiceManager {
     private final VmStateSignaler mVmStateSignaler;
     private final IsolatedStorageServiceDeathRecipient mIsolatedStorageServiceDeathRecipient =
             new IsolatedStorageServiceDeathRecipient();
-    final VmIsolatedStorageServiceDeathRecipient mVmIsolatedStorageServiceDeathRecipient =
-            new VmIsolatedStorageServiceDeathRecipient();
     private final ReentrantLock mLock = new ReentrantLock();
 
     final VmDataUnlocker mVmUnlocker = new VmDataUnlocker();
@@ -162,10 +160,6 @@ public class IsolatedStorageServiceManager {
     // TODO(b/465465109): Move AiSealManager and IsolatedStorageService instances to corresponding
     // implementations of VmBackend interface.
     volatile AiSealManager mAiSealManager;
-
-    // The isolated storage service implemented by the VM to access icing.
-    @GuardedBy("mLock")
-    com.android.isolated_storage_service.IIsolatedStorageService mVmIsolatedStorageServiceLocked;
 
     @GuardedBy("mLock")
     private final Map<UserHandle, UserInstance> mUserInstancesLocked = new ArrayMap<>();
@@ -555,10 +549,6 @@ public class IsolatedStorageServiceManager {
             int numRetriesForVmConnect,
             @Nullable VmInitializationStats.Builder statsBuilder)
             throws AppSearchException {
-        if (mVmIsolatedStorageServiceLocked != null) {
-            Log.i(TAG, "VM already connected");
-            return;
-        }
         Log.i(TAG, "Connecting to vm");
         // Wait for VM payload to be ready if using isolated storage service instead of AiSeal.
         if (mIsolatedStorageService != null) {
@@ -816,7 +806,25 @@ public class IsolatedStorageServiceManager {
                             future.completeExceptionally(e);
                             return;
                         }
-                        future.complete(mVmIsolatedStorageServiceLocked);
+                        com.android.isolated_storage_service.IIsolatedStorageService
+                                activeVmService =
+                                        mActiveVm == null
+                                                ? null
+                                                : mActiveVm.getVmIsolatedStorageService();
+                        com.android.isolated_storage_service.IIsolatedStorageService
+                                migrationVmService =
+                                        mMigrationVm == null
+                                                ? null
+                                                : mMigrationVm.getVmIsolatedStorageService();
+                        if (activeVmService == null && migrationVmService == null) {
+                            future.completeExceptionally(
+                                    new AppSearchException(
+                                            RESULT_UNAVAILABLE,
+                                            "No VM isolated storage service found"));
+                            return;
+                        }
+                        future.complete(
+                                activeVmService != null ? activeVmService : migrationVmService);
                     }
                 });
         return future;
@@ -1096,26 +1104,22 @@ public class IsolatedStorageServiceManager {
         }
     }
 
-    final class VmIsolatedStorageServiceDeathRecipient implements IBinder.DeathRecipient {
-        @Override
-        public void binderDied() {
-            Log.w(TAG, "binderDied: VmIsolatedStorageService");
-            if (isValidShutdown()) {
-                Log.i(TAG, "VM initiated valid shutdown request. Not attempting to reconnect");
-                return;
-            }
-            mScheduledExecutorService.execute(
-                    () -> {
-                        synchronized (mLock) {
-                            mVmIsolatedStorageServiceLocked = null;
-                            mVmUnlocker.onVmUnavailable();
-                            for (UserInstance userInstance : mUserInstancesLocked.values()) {
-                                userInstance.reset();
-                            }
-                        }
-                        replaceVmIcingInstances();
-                    });
+    final void onVmIsolatedStorageServiceDied() {
+        Log.w(TAG, "onVmIsolatedStorageServiceDied");
+        if (isValidShutdown()) {
+            Log.i(TAG, "VM initiated valid shutdown request. Not attempting to reconnect");
+            return;
         }
+        mScheduledExecutorService.execute(
+                () -> {
+                    synchronized (mLock) {
+                        mVmUnlocker.onVmUnavailable();
+                        for (UserInstance userInstance : mUserInstancesLocked.values()) {
+                            userInstance.reset();
+                        }
+                    }
+                    replaceVmIcingInstances();
+                });
     }
 
     private boolean isValidShutdown() {
@@ -1250,7 +1254,12 @@ public class IsolatedStorageServiceManager {
 
             Log.i(TAG, "signaling VM to unlock");
             try {
-                mVmIsolatedStorageServiceLocked.onUserUnlocking();
+                if (mActiveVm != null) {
+                    mActiveVm.onUserUnlocking();
+                }
+                if (mMigrationVm != null) {
+                    mMigrationVm.onUserUnlocking();
+                }
                 mConsecutiveVmDataUnlockDoeErrorsLocked = 0;
                 Log.i(TAG, "VM unlocked");
             } catch (DeadObjectException e) {
