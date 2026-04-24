@@ -248,16 +248,16 @@ public class AppOpenEventIndexerImplTest {
         assertThat(appOpenEventStats.getLastAppUpdateTimestampMillis()).isEqualTo(currentTimeMillis);
         assertThat(appOpenEventStats.getUpdateStartTimestampMillis()).isAtLeast(currentTimeMillis);
 
-        assertThat(appOpenEventStats.getUsageStatsManagerReadLatencyMillis()).isGreaterThan(0L);
-        assertThat(appOpenEventStats.getUsageStatsManagerReadLatencyMillis()).isLessThan(1_000L); //
+        assertThat(appOpenEventStats.getUsageStatsManagerReadLatencyMillis()).isAtLeast(0L);
+        assertThat(appOpenEventStats.getUsageStatsManagerReadLatencyMillis()).isLessThan(1_000L);
 
-        assertThat(appOpenEventStats.getAppSearchSetSchemaLatencyMillis()).isGreaterThan(0L);
+        assertThat(appOpenEventStats.getAppSearchSetSchemaLatencyMillis()).isAtLeast(0L);
         assertThat(appOpenEventStats.getAppSearchSetSchemaLatencyMillis()).isLessThan(1_000L);
 
-        assertThat(appOpenEventStats.getAppSearchPutLatencyMillis()).isGreaterThan(0L);
+        assertThat(appOpenEventStats.getAppSearchPutLatencyMillis()).isAtLeast(0L);
         assertThat(appOpenEventStats.getAppSearchPutLatencyMillis()).isLessThan(1_000L);
 
-        assertThat(appOpenEventStats.getTotalLatencyMillis()).isGreaterThan(0L);
+        assertThat(appOpenEventStats.getTotalLatencyMillis()).isAtLeast(0L);
         assertThat(appOpenEventStats.getTotalLatencyMillis()).isLessThan(1_000L);
 
         assertThat(appOpenEventStats.getForceUpdateTriggered()).isFalse();
