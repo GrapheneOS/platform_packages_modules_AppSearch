@@ -103,6 +103,8 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     boolean DEFAULT_ICING_CONFIG_USE_READ_ONLY_SEARCH = true;
     boolean DEFAULT_USE_FIXED_EXECUTOR_SERVICE = false;
     long DEFAULT_APP_FUNCTION_CALL_TIMEOUT_MILLIS = 30_000;
+    long DEFAULT_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS = TimeUnit.HOURS.toMillis(24);
+    long DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER = 1L;
 
     /** This flag value is true by default because the flag is intended as a kill-switch. */
     boolean DEFAULT_SHOULD_RETRIEVE_PARENT_INFO = true;
@@ -272,6 +274,16 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
      * @see android.app.appsearch.functions.AppFunctionManager#executeAppFunction
      */
     long getAppFunctionCallTimeoutMillis();
+
+    /** Returns the maximum backoff time for user instance creation in milliseconds. */
+    default long getUserInstanceCreationMaxBackoffMillis() {
+        return DEFAULT_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS;
+    }
+
+    /** Returns the backoff multiplier for user instance creation. */
+    default long getUserInstanceCreationBackoffMultiplier() {
+        return DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER;
+    }
 
     /**
      * Returns the time interval to schedule a full persist to disk back ground job in milliseconds.

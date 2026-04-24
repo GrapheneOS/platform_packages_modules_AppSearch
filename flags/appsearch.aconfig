@@ -919,3 +919,9 @@ flag {
     description: "Enables embedding pre-quantized data"
     bug: "515098538"
 }
+flag {
+name: "enable_user_instance_creation_backoff"
+    namespace: "appsearch"
+    description: "Enables exponential backoff when user instance creation repeatedly fails."
+    bug: "503276727"
+}

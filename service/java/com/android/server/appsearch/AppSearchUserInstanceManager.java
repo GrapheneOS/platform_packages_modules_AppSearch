@@ -91,7 +91,7 @@ public final class AppSearchUserInstanceManager {
     private final ReentrantLock mFutureInstanceMapLock = new ReentrantLock();
 
     @GuardedBy("mFutureInstanceMapLock")
-    private final Map<UserHandle, Future<AppSearchUserInstance>> mFutureInstancesLocked =
+    private final Map<UserHandle, AppSearchUserInstanceRecord> mFutureInstancesLocked =
             new ArrayMap<>();
 
     @GuardedBy("mStorageInfoLocked")
@@ -215,10 +215,13 @@ public final class AppSearchUserInstanceManager {
      */
     public void cancelUserCreation(UserHandle userHandle) {
         Objects.requireNonNull(userHandle);
-        Future<AppSearchUserInstance> instanceFuture;
+        Future<AppSearchUserInstance> instanceFuture = null;
         mFutureInstanceMapLock.lock();
         try {
-            instanceFuture = mFutureInstancesLocked.get(userHandle);
+            AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+            if (record != null) {
+                instanceFuture = record.getFuture();
+            }
         } finally {
             mFutureInstanceMapLock.unlock();
         }
@@ -264,10 +267,13 @@ public final class AppSearchUserInstanceManager {
     public AppSearchUserInstance getUserInstance(@NonNull UserHandle userHandle)
             throws CancellationException, InterruptedException, ExecutionException {
         Objects.requireNonNull(userHandle);
-        Future<AppSearchUserInstance> instanceFuture;
+        Future<AppSearchUserInstance> instanceFuture = null;
         mFutureInstanceMapLock.lock();
         try {
-            instanceFuture = mFutureInstancesLocked.get(userHandle);
+            AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+            if (record != null) {
+                instanceFuture = record.getFuture();
+            }
             if (instanceFuture == null) {
                 throw new IllegalStateException(
                         "AppSearchUserInstanceFuture has never been created for: " + userHandle);
@@ -301,7 +307,7 @@ public final class AppSearchUserInstanceManager {
      * Returns the initialized {@link AppSearchUserInstance} for the given user, or {@code null} if
      * no such instance exists.
      *
-     * This method will NOT block on creation of {@link AppSearchUserInstance} and will instead
+     * <p>This method will NOT block on creation of {@link AppSearchUserInstance} and will instead
      * return null;
      *
      * @param userHandle The multi-user handle of the device user calling AppSearch
@@ -312,7 +318,10 @@ public final class AppSearchUserInstanceManager {
         Future<AppSearchUserInstance> instanceFuture = null;
         if (mFutureInstanceMapLock.tryLock()) {
             try {
-                instanceFuture = mFutureInstancesLocked.get(userHandle);
+                AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+                if (record != null) {
+                    instanceFuture = record.getFuture();
+                }
             } finally {
                 mFutureInstanceMapLock.unlock();
             }
@@ -476,7 +485,7 @@ public final class AppSearchUserInstanceManager {
                 Log.i(TAG, "Data Migration file is being deleted !");
                 String migrationFile =
                         (isolatedStorageServiceManager != null
-                                && isolatedStorageServiceManager.isAiSealEnabled())
+                                        && isolatedStorageServiceManager.isAiSealEnabled())
                                 ? DataMigrationUtil.AISEAL_MIGRATION_FILE
                                 : DataMigrationUtil.AEGIS_MIGRATION_FILE;
                 DataMigrationUtil.deleteMigrationStatus(userHandle, appSearchDir, migrationFile);
@@ -511,9 +520,10 @@ public final class AppSearchUserInstanceManager {
         @AppSearchResult.ResultCode int statusCode = RESULT_OK;
         LaunchVmFeatures launchVmFeatures = new LaunchVmFeatures();
         launchVmFeatures.setVmEnabled(isVmEnabledForUser);
-        launchVmFeatures.setAiSealEnabled(isolatedStorageServiceManager != null
-                && isolatedStorageServiceManager.isAiSealEnabled()
-                && IsolatedStorageServiceManager.isAiSealAvailable(userContext));
+        launchVmFeatures.setAiSealEnabled(
+                isolatedStorageServiceManager != null
+                        && isolatedStorageServiceManager.isAiSealEnabled()
+                        && IsolatedStorageServiceManager.isAiSealAvailable(userContext));
         AppSearchImpl appSearchImpl = null;
         try {
             appSearchImpl =
@@ -647,6 +657,18 @@ public final class AppSearchUserInstanceManager {
         try {
             instanceFuture = getValidUserInstanceFutureLocked(userHandle);
             if (instanceFuture == null) {
+                AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+                if (Flags.enableUserInstanceCreationBackoff() && record != null) {
+                    if (!record.shouldRetry(SystemClock.elapsedRealtime(), config)) {
+                        throw new AppSearchException(
+                                record.getStatusCode(),
+                                "User Instance creation failed repeatedly (count="
+                                        + record.getConsecutiveFailureCount()
+                                        + "): "
+                                        + record.getErrorMessage());
+                    }
+                }
+
                 instanceFuture =
                         createUserInstanceFuture(
                                 userContext,
@@ -656,18 +678,55 @@ public final class AppSearchUserInstanceManager {
                                 isolatedStorageServiceManager,
                                 enableIsolatedStorageReverseMigration,
                                 isIsolatedStorageAvailable);
-                mFutureInstancesLocked.put(userHandle, instanceFuture);
+
+                if (record == null) {
+                    record = new AppSearchUserInstanceRecord(instanceFuture);
+                    mFutureInstancesLocked.put(userHandle, record);
+                } else {
+                    record.update(instanceFuture);
+                }
             }
         } finally {
             mFutureInstanceMapLock.unlock();
         }
         try {
             return instanceFuture.get();
-        } catch (ExecutionException | InterruptedException e) {
+        } catch (ExecutionException e) {
+            mFutureInstanceMapLock.lock();
+            try {
+                AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+                if (Flags.enableUserInstanceCreationBackoff()
+                        && record != null
+                        && record.getFuture() == instanceFuture) {
+                    record.reportFailure(e);
+                }
+            } finally {
+                mFutureInstanceMapLock.unlock();
+            }
             throw new AppSearchException(
                     AppSearchResult.RESULT_ABORTED,
-                    "User Instance creation for: " + userHandle + " failed to complete.", e);
+                    "User Instance creation for: " + userHandle + " failed to complete.",
+                    e);
+        } catch (InterruptedException e) {
+            // We do not call record.reportFailure(e) here because an interruption usually
+            // indicates an external cancellation or thread termination, not a failure of the
+            // instance creation itself. We don't want to increment the backoff counter for this.
+            throw new AppSearchException(
+                    AppSearchResult.RESULT_ABORTED,
+                    "User Instance creation for: " + userHandle + " failed to complete.",
+                    e);
         } catch (CancellationException e) {
+            mFutureInstanceMapLock.lock();
+            try {
+                AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+                if (Flags.enableUserInstanceCreationBackoff()
+                        && record != null
+                        && record.getFuture() == instanceFuture) {
+                    record.reportFailure(e);
+                }
+            } finally {
+                mFutureInstanceMapLock.unlock();
+            }
             throw new AppSearchException(
                     AppSearchResult.RESULT_ABORTED,
                     "User Instance creation for: " + userHandle + " was cancelled.",
@@ -767,9 +826,8 @@ public final class AppSearchUserInstanceManager {
      */
     @GuardedBy("mFutureInstanceMapLock")
     private Future<AppSearchUserInstance> getValidUserInstanceFutureLocked(UserHandle userHandle) {
-        Future<AppSearchUserInstance> instanceFuture;
-        instanceFuture = mFutureInstancesLocked.get(userHandle);
-        if (instanceFuture == null) {
+        AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+        if (record == null) {
             if (LogUtil.INFO) {
                 Log.i(
                         TAG,
@@ -777,6 +835,10 @@ public final class AppSearchUserInstanceManager {
             }
             return null;
         }
+        if (Flags.enableUserInstanceCreationBackoff() && record.isFailedAndProcessed()) {
+            return null;
+        }
+        Future<AppSearchUserInstance> instanceFuture = record.getFuture();
         if (!instanceFuture.isDone()) {
             if (LogUtil.INFO) {
                 Log.i(TAG, "User instance creation is ongoing for userHandle: " + userHandle);
@@ -785,24 +847,39 @@ public final class AppSearchUserInstanceManager {
         }
         try {
             instanceFuture.get();
+            if (Flags.enableUserInstanceCreationBackoff()) {
+                record.resetFailureCount();
+            }
             return instanceFuture;
-        } catch (ExecutionException | InterruptedException e) {
+        } catch (ExecutionException e) {
             Log.w(
                     TAG,
                     "User instance creation encountered an error for userHandle: " + userHandle,
                     e);
+            if (Flags.enableUserInstanceCreationBackoff()) {
+                record.reportFailure(e);
+            }
             return null;
         } catch (CancellationException e) {
             Log.w(TAG, "User instance creation was cancelled for userHandle: " + userHandle, e);
+            if (Flags.enableUserInstanceCreationBackoff()) {
+                record.reportFailure(e);
+            }
+            return null;
+        } catch (InterruptedException e) {
+            Log.w(TAG, "User instance creation was interrupted for userHandle: " + userHandle, e);
             return null;
         }
     }
 
     private void closeAndRemoveUserInstanceFuture(UserHandle userHandle, boolean removeUserData) {
-        Future<AppSearchUserInstance> instanceFuture;
+        Future<AppSearchUserInstance> instanceFuture = null;
         mFutureInstanceMapLock.lock();
         try {
-            instanceFuture = mFutureInstancesLocked.remove(userHandle);
+            AppSearchUserInstanceRecord record = mFutureInstancesLocked.remove(userHandle);
+            if (record != null) {
+                instanceFuture = record.getFuture();
+            }
         } finally {
             mFutureInstanceMapLock.unlock();
         }
@@ -893,7 +970,7 @@ public final class AppSearchUserInstanceManager {
             Log.i(
                     TAG,
                     "Device has not migrated to isolated storage and migration is disabled."
-                     + " Falling back to regular AppSearch.");
+                            + " Falling back to regular AppSearch.");
             return null;
         }
 
@@ -1200,13 +1277,18 @@ public final class AppSearchUserInstanceManager {
      */
     @VisibleForTesting
     Future<AppSearchUserInstance> getUserInstanceCreationFuture(UserHandle userHandle) {
-        Future<AppSearchUserInstance> future;
+        Future<AppSearchUserInstance> future = null;
         mFutureInstanceMapLock.lock();
         try {
-            future = mFutureInstancesLocked.get(userHandle);
+            AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+            if (record != null) {
+                future = record.getFuture();
+            }
         } finally {
             mFutureInstanceMapLock.unlock();
         }
         return future;
     }
+
+
 }

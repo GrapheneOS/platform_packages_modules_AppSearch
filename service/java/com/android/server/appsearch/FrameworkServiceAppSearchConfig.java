@@ -118,6 +118,10 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             "build_property_existence_metadata_hits";
     public static final String KEY_APP_FUNCTION_CALL_TIMEOUT_MILLIS =
             "app_function_call_timeout_millis";
+    public static final String KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS =
+            "user_instance_creation_max_backoff_millis";
+    public static final String KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER =
+            "user_instance_creation_backoff_multiplier";
     public static final String KEY_FULLY_PERSIST_JOB_INTERVAL = "fully_persist_job_interval";
     public static final String KEY_PERSIST_DELAY = "persist_delay";
     public static final String KEY_MAX_OPEN_BLOB_COUNT = "max_open_blob_count";
@@ -191,6 +195,8 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
         KEY_SHOULD_RETRIEVE_PARENT_INFO,
         KEY_BUILD_PROPERTY_EXISTENCE_METADATA_HITS,
         KEY_APP_FUNCTION_CALL_TIMEOUT_MILLIS,
+        KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS,
+        KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER,
         KEY_FULLY_PERSIST_JOB_INTERVAL,
         KEY_PERSIST_DELAY,
         KEY_MAX_OPEN_BLOB_COUNT,
@@ -656,6 +662,26 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             throwIfClosedLocked();
             return mBundleLocked.getLong(
                     KEY_APP_FUNCTION_CALL_TIMEOUT_MILLIS, DEFAULT_APP_FUNCTION_CALL_TIMEOUT_MILLIS);
+        }
+    }
+
+    @Override
+    public long getUserInstanceCreationMaxBackoffMillis() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getLong(
+                    KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS,
+                    DEFAULT_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS);
+        }
+    }
+
+    @Override
+    public long getUserInstanceCreationBackoffMultiplier() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getLong(
+                    KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER,
+                    DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER);
         }
     }
 
@@ -1132,6 +1158,22 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                 synchronized (mLock) {
                     mBundleLocked.putLong(
                             key, properties.getLong(key, DEFAULT_APP_FUNCTION_CALL_TIMEOUT_MILLIS));
+                }
+                break;
+            case KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS:
+                synchronized (mLock) {
+                    mBundleLocked.putLong(
+                            key,
+                            properties.getLong(
+                                    key, DEFAULT_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS));
+                }
+                break;
+            case KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER:
+                synchronized (mLock) {
+                    mBundleLocked.putLong(
+                            key,
+                            properties.getLong(
+                                    key, DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER));
                 }
                 break;
             case KEY_FULLY_PERSIST_JOB_INTERVAL:
