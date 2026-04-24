@@ -116,6 +116,12 @@ public final class AppSearchUserInstance {
         return mAppSearchImpl.isVmEnabled();
     }
 
+    /** Whether the Ai Seal is enabled in AppSearch */
+    public boolean isAiSealEnabled() {
+        return mAppSearchImpl.isAiSealEnabled();
+    }
+
+
     @VisibleForTesting
     void setLoggerForTest(@NonNull InternalAppSearchLogger logger) {
         mLogger = Objects.requireNonNull(logger);
