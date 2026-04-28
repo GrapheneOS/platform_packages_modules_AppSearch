@@ -200,7 +200,11 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
 
     @Override
     public int hashCode() {
-        return Objects.hash(getSchemaType(), getProperties(), getParentTypes(), getDescription());
+        int result = mSchemaType.hashCode();
+        result = 31 * result + mPropertyConfigParcels.hashCode();
+        result = 31 * result + mParentTypes.hashCode();
+        result = 31 * result + mDescription.hashCode();
+        return result;
     }
 
     @FlaggedApi(Flags.FLAG_ENABLE_SAFE_PARCELABLE_2)
