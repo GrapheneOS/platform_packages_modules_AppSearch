@@ -759,6 +759,11 @@ public final class AppSearchImpl implements Closeable {
         return mLaunchVmFeatures.isVmEnabled();
     }
 
+    /** Returns whether Ai Seal is enabled in this AppSearchImpl instance. */
+    public boolean isAiSealEnabled() {
+        return mLaunchVmFeatures.isAiSealEnabled();
+    }
+
     /** Returns whether this AppSearchImpl instance should use database-scoped set and get schema */
     public boolean useDatabaseScopedSchemaOperations() {
         return mIsIcingSchemaDatabaseEnabled;

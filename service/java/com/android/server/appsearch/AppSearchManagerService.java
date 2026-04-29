@@ -868,6 +868,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -877,6 +878,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setSchemaMigrationCallType(request.getSchemaMigrationCallType())
                                 .setTotalLatencyMillis(totalLatencyMillis)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .build());
 
                         SetSchemaStats setSchemaStats =
@@ -886,6 +888,7 @@ public class AppSearchManagerService extends SystemService {
                                         .getSchemaMigrationCallType())
                                     .setTotalLatencyMillis(totalLatencyMillis)
                                     .setLaunchVmEnabled(instance.isVmEnabled())
+                                    .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                     .build();
                         if (setSchemaStats.getNewTypeCount() > 0
                                 || setSchemaStats.getDeletedTypeCount() > 0
@@ -1013,6 +1016,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1114,6 +1118,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1383,6 +1388,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1596,6 +1602,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1716,6 +1723,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1840,6 +1848,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -1965,6 +1974,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2102,6 +2112,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2221,6 +2232,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2328,6 +2340,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2448,6 +2461,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2578,6 +2592,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis));
@@ -2674,6 +2689,7 @@ public class AppSearchManagerService extends SystemService {
                                     .setNumOperationsSucceeded(operationSuccessCount)
                                     .setNumOperationsFailed(operationFailureCount)
                                     .setLaunchVmEnabled(instance.isVmEnabled())
+                                    .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                     .setGetUserInstanceLatency(
                                             (int) (getUserInstanceEndTimeMillis
                                                     - getUserInstanceStartTimeMillis))
@@ -2797,6 +2813,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -2969,12 +2986,15 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
                                 .build());
                         long enabledFeatures = new CallStats.Builder()
-                                .setLaunchVmEnabled(true).build().getEnabledFeatures();
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .build().getEnabledFeatures();
                         instance.getLogger().logStats(schemaMigrationStatsBuilder
                                 .setStatusCode(statusCode)
                                 .setTotalLatencyMillis(totalLatencyMillis)
@@ -3081,6 +3101,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3204,6 +3225,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3363,6 +3385,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3490,6 +3513,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3587,6 +3611,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3664,6 +3689,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(1)
                                 .setNumOperationsFailed(0)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -3732,6 +3758,7 @@ public class AppSearchManagerService extends SystemService {
                                     .setNumOperationsSucceeded(operationSuccessCount)
                                     .setNumOperationsFailed(operationFailureCount)
                                     .setLaunchVmEnabled(instance.isVmEnabled())
+                                    .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                     .setGetUserInstanceLatency(
                                             (int) (getUserInstanceEndTimeMillis
                                                     - getUserInstanceStartTimeMillis))
@@ -3846,6 +3873,7 @@ public class AppSearchManagerService extends SystemService {
                             .setNumOperationsSucceeded(operationSuccessCount)
                             .setNumOperationsFailed(operationFailureCount)
                             .setLaunchVmEnabled(instance.isVmEnabled())
+                            .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                             .setGetUserInstanceLatency(
                                     (int) (getUserInstanceEndTimeMillis
                                             - getUserInstanceStartTimeMillis))
@@ -3922,6 +3950,7 @@ public class AppSearchManagerService extends SystemService {
                             .setNumOperationsSucceeded(operationSuccessCount)
                             .setNumOperationsFailed(operationFailureCount)
                             .setLaunchVmEnabled(instance.isVmEnabled())
+                            .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                             .setGetUserInstanceLatency(
                                     (int) (getUserInstanceEndTimeMillis
                                             - getUserInstanceStartTimeMillis))
@@ -4027,6 +4056,7 @@ public class AppSearchManagerService extends SystemService {
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
                                 .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .setGetUserInstanceLatency(
                                         (int) (getUserInstanceEndTimeMillis
                                                 - getUserInstanceStartTimeMillis))
@@ -4717,6 +4747,7 @@ public class AppSearchManagerService extends SystemService {
                                             .setNumOperationsSucceeded(operationSuccessCount)
                                             .setNumOperationsFailed(operationFailureCount)
                                             .setLaunchVmEnabled(instance.isVmEnabled())
+                                            .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                             .setGetUserInstanceLatency(
                                                     (int) (getUserInstanceEndTimeMillis
                                                             - getUserInstanceStartTimeMillis))
