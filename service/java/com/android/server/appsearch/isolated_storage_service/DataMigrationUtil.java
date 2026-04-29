@@ -217,9 +217,10 @@ public class DataMigrationUtil {
      * Wipes source Icing directory after a successful migration.
      *
      * <p>Currently everything will be wiped except for blob_dir.
+     *
      * @param icingDir
      */
-    public static void wipeSourceIcingDir(@NonNull File icingDir) {
+    public static void wipeHostIcingStorage(@NonNull File icingDir) {
         if (icingDir.exists() && icingDir.isDirectory()) {
             File[] files = icingDir.listFiles();
             boolean all_deleted = true;
@@ -580,8 +581,12 @@ public class DataMigrationUtil {
         }
 
         // Migration succeeded. Switch to the isolated instance.
+        boolean wasVmEnabled = source.isVmEnabled();
         IcingSearchEngineInterface priorIcingSearchEngine =
                 source.swapIcingSearchEngineLocked(dest, enableVm);
+        if (wasVmEnabled) {
+            wipeVmStorage(priorIcingSearchEngine);
+        }
         // Destroy the current instance.
         priorIcingSearchEngine.close();
         if (LogUtil.INFO) {
@@ -593,7 +598,40 @@ public class DataMigrationUtil {
                     AppSearchEnvironmentFactory.getEnvironmentInstance()
                             .getAppSearchDir(context, userHandle);
             File icingDir = new File(appSearchDir, "icing");
-            DataMigrationUtil.wipeSourceIcingDir(icingDir);
+            wipeHostIcingStorage(icingDir);
+        }
+    }
+
+    private static void wipeVmStorage(@NonNull IcingSearchEngineInterface priorEngine) {
+        // Wipe data inside the source IcingSearchEngine before closing it.
+        // This is especially important for VM backends like AISeal where we
+        // don't have a direct deleteVm() API yet.
+        try {
+            priorEngine.reset();
+            Log.i(TAG, "Successfully reset source IcingSearchEngine");
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to reset source IcingSearchEngine", e);
+        }
+    }
+
+    /** Orchestrates cleanup after a successful reverse migration. */
+    public static void executePostReverseMigrationCleanup(
+            @NonNull Context context,
+            @NonNull UserHandle userHandle,
+            @NonNull File appSearchDir,
+            boolean fromAiSeal,
+            @Nullable IsolatedStorageServiceManager manager) {
+        if (fromAiSeal) {
+            deleteMigrationStatus(userHandle, appSearchDir, AISEAL_MIGRATION_FILE);
+            if (manager != null) {
+                manager.deleteActiveVm();
+            }
+        } else {
+            IsolatedStorageServiceManager.cleanUp(
+                    context,
+                    unused -> {
+                        deleteMigrationStatus(userHandle, appSearchDir, AEGIS_MIGRATION_FILE);
+                    });
         }
     }
 }

@@ -492,7 +492,12 @@ public final class AppSearchUserInstanceManager {
             if (icingInstance != null) {
                 // We should only try to run reverse migration once when we first detect the VM is
                 // disabled.
-                scheduleReverseDataMigration(userContext, userHandle, config, executorManager);
+                scheduleReverseDataMigration(
+                        userContext,
+                        userHandle,
+                        config,
+                        executorManager,
+                        isolatedStorageServiceManager);
             }
         }
 
@@ -1057,7 +1062,8 @@ public final class AppSearchUserInstanceManager {
             @NonNull Context userContext,
             @NonNull UserHandle userHandle,
             @NonNull ServiceAppSearchConfig config,
-            @NonNull ExecutorManager executorManager) {
+            @NonNull ExecutorManager executorManager,
+            @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager) {
         Runnable doReverseDataMigration =
                 new Runnable() {
                     @Override
@@ -1096,18 +1102,15 @@ public final class AppSearchUserInstanceManager {
                             // Delete the VM and data migration status file.
                             // TODO(b/465465109): Though we don't want to run reverse migration over
                             // and over if we can't delete the vm.
-                            IsolatedStorageServiceManager.cleanUp(
+                            boolean fromAiSeal =
+                                    sourceStatusFile.equals(
+                                            DataMigrationUtil.AISEAL_MIGRATION_FILE);
+                            DataMigrationUtil.executePostReverseMigrationCleanup(
                                     userContext,
-                                    unused -> {
-                                        DataMigrationUtil.deleteMigrationStatus(
-                                                userHandle,
-                                                appSearchDir,
-                                                DataMigrationUtil.AEGIS_MIGRATION_FILE);
-                                        DataMigrationUtil.deleteMigrationStatus(
-                                                userHandle,
-                                                appSearchDir,
-                                                DataMigrationUtil.AISEAL_MIGRATION_FILE);
-                                    });
+                                    userHandle,
+                                    appSearchDir,
+                                    fromAiSeal,
+                                    isolatedStorageServiceManager);
                         }
                     }
                 };
