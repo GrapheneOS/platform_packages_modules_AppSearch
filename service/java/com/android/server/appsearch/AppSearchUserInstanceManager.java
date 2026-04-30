@@ -892,13 +892,6 @@ public final class AppSearchUserInstanceManager {
             return null;
         }
 
-        IcingSearchEngineInterface isolatedIcingInterface =
-                new IcingSearchEngine(
-                        isolatedStorageServiceManager,
-                        userHandle,
-                        config.toIcingSearchEngineOptions(
-                                /* baseDir= */ "appsearch", /* isVmEnabled= */ true));
-
         int dataMigrationStatus =
                 DataMigrationUtil.needDataMigration(
                         userContext, userHandle, isolatedStorageServiceManager.isAiSealEnabled());
@@ -930,6 +923,36 @@ public final class AppSearchUserInstanceManager {
         }
 
         isolatedStorageServiceManager.setVmRoles(activeBackend, migrationBackend);
+
+        IcingSearchEngineInterface isolatedIcingInterface;
+        IcingSearchEngineInterface sourceIcingInterface = null;
+
+        if (dataMigrationStatus == DataMigrationUtil.MIGRATE_AEGIS_TO_AISEAL
+                || dataMigrationStatus == DataMigrationUtil.MIGRATE_AISEAL_TO_AEGIS) {
+            isolatedIcingInterface =
+                    new IcingSearchEngine(
+                            isolatedStorageServiceManager,
+                            userHandle,
+                            config.toIcingSearchEngineOptions(
+                                    /* baseDir= */ "appsearch", /* isVmEnabled= */ true),
+                            /* useMigrationVm= */ false);
+
+            sourceIcingInterface =
+                    new IcingSearchEngine(
+                            isolatedStorageServiceManager,
+                            userHandle,
+                            config.toIcingSearchEngineOptions(
+                                    /* baseDir= */ "appsearch", /* isVmEnabled= */ true),
+                            /* useMigrationVm= */ true);
+        } else {
+            isolatedIcingInterface =
+                    new IcingSearchEngine(
+                            isolatedStorageServiceManager,
+                            userHandle,
+                            config.toIcingSearchEngineOptions(
+                                    /* baseDir= */ "appsearch", /* isVmEnabled= */ true),
+                            /* useMigrationVm= */ false);
+        }
 
         // Initialize the isolated storage service if not already
         try {
@@ -1020,9 +1043,13 @@ public final class AppSearchUserInstanceManager {
             }
         }
 
-        // If we need a migration, return null so that AppSearch will create the non-isolated
-        // version of Icing in AppSearchImpl.create.
-        return null;
+        if (dataMigrationStatus == DataMigrationUtil.MIGRATE_HOST_TO_VM) {
+            // Return null so that AppSearch will create the non-isolated
+            // version of Icing in AppSearchImpl.create.
+            return null;
+        }
+
+        return sourceIcingInterface;
     }
 
     // Schedule DataMigration to move data from the VM to host.

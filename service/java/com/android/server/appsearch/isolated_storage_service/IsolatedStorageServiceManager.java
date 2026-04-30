@@ -446,10 +446,14 @@ public class IsolatedStorageServiceManager {
     public void removeUserInstance(UserHandle userHandle) {
         synchronized (mLock) {
             UserInstance userInstanceToRemove = mUserInstancesLocked.remove(userHandle);
-            if (userInstanceToRemove != null && userInstanceToRemove.getEngine() != null) {
+            if (userInstanceToRemove != null) {
                 try {
-                    // Remove the Icing connection from the VM Isolated Storage Service
-                    mActiveVm.removeIcingConnection(userHandle);
+                    if (userInstanceToRemove.getActiveEngine() != null) {
+                        mActiveVm.removeIcingConnection(userHandle);
+                    }
+                    if (mMigrationVm != null && userInstanceToRemove.getMigrationEngine() != null) {
+                        mMigrationVm.removeIcingConnection(userHandle);
+                    }
                 } catch (RemoteException e) {
                     Log.e(
                             TAG,
@@ -834,63 +838,79 @@ public class IsolatedStorageServiceManager {
     IIcingSearchEngine getVmIcingInstanceOrNull(@NonNull UserHandle userHandle) {
         synchronized (mLock) {
             UserInstance userInstance = mUserInstancesLocked.get(userHandle);
-            return userInstance == null ? null : userInstance.getEngine();
+            if (userInstance == null) {
+                return null;
+            }
+            IIcingSearchEngine activeEngine = userInstance.getActiveEngine();
+            if (activeEngine != null) {
+                return activeEngine;
+            }
+            return userInstance.getMigrationEngine();
         }
+    }
+
+    /** Create Active VM instance */
+    @NonNull
+    public Future<IIcingSearchEngine> getOrCreateActiveVmIcingInstanceAsync(
+            @NonNull UserHandle userHandle) {
+        return getOrCreateSpecificVmIcingInstanceAsync(userHandle, /* isActiveVm= */ true);
+    }
+
+    /** Create Migration VM instance */
+    @NonNull
+    public Future<IIcingSearchEngine> getOrCreateMigrationVmIcingInstanceAsync(
+            @NonNull UserHandle userHandle) {
+        return getOrCreateSpecificVmIcingInstanceAsync(userHandle, /* isActiveVm= */ false);
     }
 
     @NonNull
-    Future<IIcingSearchEngine> getOrCreateVmIcingInstanceAsync(@NonNull UserHandle userHandle) {
-        Objects.requireNonNull(userHandle);
-
+    private Future<IIcingSearchEngine> getOrCreateSpecificVmIcingInstanceAsync(
+            @NonNull UserHandle userHandle, boolean isActiveVm) {
         CompletableFuture<IIcingSearchEngine> future = new CompletableFuture<>();
         mScheduledExecutorService.execute(
                 () -> {
-                    IIcingSearchEngine instance;
                     synchronized (mLock) {
                         try {
-                            instance = getOrCreateVmIcingInstanceLocked(userHandle);
+                            initialize();
+                            UserInstance userInstance = mUserInstancesLocked.get(userHandle);
+                            if (userInstance == null) {
+                                // This should not happen if setIcingSearchEngineOptions was called.
+                                future.completeExceptionally(
+                                        new IllegalStateException("UserInstance not found"));
+                                return;
+                            }
+                            IIcingSearchEngine cachedEngine =
+                                    isActiveVm
+                                            ? userInstance.getActiveEngine()
+                                            : userInstance.getMigrationEngine();
+                            if (cachedEngine != null) {
+                                userInstance.reinitializeIfNeeded();
+                                future.complete(cachedEngine);
+                                return;
+                            }
+
+                            VmBackend targetVm = isActiveVm ? mActiveVm : mMigrationVm;
+                            String vmName = isActiveVm ? "Active VM" : "Migration VM";
+                            if (targetVm == null) {
+                                future.completeExceptionally(
+                                        new IllegalStateException(vmName + " is not available."));
+                                return;
+                            }
+                            IIcingSearchEngine engine =
+                                    targetVm.getOrCreateIcingConnection(userHandle);
+                            if (isActiveVm) {
+                                userInstance.setActiveEngine(engine);
+                            } else {
+                                userInstance.setMigrationEngine(engine);
+                            }
+                            userInstance.reinitializeIfNeeded();
+                            future.complete(engine);
                         } catch (Exception e) {
                             future.completeExceptionally(e);
-                            return;
                         }
-                        future.complete(instance);
                     }
                 });
         return future;
-    }
-
-    @GuardedBy("mLock")
-    private IIcingSearchEngine getOrCreateVmIcingInstanceLocked(@NonNull UserHandle userHandle)
-            throws RemoteException, AppSearchException {
-        Objects.requireNonNull(userHandle);
-
-        // 1. Initialize the isolated storage service if not already
-        initialize();
-        UserInstance instance = mUserInstancesLocked.get(userHandle);
-
-        // 2. Set the primary engine
-        if (instance.getEngine() == null) {
-            if (mMigrationVm != null) {
-                // Migration is active and ongoing. Migration VM remains the primary engine.
-                instance.setEngine(mMigrationVm.getOrCreateIcingConnection(userHandle));
-            } else if (mActiveVm != null) {
-                // Migration is disabled, OR migration is completely finished.
-                // In all these cases, mActiveVm is the primary engine.
-                instance.setEngine(mActiveVm.getOrCreateIcingConnection(userHandle));
-            }
-        }
-
-        // 3. Set the secondary engine ONLY if migration is ongoing
-        if (mMigrationVm != null && instance.getSecondaryEngine() == null) {
-            if (mActiveVm != null) {
-                instance.setSecondaryEngine(mActiveVm.getOrCreateIcingConnection(userHandle));
-            }
-        }
-
-        instance.reinitializeIfNeeded();
-
-        // 4. Return the primary engine (or fallback if something went wrong)
-        return instance.getEngine() != null ? instance.getEngine() : instance.getSecondaryEngine();
     }
 
     private final class UserInstance {
@@ -898,10 +918,10 @@ public class IsolatedStorageServiceManager {
         private final IcingSearchEngineOptions mOptions;
 
         @GuardedBy("mLock")
-        private IIcingSearchEngine mEngineLocked;
+        private IIcingSearchEngine mActiveEngineLocked;
 
         @GuardedBy("mLock")
-        private IIcingSearchEngine mSecondaryEngineLocked;
+        private IIcingSearchEngine mMigrationEngineLocked;
 
         @GuardedBy("mLock")
         private boolean mRequiresReInitializationLocked = false;
@@ -911,35 +931,41 @@ public class IsolatedStorageServiceManager {
         }
 
         @Nullable
-        IIcingSearchEngine getEngine() {
+        IIcingSearchEngine getActiveEngine() {
             synchronized (mLock) {
-                return mEngineLocked;
+                return mActiveEngineLocked;
             }
         }
 
         @Nullable
-        IIcingSearchEngine getSecondaryEngine() {
+        IIcingSearchEngine getMigrationEngine() {
             synchronized (mLock) {
-                return mSecondaryEngineLocked;
+                return mMigrationEngineLocked;
             }
         }
 
-        void setEngine(@NonNull IIcingSearchEngine engine) {
+        void setActiveEngine(@NonNull IIcingSearchEngine engine) {
             synchronized (mLock) {
-                mEngineLocked = Objects.requireNonNull(engine);
+                mActiveEngineLocked = Objects.requireNonNull(engine);
             }
         }
 
-        void setSecondaryEngine(@NonNull IIcingSearchEngine engine) {
+        void setMigrationEngine(@NonNull IIcingSearchEngine engine) {
             synchronized (mLock) {
-                mSecondaryEngineLocked = Objects.requireNonNull(engine);
+                mMigrationEngineLocked = Objects.requireNonNull(engine);
+            }
+        }
+
+        void clearMigrationEngine() {
+            synchronized (mLock) {
+                mMigrationEngineLocked = null;
             }
         }
 
         void reset() {
             synchronized (mLock) {
-                mEngineLocked = null;
-                mSecondaryEngineLocked = null;
+                mActiveEngineLocked = null;
+                mMigrationEngineLocked = null;
                 mRequiresReInitializationLocked = true;
             }
         }
@@ -949,8 +975,8 @@ public class IsolatedStorageServiceManager {
                 if (!mRequiresReInitializationLocked) {
                     return;
                 }
-                if (mEngineLocked == null && mSecondaryEngineLocked == null) {
-                    Log.e(TAG, "reinitializeIfNeeded: engine is null");
+                if (mActiveEngineLocked == null && mMigrationEngineLocked == null) {
+                    Log.e(TAG, "reinitializeIfNeeded: both engines are null");
                     return;
                 }
                 Log.i(TAG, "reinitializing icing instance...");
@@ -984,11 +1010,11 @@ public class IsolatedStorageServiceManager {
         @GuardedBy("mLock")
         private boolean initializeIcingWithRetryLocked() {
             boolean succeeded = true;
-            if (mEngineLocked != null) {
-                succeeded &= initializeIcingWithRetryLocked(mEngineLocked, "Primary");
+            if (mActiveEngineLocked != null) {
+                succeeded &= initializeIcingWithRetryLocked(mActiveEngineLocked, "Active");
             }
-            if (mSecondaryEngineLocked != null) {
-                succeeded &= initializeIcingWithRetryLocked(mSecondaryEngineLocked, "Secondary");
+            if (mMigrationEngineLocked != null) {
+                succeeded &= initializeIcingWithRetryLocked(mMigrationEngineLocked, "Migration");
             }
             return succeeded;
         }
@@ -1150,9 +1176,16 @@ public class IsolatedStorageServiceManager {
                 for (UserHandle userHandle : mUserInstancesLocked.keySet()) {
                     try {
                         UserInstance userInstance = mUserInstancesLocked.get(userHandle);
-                        IIcingSearchEngine newEngine =
-                                mActiveVm.getOrCreateIcingConnection(userHandle);
-                        userInstance.setEngine(newEngine);
+                        if (userInstance.getActiveEngine() != null) {
+                            IIcingSearchEngine newActiveEngine =
+                                    mActiveVm.getOrCreateIcingConnection(userHandle);
+                            userInstance.setActiveEngine(newActiveEngine);
+                        }
+                        if (mMigrationVm != null && userInstance.getMigrationEngine() != null) {
+                            IIcingSearchEngine newMigrationEngine =
+                                    mMigrationVm.getOrCreateIcingConnection(userHandle);
+                            userInstance.setMigrationEngine(newMigrationEngine);
+                        }
                         userInstance.reinitializeIfNeeded();
                     } catch (RemoteException | AppSearchException e) {
                         Log.e(TAG, "failed to get vm icing instance for user " + userHandle, e);
@@ -1340,6 +1373,9 @@ public class IsolatedStorageServiceManager {
                     Log.e(TAG, "Migration VM not deleted");
                 }
                 mMigrationVm = null;
+                for (UserInstance userInstance : mUserInstancesLocked.values()) {
+                    userInstance.clearMigrationEngine();
+                }
             }
         }
     }

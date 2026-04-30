@@ -77,6 +77,7 @@ import com.google.protobuf.Parser;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
@@ -90,17 +91,35 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
     private final IcingSearchEngineOptions mOptions;
     private final IsolatedStorageServiceManager mManager;
     private final UserHandle mUserHandle;
+    private final boolean mUseMigrationVm;
 
     /** Enforces singleton class pattern. */
     public IcingSearchEngine(
             @NonNull IsolatedStorageServiceManager manager,
             @NonNull UserHandle userHandle,
             @NonNull IcingSearchEngineOptions options) {
+        this(manager, userHandle, options, /* useMigrationVm= */ false);
+    }
+
+    /** Creates an instance with a specified VM routing target. */
+    public IcingSearchEngine(
+            @NonNull IsolatedStorageServiceManager manager,
+            @NonNull UserHandle userHandle,
+            @NonNull IcingSearchEngineOptions options,
+            boolean useMigrationVm) {
         Log.d(TAG, "constructing");
         mManager = Objects.requireNonNull(manager);
         mUserHandle = Objects.requireNonNull(userHandle);
         mOptions = Objects.requireNonNull(options);
+        mUseMigrationVm = useMigrationVm;
         mManager.setIcingSearchEngineOptions(userHandle, options);
+    }
+
+    private Future<IIcingSearchEngine> getIcingInstanceAsync() {
+        if (mUseMigrationVm) {
+            return mManager.getOrCreateMigrationVmIcingInstanceAsync(mUserHandle);
+        }
+        return mManager.getOrCreateActiveVmIcingInstanceAsync(mUserHandle);
     }
 
     @Override
@@ -130,7 +149,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .initialize(mOptions.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -169,7 +188,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .setSchema(input, ignoreErrorsAndDeleteDocuments);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -216,7 +235,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .setSchemaWithRequestProto(inputRequest);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -255,7 +274,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getSchema();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -285,7 +304,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getSchemaForDatabase(database);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -315,7 +334,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getSchemaType(schemaType);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -351,7 +370,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .put(input);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -388,7 +407,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .batchPut(input);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -450,7 +469,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             }
             getVmStartTimestampMillis = System.currentTimeMillis();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .get(namespace, uri, getResultSpec.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -509,7 +528,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
 
                 long getVmStartTimestampMillis = System.currentTimeMillis();
                 byte[] resultData =
-                        mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                        getIcingInstanceAsync()
                                 .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                                 .batchGet(getResultSpec.toByteArray());
 
@@ -599,7 +618,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .reportUsage(usageReport.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -629,7 +648,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getAllNamespaces();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -682,7 +701,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
 
             getVmStartTimestampMillis = System.currentTimeMillis();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .search(
                                     searchSpec.toByteArray(),
@@ -720,7 +739,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getNextPage(nextPageToken);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -756,7 +775,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getNextPageWithRequestProto(inputRequest);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -787,7 +806,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
     public void invalidateNextPageToken(long nextPageToken) {
         try {
             mManager.signalActivityStarts();
-            mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+            getIcingInstanceAsync()
                     .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                     .invalidateNextPageToken(nextPageToken);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -807,7 +826,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .handleExpiredDocuments();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -845,7 +864,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .openWriteBlob(blobHandle.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -875,7 +894,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .removeBlob(blobHandle.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -905,7 +924,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .openReadBlob(blobHandle.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -935,7 +954,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .commitBlob(blobHandle.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -967,7 +986,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityStarts();
             getVmStartTimestampMillis = SystemClock.elapsedRealtime();
             IIcingSearchEngine icingInstance =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             getVmEndTimestampMillis = SystemClock.elapsedRealtime();
             resultData = icingInstance.getAllBlobInfos();
@@ -1000,7 +1019,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityStarts();
             getVmStartTimestampMillis = SystemClock.elapsedRealtime();
             IIcingSearchEngine icingInstance =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             getVmEndTimestampMillis = SystemClock.elapsedRealtime();
             if (blobProto.getSerializedSize()
@@ -1072,7 +1091,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .deleteDoc(namespace, uri);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1102,7 +1121,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .searchSuggestions(suggestionSpec.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1132,7 +1151,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .deleteByNamespace(namespace);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1166,7 +1185,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .deleteBySchemaType(schemaType);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1200,7 +1219,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .deleteByQuery(
                                     searchSpec.toByteArray(),
@@ -1241,7 +1260,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .deleteByQuery(searchSpec.toByteArray(), returnDeletedDocumentInfo);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1279,7 +1298,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .persistToDisk(persistTypeCode.getNumber());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1313,7 +1332,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .optimize();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1343,7 +1362,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getOptimizeInfo();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1377,7 +1396,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getStorageInfo();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1406,7 +1425,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getDebugInfo(verbosity.getNumber());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1433,7 +1452,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .reset();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1463,7 +1482,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .clearAndDestroy();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
