@@ -343,19 +343,15 @@ public final class SearchSpec extends AbstractSafeParcelable {
      * Use the default metric set in {@link SearchSpec#getDefaultEmbeddingSearchMetricType()} for
      * embedding search and ranking.
      */
-    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
     public static final int EMBEDDING_SEARCH_METRIC_TYPE_DEFAULT = 0;
 
     /** Cosine similarity as metric for embedding search and ranking. */
-    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
     public static final int EMBEDDING_SEARCH_METRIC_TYPE_COSINE = 1;
 
     /** Dot product similarity as metric for embedding search and ranking. */
-    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
     public static final int EMBEDDING_SEARCH_METRIC_TYPE_DOT_PRODUCT = 2;
 
     /** Euclidean distance as metric for embedding search and ranking. */
-    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
     public static final int EMBEDDING_SEARCH_METRIC_TYPE_EUCLIDEAN = 3;
 
     @Constructor
@@ -539,7 +535,6 @@ public final class SearchSpec extends AbstractSafeParcelable {
      * Returns whether to retrieve embedding match infos as a part of {@link
      * SearchResult#getMatchInfos()}
      */
-    @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
     public boolean shouldRetrieveEmbeddingMatchInfos() {
         return mRetrieveEmbeddingMatchInfos;
     }
@@ -709,7 +704,6 @@ public final class SearchSpec extends AbstractSafeParcelable {
      *
      * @see AppSearchSession#search
      */
-    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
     public @NonNull List<EmbeddingVector> getEmbeddingParameters() {
         return mEmbeddingParameters;
     }
@@ -720,7 +714,6 @@ public final class SearchSpec extends AbstractSafeParcelable {
      * SearchSpec.Builder#setRankingStrategy(String)}).
      */
     @EmbeddingSearchMetricType
-    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
     public int getDefaultEmbeddingSearchMetricType() {
         return mDefaultEmbeddingSearchMetricType;
     }
@@ -1522,7 +1515,6 @@ public final class SearchSpec extends AbstractSafeParcelable {
          * {@link SearchSpec#getSnippetCountPerProperty()}.
          */
         @CanIgnoreReturnValue
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         @SuppressLint("MissingGetterMatchingBuilder")
         public @NonNull Builder setRetrieveEmbeddingMatchInfos(
                 boolean retrieveEmbeddingMatchInfos) {
@@ -1813,7 +1805,6 @@ public final class SearchSpec extends AbstractSafeParcelable {
          * @see SearchSpec.Builder#setRankingStrategy(String)
          */
         @CanIgnoreReturnValue
-        @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
         public @NonNull Builder addEmbeddingParameters(
                 @NonNull EmbeddingVector... searchEmbeddings) {
             Objects.requireNonNull(searchEmbeddings);
@@ -1829,7 +1820,6 @@ public final class SearchSpec extends AbstractSafeParcelable {
          * @see SearchSpec.Builder#setRankingStrategy(String)
          */
         @CanIgnoreReturnValue
-        @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
         public @NonNull Builder addEmbeddingParameters(
                 @NonNull Collection<EmbeddingVector> searchEmbeddings) {
             Objects.requireNonNull(searchEmbeddings);
@@ -1858,7 +1848,6 @@ public final class SearchSpec extends AbstractSafeParcelable {
          * override this default.
          */
         @CanIgnoreReturnValue
-        @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
         public @NonNull Builder setDefaultEmbeddingSearchMetricType(
                 @EmbeddingSearchMetricType int defaultEmbeddingSearchMetricType) {
             Preconditions.checkArgumentInRange(

@@ -27,9 +27,6 @@ import android.app.appsearch.AppSearchBlobHandle;
 import android.app.appsearch.EmbeddingVector;
 import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.os.Parcel;
-import android.platform.test.annotations.RequiresFlagsEnabled;
-
-import com.android.appsearch.flags.Flags;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -102,7 +99,6 @@ public class GenericDocumentParcelTest {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_BLOB_STORE)
     public void testPropertyParcel_blobHandleSet_success() throws Exception {
         byte[] data1 = generateRandomBytes(10); // 10 Bytes
         byte[] digest1 = calculateDigest(data1);

@@ -1782,7 +1782,6 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
     }
 
     /** Configuration for a property of type {@link EmbeddingVector} in a Document. */
-    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
     public static final class EmbeddingPropertyConfig extends PropertyConfig {
         /**
          * Encapsulates the configurations on how AppSearch should query/index these embedding
@@ -1845,7 +1844,6 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
          * <p>If the property isn't indexed, returns {@link #QUANTIZATION_TYPE_NONE}.
          */
         @EmbeddingPropertyConfig.QuantizationType
-        @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_QUANTIZATION)
         public int getQuantizationType() {
             PropertyConfigParcel.EmbeddingIndexingConfigParcel indexingConfigParcel =
                     mPropertyConfigParcel.getEmbeddingIndexingConfigParcel();
@@ -1856,7 +1854,6 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
         }
 
         /** Builder for {@link EmbeddingPropertyConfig}. */
-        @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
         public static final class Builder {
             private final String mPropertyName;
             private String mDescription = "";
@@ -1929,7 +1926,6 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
              * <p>If this method is not called, the default quantization type is {@link
              * EmbeddingPropertyConfig#QUANTIZATION_TYPE_NONE}.
              */
-            @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_QUANTIZATION)
             @CanIgnoreReturnValue
             public @NonNull EmbeddingPropertyConfig.Builder setQuantizationType(
                     @EmbeddingPropertyConfig.QuantizationType int quantizationType) {
@@ -1958,14 +1954,12 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
     }
 
     /** Configuration for a property of type {@link AppSearchBlobHandle} in a Document. */
-    @FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
     public static final class BlobHandlePropertyConfig extends PropertyConfig {
         BlobHandlePropertyConfig(@NonNull PropertyConfigParcel propertyConfigParcel) {
             super(propertyConfigParcel);
         }
 
         /** Builder for {@link BlobHandlePropertyConfig}. */
-        @FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
         public static final class Builder {
             private final String mPropertyName;
             private String mDescription = "";

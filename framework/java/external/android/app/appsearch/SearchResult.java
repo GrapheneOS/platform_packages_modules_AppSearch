@@ -586,7 +586,6 @@ public final class SearchResult extends AbstractSafeParcelable {
          *
          * @return A {@link TextMatchInfo} instance, or null if the match is not text-based.
          */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         public @Nullable TextMatchInfo getTextMatch() {
             return mTextMatch;
         }
@@ -598,7 +597,6 @@ public final class SearchResult extends AbstractSafeParcelable {
          * @return A {@link EmbeddingMatchInfo} instance, or null if the match is not an embedding
          *     match.
          */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         public @Nullable EmbeddingMatchInfo getEmbeddingMatch() {
             return mEmbeddingMatch;
         }
@@ -746,7 +744,6 @@ public final class SearchResult extends AbstractSafeParcelable {
             }
 
             /** Sets the {@link EmbeddingMatchInfo} corresponding to the given entry. */
-            @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
             @CanIgnoreReturnValue
             public @NonNull Builder setEmbeddingMatch(@Nullable EmbeddingMatchInfo embeddingMatch) {
                 mEmbeddingMatch = embeddingMatch;
@@ -869,7 +866,6 @@ public final class SearchResult extends AbstractSafeParcelable {
      */
     @SafeParcelable.Class(creator = "TextMatchInfoCreator")
     @SuppressWarnings("HiddenSuperclass")
-    @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
     public static final class TextMatchInfo extends AbstractSafeParcelable {
 
         @FlaggedApi(Flags.FLAG_ENABLE_SAFE_PARCELABLE_2)
@@ -930,7 +926,6 @@ public final class SearchResult extends AbstractSafeParcelable {
          * <p>Class example 2: for the first {@link TextMatchInfo}, this returns "Test Name Jr."
          * and, for the second {@link TextMatchInfo}, this returns "Testing 1 2 3".
          */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         public @NonNull String getFullText() {
             if (mFullText == null) {
                 if (mDocument == null || mPropertyPath == null) {
@@ -951,7 +946,6 @@ public final class SearchResult extends AbstractSafeParcelable {
          * <p>Class example 2: for the first {@link TextMatchInfo}, this returns [0, 4] and, for the
          * second {@link TextMatchInfo}, this returns [0, 7].
          */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         public @NonNull MatchRange getExactMatchRange() {
             return mExactMatchRange;
         }
@@ -964,7 +958,6 @@ public final class SearchResult extends AbstractSafeParcelable {
          * <p>Class example 2: for the first {@link TextMatchInfo}, this returns "Test" and, for the
          * second {@link TextMatchInfo}, this returns "Testing".
          */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         public @NonNull CharSequence getExactMatch() {
             return getSubstring(getExactMatchRange());
         }
@@ -978,7 +971,6 @@ public final class SearchResult extends AbstractSafeParcelable {
          * <p>Class example 2: for the first {@link TextMatchInfo}, this returns [0, 4] and, for the
          * second {@link TextMatchInfo}, this returns [0, 4].
          */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         public @NonNull MatchRange getSubmatchRange() {
             checkSubmatchSupported();
             return mSubmatchRange;
@@ -992,7 +984,6 @@ public final class SearchResult extends AbstractSafeParcelable {
          * <p>Class example 2: for the first {@link TextMatchInfo}, this returns "Test" and, for the
          * second {@link TextMatchInfo}, this returns "Test".
          */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         public @NonNull CharSequence getSubmatch() {
             checkSubmatchSupported();
             return getSubstring(getSubmatchRange());
@@ -1009,7 +1000,6 @@ public final class SearchResult extends AbstractSafeParcelable {
          * <p>Class example 2: for the first {@link TextMatchInfo}, this returns [0, 9] and, for the
          * second {@link TextMatchInfo}, this returns [0, 13].
          */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         public @NonNull MatchRange getSnippetRange() {
             return mSnippetRange;
         }
@@ -1027,7 +1017,6 @@ public final class SearchResult extends AbstractSafeParcelable {
          * <p>Class example 2: for the first {@link TextMatchInfo}, this returns "Test Name" and,
          * for the second {@link TextMatchInfo}, this returns "Testing 1 2 3".
          */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         public @NonNull CharSequence getSnippet() {
             return getSubstring(getSnippetRange());
         }
@@ -1096,7 +1085,6 @@ public final class SearchResult extends AbstractSafeParcelable {
      */
     @SafeParcelable.Class(creator = "EmbeddingMatchInfoCreator")
     @SuppressWarnings("HiddenSuperclass")
-    @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
     public static final class EmbeddingMatchInfo extends AbstractSafeParcelable {
 
         @FlaggedApi(Flags.FLAG_ENABLE_SAFE_PARCELABLE_2)
@@ -1138,7 +1126,6 @@ public final class SearchResult extends AbstractSafeParcelable {
         }
 
         /** Gets the semantic score corresponding to the embedding match. */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         public double getSemanticScore() {
             return mSemanticScore;
         }
@@ -1148,13 +1135,11 @@ public final class SearchResult extends AbstractSafeParcelable {
          * index of the query {@link EmbeddingVector} in the list returned by {@link
          * SearchSpec#getEmbeddingParameters()}
          */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         public int getQueryEmbeddingVectorIndex() {
             return mQueryEmbeddingVectorIndex;
         }
 
         /** Gets the embedding search metric type that this embedding match corresponds to. */
-        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_MATCH_INFO)
         @SearchSpec.EmbeddingSearchMetricType
         public int getEmbeddingSearchMetricType() {
             return mEmbeddingSearchMetricType;

@@ -857,18 +857,8 @@ public class AppSearchUserInstanceManagerTest {
             }
 
             @Override
-            public boolean getLiteIndexSortAtIndexing() {
-                return realConfig.getLiteIndexSortAtIndexing();
-            }
-
-            @Override
             public int getLiteIndexSortSize() {
                 return realConfig.getLiteIndexSortSize();
-            }
-
-            @Override
-            public boolean getUseNewQualifiedIdJoinIndex() {
-                return realConfig.getUseNewQualifiedIdJoinIndex();
             }
 
             @Override

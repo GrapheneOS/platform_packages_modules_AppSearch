@@ -112,12 +112,8 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
     public static final String KEY_ICING_MAX_PAGE_BYTES_LIMIT = "icing_max_page_bytes_limit";
     public static final String KEY_ICING_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD =
             "icing_integer_index_bucket_split_threshold";
-    public static final String KEY_ICING_LITE_INDEX_SORT_AT_INDEXING =
-            "icing_lite_index_sort_at_indexing";
     public static final String KEY_ICING_LITE_INDEX_SORT_SIZE = "icing_lite_index_sort_size";
     public static final String KEY_SHOULD_RETRIEVE_PARENT_INFO = "should_retrieve_parent_info";
-    public static final String KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX =
-            "use_new_qualified_id_join_index";
     public static final String KEY_BUILD_PROPERTY_EXISTENCE_METADATA_HITS =
             "build_property_existence_metadata_hits";
     public static final String KEY_APP_FUNCTION_CALL_TIMEOUT_MILLIS =
@@ -189,10 +185,8 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
         KEY_ICING_USE_PERSISTENT_HASHMAP,
         KEY_ICING_MAX_PAGE_BYTES_LIMIT,
         KEY_ICING_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD,
-        KEY_ICING_LITE_INDEX_SORT_AT_INDEXING,
         KEY_ICING_LITE_INDEX_SORT_SIZE,
         KEY_SHOULD_RETRIEVE_PARENT_INFO,
-        KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX,
         KEY_BUILD_PROPERTY_EXISTENCE_METADATA_HITS,
         KEY_APP_FUNCTION_CALL_TIMEOUT_MILLIS,
         KEY_FULLY_PERSIST_JOB_INTERVAL,
@@ -717,29 +711,11 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
     }
 
     @Override
-    public boolean getLiteIndexSortAtIndexing() {
-        synchronized (mLock) {
-            throwIfClosedLocked();
-            return mBundleLocked.getBoolean(
-                    KEY_ICING_LITE_INDEX_SORT_AT_INDEXING, DEFAULT_LITE_INDEX_SORT_AT_INDEXING);
-        }
-    }
-
-    @Override
     public int getLiteIndexSortSize() {
         synchronized (mLock) {
             throwIfClosedLocked();
             return mBundleLocked.getInt(
                     KEY_ICING_LITE_INDEX_SORT_SIZE, DEFAULT_LITE_INDEX_SORT_SIZE);
-        }
-    }
-
-    @Override
-    public boolean getUseNewQualifiedIdJoinIndex() {
-        synchronized (mLock) {
-            throwIfClosedLocked();
-            return mBundleLocked.getBoolean(
-                    KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX, DEFAULT_USE_NEW_QUALIFIED_ID_JOIN_INDEX);
         }
     }
 
@@ -1126,14 +1102,6 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                                             .DEFAULT_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD));
                 }
                 break;
-            case KEY_ICING_LITE_INDEX_SORT_AT_INDEXING:
-                synchronized (mLock) {
-                    mBundleLocked.putBoolean(
-                            key,
-                            properties.getBoolean(
-                                    key, IcingOptionsConfig.DEFAULT_LITE_INDEX_SORT_AT_INDEXING));
-                }
-                break;
             case KEY_ICING_LITE_INDEX_SORT_SIZE:
                 synchronized (mLock) {
                     mBundleLocked.putInt(
@@ -1146,13 +1114,6 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                 synchronized (mLock) {
                     mBundleLocked.putBoolean(
                             key, properties.getBoolean(key, DEFAULT_SHOULD_RETRIEVE_PARENT_INFO));
-                }
-                break;
-            case KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX:
-                synchronized (mLock) {
-                    mBundleLocked.putBoolean(
-                            key,
-                            properties.getBoolean(key, DEFAULT_USE_NEW_QUALIFIED_ID_JOIN_INDEX));
                 }
                 break;
             case KEY_APP_FUNCTION_CALL_TIMEOUT_MILLIS:

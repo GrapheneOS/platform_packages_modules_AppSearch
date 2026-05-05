@@ -16,13 +16,10 @@
 
 package android.app.appsearch;
 
-import android.annotation.FlaggedApi;
 import android.annotation.SuppressLint;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.util.ArrayMap;
 import android.util.ArraySet;
-
-import com.android.appsearch.flags.Flags;
 
 import org.jspecify.annotations.NonNull;
 
@@ -41,7 +38,6 @@ import java.util.Set;
  * @see AppSearchSession#openBlobForWrite
  * @see GlobalSearchSession#openBlobForRead
  */
-@FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
 public class SetBlobVisibilityRequest {
 
     private final Set<String> mNamespacesNotDisplayedBySystem;

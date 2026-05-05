@@ -87,6 +87,8 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
      */
     float DEFAULT_RATE_LIMIT_TASK_QUEUE_PER_PACKAGE_CAPACITY_PERCENTAGE = 1;
 
+    boolean DEFAULT_BUILD_PROPERTY_EXISTENCE_METADATA_HITS = false;
+
     /**
      * This defines API costs used for AppSearch's task queue rate limit.
      *

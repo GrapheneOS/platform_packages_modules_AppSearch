@@ -732,7 +732,6 @@ public class GenericDocument {
      * @return The first {@code EmbeddingVector[]} associated with the given path or {@code null} if
      *     there is no such value or the value is of a different type.
      */
-    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
     public @Nullable EmbeddingVector getPropertyEmbedding(@NonNull String path) {
         Objects.requireNonNull(path);
         EmbeddingVector[] propertyArray = getPropertyEmbeddingArray(path);
@@ -755,7 +754,6 @@ public class GenericDocument {
      * @return The first {@link AppSearchBlobHandle} associated with the given path or {@code null}
      *     if there is no such value or the value is of a different type.
      */
-    @FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
     public @Nullable AppSearchBlobHandle getPropertyBlobHandle(@NonNull String path) {
         Objects.requireNonNull(path);
         AppSearchBlobHandle[] propertyArray = getPropertyBlobHandleArray(path);
@@ -933,7 +931,6 @@ public class GenericDocument {
      *     value is set or the value is of a different type.
      */
     @SuppressLint({"ArrayReturn", "NullableCollection"})
-    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
     public @Nullable EmbeddingVector[] getPropertyEmbeddingArray(@NonNull String path) {
         Objects.requireNonNull(path);
         Object value = getProperty(path);
@@ -956,7 +953,6 @@ public class GenericDocument {
      *     no value is set or the value is of a different type.
      */
     @SuppressLint({"ArrayReturn", "NullableCollection"})
-    @FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
     public @Nullable AppSearchBlobHandle[] getPropertyBlobHandleArray(@NonNull String path) {
         Objects.requireNonNull(path);
         Object value = getProperty(path);
@@ -1431,7 +1427,6 @@ public class GenericDocument {
          * @throws IllegalArgumentException if the name is empty or {@code null}.
          */
         @CanIgnoreReturnValue
-        @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
         public @NonNull BuilderType setPropertyEmbedding(
                 @NonNull String name, @NonNull EmbeddingVector... values) {
             Objects.requireNonNull(name);
@@ -1463,7 +1458,6 @@ public class GenericDocument {
          * @throws IllegalArgumentException if the name is empty or {@code null}.
          */
         @CanIgnoreReturnValue
-        @FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
         public @NonNull BuilderType setPropertyBlobHandle(
                 @NonNull String name, @NonNull AppSearchBlobHandle... values) {
             Objects.requireNonNull(name);

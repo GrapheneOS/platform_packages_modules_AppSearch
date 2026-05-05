@@ -21,10 +21,17 @@ import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
 
+import com.google.android.icing.proto.IcingApiCallType;
+import com.google.android.icing.proto.InitializeStatsProto;
+import com.google.android.icing.proto.PersistType;
+
 import org.jspecify.annotations.NonNull;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
 /**
  * Class holds detailed stats for initialization
@@ -107,6 +114,7 @@ public final class InitializeStats extends BaseStats {
     public static final int DOCUMENT_STORE_DATA_STATUS_COMPLETE_LOSS = 2;
 
     @AppSearchResult.ResultCode private final int mStatusCode;
+
     private final int mTotalLatencyMillis;
 
     /** Whether the initialize() detects deSync. */
@@ -149,22 +157,50 @@ public final class InitializeStats extends BaseStats {
     /**
      * Number of consecutive initialization failures that immediately preceded this initialization.
      */
-    int mNativeNumPreviousInitFailures;
+    private final int mNativeNumPreviousInitFailures;
 
     /** Restoration cause of integer index. */
-    @RecoveryCause int mNativeIntegerIndexRestorationCause;
+    @RecoveryCause private final int mNativeIntegerIndexRestorationCause;
 
     /** Restoration cause of qualified id join index. */
-    @RecoveryCause int mNativeQualifiedIdJoinIndexRestorationCause;
+    @RecoveryCause private final int mNativeQualifiedIdJoinIndexRestorationCause;
 
     /** Restoration cause of embedding index. */
-    @RecoveryCause int mNativeEmbeddingIndexRestorationCause;
+    @RecoveryCause private final int mNativeEmbeddingIndexRestorationCause;
 
-    /** ICU data initialization status code */
-    @AppSearchResult.ResultCode int mNativeInitializeIcuDataStatusCode;
+    /** ICU data initialization status code. */
+    @AppSearchResult.ResultCode private final int mNativeInitializeIcuDataStatusCode;
 
     /** Number of documents that failed to be reindexed during index restoration. */
-    int mNativeNumFailedReindexedDocuments;
+    private final int mNativeNumFailedReindexedDocuments;
+
+    /** Stage code indicating which stage initialization failed at. */
+    private final InitializeStatsProto.FailureStage.@NonNull Code mNativeFailureStageCode;
+
+    /** ICU language segmenter creation status code. */
+    @AppSearchResult.ResultCode private final int mNativeIcuSegmenterCreationStatusCode;
+
+    /** ICU normalizer creation status code. */
+    @AppSearchResult.ResultCode private final int mNativeIcuNormalizerCreationStatusCode;
+
+    /** The type of last PersistToDisk call. */
+    private final PersistType.@NonNull Code mNativeLastPersistType;
+
+    /** A list of native API call types that were made after the last FULL persistToDisk call. */
+    private final @NonNull List<IcingApiCallType.Code> mNativeAfterLastPersistFullCallTypes;
+
+    /**
+     * A list of native API call types that were made after the last RECOVERY_PROOF persistToDisk
+     * call.
+     */
+    private final @NonNull List<IcingApiCallType.Code>
+            mNativeAfterLastPersistRecoveryProofCallTypes;
+
+    /** A list of native API call types that were made after the last LITE persistToDisk call. */
+    private final @NonNull List<IcingApiCallType.Code> mNativeAfterLastPersistLiteCallTypes;
+
+    /** Byte size of the stored schema proto. */
+    private final long mNativeSchemaProtoByteSize;
 
     private final boolean mHasReset;
 
@@ -300,6 +336,57 @@ public final class InitializeStats extends BaseStats {
         return mNativeNumFailedReindexedDocuments;
     }
 
+    /** Returns the stage code indicating which stage initialization failed at. */
+    public InitializeStatsProto.FailureStage.@NonNull Code getNativeFailureStageCode() {
+        return mNativeFailureStageCode;
+    }
+
+    /** Returns the status code of ICU language segmenter creation. */
+    @AppSearchResult.ResultCode
+    public int getNativeIcuSegmenterCreationStatusCode() {
+        return mNativeIcuSegmenterCreationStatusCode;
+    }
+
+    /** Returns the status code of ICU normalizer creation. */
+    @AppSearchResult.ResultCode
+    public int getNativeIcuNormalizerCreationStatusCode() {
+        return mNativeIcuNormalizerCreationStatusCode;
+    }
+
+    /** Returns the type of last PersistToDisk call. */
+    public PersistType.@NonNull Code getNativeLastPersistType() {
+        return mNativeLastPersistType;
+    }
+
+    /**
+     * Returns the list of native API call types that were made after the last FULL persistToDisk
+     * call.
+     */
+    public @NonNull List<IcingApiCallType.Code> getNativeAfterLastPersistFullCallTypes() {
+        return mNativeAfterLastPersistFullCallTypes;
+    }
+
+    /**
+     * Returns the list of native API call types that were made after the last RECOVERY_PROOF
+     * persistToDisk call.
+     */
+    public @NonNull List<IcingApiCallType.Code> getNativeAfterLastPersistRecoveryProofCallTypes() {
+        return mNativeAfterLastPersistRecoveryProofCallTypes;
+    }
+
+    /**
+     * Returns the list of native API call types that were made after the last LITE persistToDisk
+     * call.
+     */
+    public @NonNull List<IcingApiCallType.Code> getNativeAfterLastPersistLiteCallTypes() {
+        return mNativeAfterLastPersistLiteCallTypes;
+    }
+
+    /** Returns byte size of the stored schema proto. */
+    public long getNativeSchemaProtoByteSize() {
+        return mNativeSchemaProtoByteSize;
+    }
+
     /** Returns whether we had to reset the index, losing all data, as part of initialization. */
     public boolean hasReset() {
         return mHasReset;
@@ -318,57 +405,125 @@ public final class InitializeStats extends BaseStats {
     @NonNull
     @Override
     public String toString() {
-        return String.format(
-                "InitializeStats {\n"
-                        + "  statusCode=%d,\n"
-                        + "  totalLatencyMillis=%d,\n"
-                        + "  hasDeSync=%b,\n"
-                        + "  prepareSchemaAndNamespacesLatencyMillis=%d,\n"
-                        + "  prepareVisibilityStoreLatencyMillis=%d,\n"
-                        + "  nativeLatencyMillis=%d,\n"
-                        + "  nativeDocumentStoreRecoveryCause=%d,\n"
-                        + "  nativeIndexRestorationCause=%d,\n"
-                        + "  nativeSchemaStoreRecoveryCause=%d,\n"
-                        + "  nativeDocumentStoreRecoveryLatencyMillis=%d,\n"
-                        + "  nativeIndexRestorationLatencyMillis=%d,\n"
-                        + "  nativeSchemaStoreRecoveryLatencyMillis=%d,\n"
-                        + "  nativeDocumentStoreDataStatus=%d,\n"
-                        + "  nativeNumDocuments=%d,\n"
-                        + "  nativeNumSchemaTypes=%d,\n"
-                        + "  nativeNumPreviousInitFailures=%d,\n"
-                        + "  nativeIntegerIndexRestorationCause=%d,\n"
-                        + "  nativeQualifiedIdJoinIndexRestorationCause=%d,\n"
-                        + "  nativeEmbeddingIndexRestorationCause=%d,\n"
-                        + "  nativeInitializeIcuDataStatusCode=%d,\n"
-                        + "  nativeNumFailedReindexedDocuments=%d,\n"
-                        + "  hasReset=%b,\n"
-                        + "  resetStatusCode=%d,\n"
-                        // Include BaseStats fields
-                        + super.toString()
-                        + "}",
-                mStatusCode,
-                mTotalLatencyMillis,
-                mHasDeSync,
-                mPrepareSchemaAndNamespacesLatencyMillis,
-                mPrepareVisibilityStoreLatencyMillis,
-                mNativeLatencyMillis,
-                mNativeDocumentStoreRecoveryCause,
-                mNativeIndexRestorationCause,
-                mNativeSchemaStoreRecoveryCause,
-                mNativeDocumentStoreRecoveryLatencyMillis,
-                mNativeIndexRestorationLatencyMillis,
-                mNativeSchemaStoreRecoveryLatencyMillis,
-                mNativeDocumentStoreDataStatus,
-                mNativeNumDocuments,
-                mNativeNumSchemaTypes,
-                mNativeNumPreviousInitFailures,
-                mNativeIntegerIndexRestorationCause,
-                mNativeQualifiedIdJoinIndexRestorationCause,
-                mNativeEmbeddingIndexRestorationCause,
-                mNativeInitializeIcuDataStatusCode,
-                mNativeNumFailedReindexedDocuments,
-                mHasReset,
-                mResetStatusCode);
+        StringBuilder sb =
+                new StringBuilder("InitializeStats {\n")
+                        .append(String.format("  statusCode=%d,\n", mStatusCode))
+                        .append(String.format("  totalLatencyMillis=%d,\n", mTotalLatencyMillis))
+                        .append(String.format("  hasDeSync=%b,\n", mHasDeSync))
+                        .append(
+                                String.format(
+                                        "  prepareSchemaAndNamespacesLatencyMillis=%d,\n",
+                                        mPrepareSchemaAndNamespacesLatencyMillis))
+                        .append(
+                                String.format(
+                                        "  prepareVisibilityStoreLatencyMillis=%d,\n",
+                                        mPrepareVisibilityStoreLatencyMillis))
+                        .append(String.format("  nativeLatencyMillis=%d,\n", mNativeLatencyMillis))
+                        .append(
+                                String.format(
+                                        "  nativeDocumentStoreRecoveryCause=%d,\n",
+                                        mNativeDocumentStoreRecoveryCause))
+                        .append(
+                                String.format(
+                                        "  nativeIndexRestorationCause=%d,\n",
+                                        mNativeIndexRestorationCause))
+                        .append(
+                                String.format(
+                                        "  nativeSchemaStoreRecoveryCause=%d,\n",
+                                        mNativeSchemaStoreRecoveryCause))
+                        .append(
+                                String.format(
+                                        "  nativeDocumentStoreRecoveryLatencyMillis=%d,\n",
+                                        mNativeDocumentStoreRecoveryLatencyMillis))
+                        .append(
+                                String.format(
+                                        "  nativeIndexRestorationLatencyMillis=%d,\n",
+                                        mNativeIndexRestorationLatencyMillis))
+                        .append(
+                                String.format(
+                                        "  nativeSchemaStoreRecoveryLatencyMillis=%d,\n",
+                                        mNativeSchemaStoreRecoveryLatencyMillis))
+                        .append(
+                                String.format(
+                                        "  nativeDocumentStoreDataStatus=%d,\n",
+                                        mNativeDocumentStoreDataStatus))
+                        .append(String.format("  nativeNumDocuments=%d,\n", mNativeNumDocuments))
+                        .append(
+                                String.format(
+                                        "  nativeNumSchemaTypes=%d,\n", mNativeNumSchemaTypes))
+                        .append(
+                                String.format(
+                                        "  nativeNumPreviousInitFailures=%d,\n",
+                                        mNativeNumPreviousInitFailures))
+                        .append(
+                                String.format(
+                                        "  nativeIntegerIndexRestorationCause=%d,\n",
+                                        mNativeIntegerIndexRestorationCause))
+                        .append(
+                                String.format(
+                                        "  nativeQualifiedIdJoinIndexRestorationCause=%d,\n",
+                                        mNativeQualifiedIdJoinIndexRestorationCause))
+                        .append(
+                                String.format(
+                                        "  nativeEmbeddingIndexRestorationCause=%d,\n",
+                                        mNativeEmbeddingIndexRestorationCause))
+                        .append(
+                                String.format(
+                                        "  nativeInitializeIcuDataStatusCode=%d,\n",
+                                        mNativeInitializeIcuDataStatusCode))
+                        .append(
+                                String.format(
+                                        "  nativeNumFailedReindexedDocuments=%d,\n",
+                                        mNativeNumFailedReindexedDocuments))
+                        .append(
+                                String.format(
+                                        "  nativeFailureStage=%s,\n",
+                                        mNativeFailureStageCode.name()))
+                        .append(
+                                String.format(
+                                        "  nativeIcuSegmenterCreationStatusCode=%d,\n",
+                                        mNativeIcuSegmenterCreationStatusCode))
+                        .append(
+                                String.format(
+                                        "  nativeIcuNormalizerCreationStatusCode=%d,\n",
+                                        mNativeIcuNormalizerCreationStatusCode))
+                        .append(
+                                String.format(
+                                        "  nativeLastPersistType=%s,\n",
+                                        mNativeLastPersistType.name()))
+                        .append(
+                                String.format(
+                                        "  nativeSchemaProtoByteSize=%d,\n",
+                                        mNativeSchemaProtoByteSize))
+                        .append(String.format("  hasReset=%b,\n", mHasReset))
+                        .append(String.format("  resetStatusCode=%d,\n", mResetStatusCode));
+
+        sb.append("  nativeAfterLastPersistFullCallTypes=[\n");
+        for (int i = 0; i < mNativeAfterLastPersistFullCallTypes.size(); i++) {
+            sb.append(
+                    String.format("    %s,\n", mNativeAfterLastPersistFullCallTypes.get(i).name()));
+        }
+        sb.append("  ],\n");
+
+        sb.append("  nativeAfterLastPersistRecoveryProofCallTypes=[\n");
+        for (int i = 0; i < mNativeAfterLastPersistRecoveryProofCallTypes.size(); i++) {
+            sb.append(
+                    String.format(
+                            "    %s,\n",
+                            mNativeAfterLastPersistRecoveryProofCallTypes.get(i).name()));
+        }
+        sb.append("  ],\n");
+
+        sb.append("  nativeAfterLastPersistLiteCallTypes=[\n");
+        for (int i = 0; i < mNativeAfterLastPersistLiteCallTypes.size(); i++) {
+            sb.append(
+                    String.format("    %s,\n", mNativeAfterLastPersistLiteCallTypes.get(i).name()));
+        }
+        sb.append("  ],\n");
+
+        // Include BaseStats fields
+        sb.append(super.toString()).append("}");
+        return sb.toString();
     }
 
     InitializeStats(@NonNull Builder builder) {
@@ -396,6 +551,15 @@ public final class InitializeStats extends BaseStats {
         mNativeEmbeddingIndexRestorationCause = builder.mNativeEmbeddingIndexRestorationCause;
         mNativeInitializeIcuDataStatusCode = builder.mNativeInitializeIcuDataStatusCode;
         mNativeNumFailedReindexedDocuments = builder.mNativeNumFailedReindexedDocuments;
+        mNativeFailureStageCode = builder.mNativeFailureStageCode;
+        mNativeIcuSegmenterCreationStatusCode = builder.mNativeIcuSegmenterCreationStatusCode;
+        mNativeIcuNormalizerCreationStatusCode = builder.mNativeIcuNormalizerCreationStatusCode;
+        mNativeLastPersistType = builder.mNativeLastPersistType;
+        mNativeAfterLastPersistFullCallTypes = builder.mNativeAfterLastPersistFullCallTypes;
+        mNativeAfterLastPersistRecoveryProofCallTypes =
+                builder.mNativeAfterLastPersistRecoveryProofCallTypes;
+        mNativeAfterLastPersistLiteCallTypes = builder.mNativeAfterLastPersistLiteCallTypes;
+        mNativeSchemaProtoByteSize = builder.mNativeSchemaProtoByteSize;
         mHasReset = builder.mHasReset;
         mResetStatusCode = builder.mResetStatusCode;
     }
@@ -424,12 +588,27 @@ public final class InitializeStats extends BaseStats {
         @RecoveryCause int mNativeEmbeddingIndexRestorationCause;
         int mNativeInitializeIcuDataStatusCode;
         int mNativeNumFailedReindexedDocuments;
+        InitializeStatsProto.FailureStage.@NonNull Code mNativeFailureStageCode =
+                InitializeStatsProto.FailureStage.Code.NONE;
+        @AppSearchResult.ResultCode int mNativeIcuSegmenterCreationStatusCode;
+        @AppSearchResult.ResultCode int mNativeIcuNormalizerCreationStatusCode;
+        PersistType.@NonNull Code mNativeLastPersistType = PersistType.Code.UNKNOWN;
+        @NonNull List<IcingApiCallType.Code> mNativeAfterLastPersistFullCallTypes =
+                new ArrayList<>();
+        @NonNull List<IcingApiCallType.Code> mNativeAfterLastPersistRecoveryProofCallTypes =
+                new ArrayList<>();
+        @NonNull List<IcingApiCallType.Code> mNativeAfterLastPersistLiteCallTypes =
+                new ArrayList<>();
+        long mNativeSchemaProtoByteSize;
         boolean mHasReset;
         @AppSearchResult.ResultCode int mResetStatusCode;
+
+        private boolean mBuilt = false;
 
         /** Sets the status of the initialization. */
         @CanIgnoreReturnValue
         public @NonNull Builder setStatusCode(@AppSearchResult.ResultCode int statusCode) {
+            resetIfBuilt();
             mStatusCode = statusCode;
             return this;
         }
@@ -437,6 +616,7 @@ public final class InitializeStats extends BaseStats {
         /** Sets the total latency of the initialization in milliseconds. */
         @CanIgnoreReturnValue
         public @NonNull Builder setTotalLatencyMillis(int totalLatencyMillis) {
+            resetIfBuilt();
             mTotalLatencyMillis = totalLatencyMillis;
             return this;
         }
@@ -449,6 +629,7 @@ public final class InitializeStats extends BaseStats {
          */
         @CanIgnoreReturnValue
         public @NonNull Builder setHasDeSync(boolean hasDeSync) {
+            resetIfBuilt();
             mHasDeSync = hasDeSync;
             return this;
         }
@@ -457,6 +638,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setPrepareSchemaAndNamespacesLatencyMillis(
                 int prepareSchemaAndNamespacesLatencyMillis) {
+            resetIfBuilt();
             mPrepareSchemaAndNamespacesLatencyMillis = prepareSchemaAndNamespacesLatencyMillis;
             return this;
         }
@@ -465,6 +647,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setPrepareVisibilityStoreLatencyMillis(
                 int prepareVisibilityStoreLatencyMillis) {
+            resetIfBuilt();
             mPrepareVisibilityStoreLatencyMillis = prepareVisibilityStoreLatencyMillis;
             return this;
         }
@@ -472,6 +655,7 @@ public final class InitializeStats extends BaseStats {
         /** Sets overall time used for the native function call. */
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeLatencyMillis(int nativeLatencyMillis) {
+            resetIfBuilt();
             mNativeLatencyMillis = nativeLatencyMillis;
             return this;
         }
@@ -480,6 +664,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeDocumentStoreRecoveryCause(
                 @RecoveryCause int nativeDocumentStoreRecoveryCause) {
+            resetIfBuilt();
             mNativeDocumentStoreRecoveryCause = nativeDocumentStoreRecoveryCause;
             return this;
         }
@@ -488,6 +673,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeIndexRestorationCause(
                 @RecoveryCause int nativeIndexRestorationCause) {
+            resetIfBuilt();
             mNativeIndexRestorationCause = nativeIndexRestorationCause;
             return this;
         }
@@ -496,6 +682,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeSchemaStoreRecoveryCause(
                 @RecoveryCause int nativeSchemaStoreRecoveryCause) {
+            resetIfBuilt();
             mNativeSchemaStoreRecoveryCause = nativeSchemaStoreRecoveryCause;
             return this;
         }
@@ -504,6 +691,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeDocumentStoreRecoveryLatencyMillis(
                 int nativeDocumentStoreRecoveryLatencyMillis) {
+            resetIfBuilt();
             mNativeDocumentStoreRecoveryLatencyMillis = nativeDocumentStoreRecoveryLatencyMillis;
             return this;
         }
@@ -512,6 +700,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeIndexRestorationLatencyMillis(
                 int nativeIndexRestorationLatencyMillis) {
+            resetIfBuilt();
             mNativeIndexRestorationLatencyMillis = nativeIndexRestorationLatencyMillis;
             return this;
         }
@@ -520,6 +709,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeSchemaStoreRecoveryLatencyMillis(
                 int nativeSchemaStoreRecoveryLatencyMillis) {
+            resetIfBuilt();
             mNativeSchemaStoreRecoveryLatencyMillis = nativeSchemaStoreRecoveryLatencyMillis;
             return this;
         }
@@ -531,6 +721,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeDocumentStoreDataStatus(
                 @DocumentStoreDataStatus int nativeDocumentStoreDataStatus) {
+            resetIfBuilt();
             mNativeDocumentStoreDataStatus = nativeDocumentStoreDataStatus;
             return this;
         }
@@ -541,6 +732,7 @@ public final class InitializeStats extends BaseStats {
          */
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeDocumentCount(int nativeNumDocuments) {
+            resetIfBuilt();
             mNativeNumDocuments = nativeNumDocuments;
             return this;
         }
@@ -548,6 +740,7 @@ public final class InitializeStats extends BaseStats {
         /** Sets number of schema types currently in the schema store. */
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeSchemaTypeCount(int nativeNumSchemaTypes) {
+            resetIfBuilt();
             mNativeNumSchemaTypes = nativeNumSchemaTypes;
             return this;
         }
@@ -559,6 +752,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeNumPreviousInitFailures(
                 int nativeNumPreviousInitFailures) {
+            resetIfBuilt();
             mNativeNumPreviousInitFailures = nativeNumPreviousInitFailures;
             return this;
         }
@@ -567,6 +761,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeIntegerIndexRestorationCause(
                 @RecoveryCause int nativeIntegerIndexRestorationCause) {
+            resetIfBuilt();
             mNativeIntegerIndexRestorationCause = nativeIntegerIndexRestorationCause;
             return this;
         }
@@ -575,6 +770,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeQualifiedIdJoinIndexRestorationCause(
                 @RecoveryCause int nativeQualifiedIdJoinIndexRestorationCause) {
+            resetIfBuilt();
             mNativeQualifiedIdJoinIndexRestorationCause =
                     nativeQualifiedIdJoinIndexRestorationCause;
             return this;
@@ -584,6 +780,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeEmbeddingIndexRestorationCause(
                 @RecoveryCause int nativeEmbeddingIndexRestorationCause) {
+            resetIfBuilt();
             mNativeEmbeddingIndexRestorationCause = nativeEmbeddingIndexRestorationCause;
             return this;
         }
@@ -592,6 +789,7 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeInitializeIcuDataStatusCode(
                 @AppSearchResult.ResultCode int nativeInitializeIcuDataStatusCode) {
+            resetIfBuilt();
             mNativeInitializeIcuDataStatusCode = nativeInitializeIcuDataStatusCode;
             return this;
         }
@@ -600,13 +798,97 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setNativeNumFailedReindexedDocuments(
                 int nativeNumFailedReindexedDocuments) {
+            resetIfBuilt();
             mNativeNumFailedReindexedDocuments = nativeNumFailedReindexedDocuments;
+            return this;
+        }
+
+        /** Sets the stage code indicating which stage initialization failed at. */
+        @CanIgnoreReturnValue
+        public @NonNull Builder setNativeFailureStageCode(
+                InitializeStatsProto.FailureStage.@NonNull Code nativeFailureStageCode) {
+            resetIfBuilt();
+            mNativeFailureStageCode = nativeFailureStageCode;
+            return this;
+        }
+
+        /** Sets ICU language segmenter creation status code. */
+        @CanIgnoreReturnValue
+        public @NonNull Builder setNativeIcuSegmenterCreationStatusCode(
+                @AppSearchResult.ResultCode int nativeIcuSegmenterCreationStatusCode) {
+            resetIfBuilt();
+            mNativeIcuSegmenterCreationStatusCode = nativeIcuSegmenterCreationStatusCode;
+            return this;
+        }
+
+        /** Sets ICU normalizer creation status code. */
+        @CanIgnoreReturnValue
+        public @NonNull Builder setNativeIcuNormalizerCreationStatusCode(
+                @AppSearchResult.ResultCode int nativeIcuNormalizerCreationStatusCode) {
+            resetIfBuilt();
+            mNativeIcuNormalizerCreationStatusCode = nativeIcuNormalizerCreationStatusCode;
+            return this;
+        }
+
+        /** Sets the type of last PersistToDisk call. */
+        @CanIgnoreReturnValue
+        public @NonNull Builder setNativeLastPersistType(
+                PersistType.@NonNull Code nativeLastPersistType) {
+            resetIfBuilt();
+            mNativeLastPersistType = nativeLastPersistType;
+            return this;
+        }
+
+        /**
+         * Adds a collection of native API call types that were made after the last FULL
+         * persistToDisk call.
+         */
+        @CanIgnoreReturnValue
+        public @NonNull Builder addNativeAfterLastPersistFullCallTypes(
+                @NonNull Collection<IcingApiCallType.Code> nativeAfterLastPersistFullCallTypes) {
+            resetIfBuilt();
+            mNativeAfterLastPersistFullCallTypes.addAll(nativeAfterLastPersistFullCallTypes);
+            return this;
+        }
+
+        /**
+         * Adds a collection of native API call types that were made after the last RECOVERY_PROOF
+         * persistToDisk call.
+         */
+        @CanIgnoreReturnValue
+        public @NonNull Builder addNativeAfterLastPersistRecoveryProofCallTypes(
+                @NonNull Collection<IcingApiCallType.Code>
+                        nativeAfterLastPersistRecoveryProofCallTypes) {
+            resetIfBuilt();
+            mNativeAfterLastPersistRecoveryProofCallTypes.addAll(
+                    nativeAfterLastPersistRecoveryProofCallTypes);
+            return this;
+        }
+
+        /**
+         * Adds a collection of native API call types that were made after the last LITE
+         * persistToDisk call.
+         */
+        @CanIgnoreReturnValue
+        public @NonNull Builder addNativeAfterLastPersistLiteCallTypes(
+                @NonNull Collection<IcingApiCallType.Code> nativeAfterLastPersistLiteCallTypes) {
+            resetIfBuilt();
+            mNativeAfterLastPersistLiteCallTypes.addAll(nativeAfterLastPersistLiteCallTypes);
+            return this;
+        }
+
+        /** Sets byte size of the stored schema proto. */
+        @CanIgnoreReturnValue
+        public @NonNull Builder setNativeSchemaProtoByteSize(long nativeSchemaProtoByteSize) {
+            resetIfBuilt();
+            mNativeSchemaProtoByteSize = nativeSchemaProtoByteSize;
             return this;
         }
 
         /** Sets whether we had to reset the index, losing all data, as part of initialization. */
         @CanIgnoreReturnValue
         public @NonNull Builder setHasReset(boolean hasReset) {
+            resetIfBuilt();
             mHasReset = hasReset;
             return this;
         }
@@ -615,8 +897,24 @@ public final class InitializeStats extends BaseStats {
         @CanIgnoreReturnValue
         public @NonNull Builder setResetStatusCode(
                 @AppSearchResult.ResultCode int resetStatusCode) {
+            resetIfBuilt();
             mResetStatusCode = resetStatusCode;
             return this;
+        }
+
+        /**
+         * If built, make a copy of previous data for every field so that the builder can be reused.
+         */
+        private void resetIfBuilt() {
+            if (mBuilt) {
+                mNativeAfterLastPersistFullCallTypes =
+                        new ArrayList<>(mNativeAfterLastPersistFullCallTypes);
+                mNativeAfterLastPersistRecoveryProofCallTypes =
+                        new ArrayList<>(mNativeAfterLastPersistRecoveryProofCallTypes);
+                mNativeAfterLastPersistLiteCallTypes =
+                        new ArrayList<>(mNativeAfterLastPersistLiteCallTypes);
+                mBuilt = false;
+            }
         }
 
         /**
@@ -625,6 +923,7 @@ public final class InitializeStats extends BaseStats {
          */
         @Override
         public @NonNull InitializeStats build() {
+            mBuilt = true;
             return new InitializeStats(/* builder= */ this);
         }
     }
