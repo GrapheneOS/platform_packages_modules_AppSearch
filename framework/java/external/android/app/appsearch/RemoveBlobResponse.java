@@ -15,14 +15,11 @@
  */
 package android.app.appsearch;
 
-import android.annotation.FlaggedApi;
 import android.app.appsearch.aidl.AppSearchBatchResultParcelV2;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
 import android.app.appsearch.safeparcel.SafeParcelable;
 import android.os.Parcel;
 import android.os.Parcelable.Creator;
-
-import com.android.appsearch.flags.Flags;
 
 import org.jspecify.annotations.NonNull;
 
@@ -35,7 +32,6 @@ import java.util.Objects;
  * <p>This class is used to retrieve the result of a batch removal operation on a collection of blob
  * handles.
  */
-@FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
 @SuppressWarnings("HiddenSuperclass")
 @SafeParcelable.Class(creator = "RemoveBlobResponseCreator")
 public final class RemoveBlobResponse extends AbstractSafeParcelable {

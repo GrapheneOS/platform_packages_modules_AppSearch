@@ -16,7 +16,6 @@
 
 package android.app.appsearch;
 
-import android.annotation.FlaggedApi;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
@@ -25,7 +24,6 @@ import android.app.appsearch.util.IndentingStringBuilder;
 import android.os.Parcel;
 import android.os.Parcelable.Creator;
 
-import com.android.appsearch.flags.Flags;
 import com.android.internal.util.Preconditions;
 
 import java.util.Arrays;
@@ -52,7 +50,6 @@ import java.util.Objects;
  *
  * @see GenericDocument.Builder#setPropertyBlobHandle
  */
-@FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
 // TODO(b/384721898): Switching to JSpecify annotations changes APIs once synced to Platform.
 //  Do not switch until this is resolved.
 @SuppressWarnings({"HiddenSuperclass", "JSpecifyNullness"})

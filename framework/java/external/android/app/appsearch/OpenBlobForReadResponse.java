@@ -15,15 +15,12 @@
  */
 package android.app.appsearch;
 
-import android.annotation.FlaggedApi;
 import android.app.appsearch.aidl.AppSearchBatchResultParcelV2;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
 import android.app.appsearch.safeparcel.SafeParcelable;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 import android.os.Parcelable.Creator;
-
-import com.android.appsearch.flags.Flags;
 
 import org.jspecify.annotations.NonNull;
 
@@ -42,7 +39,6 @@ import java.util.Objects;
  * exhaustion, as each open {@link android.os.ParcelFileDescriptor} occupies a limited file
  * descriptor in the system.
  */
-@FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
 @SuppressWarnings("HiddenSuperclass")
 @SafeParcelable.Class(creator = "OpenBlobForReadResponseCreator")
 public final class OpenBlobForReadResponse extends AbstractSafeParcelable implements Closeable {

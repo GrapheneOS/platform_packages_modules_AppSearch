@@ -30,10 +30,7 @@ import android.app.appsearch.SearchSpec;
 import android.app.appsearch.exceptions.AppSearchException;
 import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.app.appsearch.testutil.SimpleTestLogger;
-import android.platform.test.annotations.RequiresFlagsDisabled;
-import android.platform.test.annotations.RequiresFlagsEnabled;
 
-import com.android.appsearch.flags.Flags;
 import com.android.server.appsearch.external.localstorage.stats.InitializeStats;
 import com.android.server.appsearch.external.localstorage.stats.OptimizeStats;
 import com.android.server.appsearch.external.localstorage.stats.PutDocumentStats;
@@ -128,6 +125,7 @@ public class AppSearchLoggerTest {
                 InitializeStatsProto.RecoveryCause.DEPENDENCIES_CHANGED_VALUE;
         StatusProto.Code initializeIcuDataStatusCode = StatusProto.Code.OK;
         int nativeNumFailedReindexedDocuments = 18;
+        long nativeSchemaProtoByteSize = 19;
         InitializeStatsProto.Builder nativeInitBuilder =
                 InitializeStatsProto.newBuilder()
                         .setLatencyMs(nativeLatencyMillis)
@@ -160,7 +158,8 @@ public class AppSearchLoggerTest {
                                         nativeEmbeddingIndexRestorationCause))
                         .setInitializeIcuDataStatus(
                                 StatusProto.newBuilder().setCode(initializeIcuDataStatusCode))
-                        .setNumFailedReindexedDocuments(nativeNumFailedReindexedDocuments);
+                        .setNumFailedReindexedDocuments(nativeNumFailedReindexedDocuments)
+                        .setSchemaProtoByteSize(nativeSchemaProtoByteSize);
         InitializeStats.Builder initBuilder = new InitializeStats.Builder();
 
         AppSearchLoggerHelper.copyNativeStats(nativeInitBuilder.build(), initBuilder);
@@ -194,6 +193,7 @@ public class AppSearchLoggerTest {
                 .isEqualTo(initializeIcuDataStatusCode.getNumber());
         assertThat(iStats.getNativeNumFailedReindexedDocuments())
                 .isEqualTo(nativeNumFailedReindexedDocuments);
+        assertThat(iStats.getNativeSchemaProtoByteSize()).isEqualTo(nativeSchemaProtoByteSize);
     }
 
     @Test
@@ -562,6 +562,7 @@ public class AppSearchLoggerTest {
         int documentStoreOptimizedUpdateSchemaLatencyMillis = 4;
         int indexRestorationLatencyMillis = 5;
         int scorablePropertyCacheRegenerationLatencyMillis = 6;
+        long schemaProtoByteSize = 7;
 
         SetSchemaResultProto setSchemaResultProto =
                 SetSchemaResultProto.newBuilder()
@@ -588,7 +589,8 @@ public class AppSearchLoggerTest {
                                                 documentStoreOptimizedUpdateSchemaLatencyMillis)
                                         .setIndexRestorationLatencyMs(indexRestorationLatencyMillis)
                                         .setScorablePropertyCacheRegenerationLatencyMs(
-                                                scorablePropertyCacheRegenerationLatencyMillis))
+                                                scorablePropertyCacheRegenerationLatencyMillis)
+                                        .setSchemaProtoByteSize(schemaProtoByteSize))
                         .build();
         SetSchemaStats.Builder sBuilder = new SetSchemaStats.Builder(PACKAGE_NAME, DATABASE);
 
@@ -622,6 +624,7 @@ public class AppSearchLoggerTest {
                 .isEqualTo(indexRestorationLatencyMillis);
         assertThat(sStats.getNativeScorablePropertyCacheRegenerationLatencyMillis())
                 .isEqualTo(scorablePropertyCacheRegenerationLatencyMillis);
+        assertThat(sStats.getNativeSchemaProtoByteSize()).isEqualTo(schemaProtoByteSize);
     }
 
     //
@@ -670,7 +673,6 @@ public class AppSearchLoggerTest {
     }
 
     @Test
-    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_BLOB_STORE)
     @SuppressWarnings("deprecation") // AppSearchImpl.putDocument
     public void testLoggingStats_initializeWithDocuments_success() throws Exception {
         final String testPackageName = "testPackage";
@@ -755,7 +757,6 @@ public class AppSearchLoggerTest {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_BLOB_STORE)
     @SuppressWarnings("deprecation") // AppSearchImpl.putDocument
     public void testLoggingStats_enableBlobStore_initializeWithDocuments_success()
             throws Exception {

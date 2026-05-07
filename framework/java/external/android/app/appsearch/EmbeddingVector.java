@@ -16,15 +16,12 @@
 
 package android.app.appsearch;
 
-import android.annotation.FlaggedApi;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
 import android.app.appsearch.safeparcel.SafeParcelable;
 import android.os.Parcel;
 import android.os.Parcelable;
-
-import com.android.appsearch.flags.Flags;
 
 import java.util.Arrays;
 import java.util.Objects;
@@ -42,7 +39,6 @@ import java.util.Objects;
  * @see SearchSpec.Builder#addEmbeddingParameters
  * @see GenericDocument.Builder#setPropertyEmbedding
  */
-@FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
 @SafeParcelable.Class(creator = "EmbeddingVectorCreator")
 // TODO(b/384721898): Switching to JSpecify annotations changes APIs once synced to platform.
 //  Do not switch until this is resolved.

@@ -858,6 +858,7 @@ flag {
     description: "Use AiSeal isolated storage service for storing user data."
     bug: "465465109"
 }
+
 flag {
     name: "enable_restrict_visibility_on_empty_permissions"
     namespace: "appsearch"
@@ -867,6 +868,7 @@ flag {
         purpose: PURPOSE_BUGFIX
     }
 }
+
 flag {
     name: "enable_max_page_bytes_limit_in_host"
     namespace: "appsearch"
@@ -903,9 +905,17 @@ flag {
     description: "Enables setting and populating more fields in ContactIndexer's Person and ContactPoint schemas."
     bug: "388074595"
 }
+
 flag {
     name: "enable_client_side_pagination"
     namespace: "appsearch"
     description: "Enable client-side pagination."
     bug: "492234192"
+}
+
+flag {
+    name: "enable_schema_definition_deduping"
+    namespace: "appsearch"
+    description: "Enables deduping schema types' property definitions when storing SchemaTypeConfigs in the schema store"
+    bug: "448166747"
 }

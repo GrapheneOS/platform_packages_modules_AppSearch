@@ -29,7 +29,6 @@ import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_I
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_ICING_DOCUMENT_STORE_NAMESPACE_ID_FINGERPRINT;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_ICING_INDEX_MERGE_SIZE;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_ICING_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD;
-import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_ICING_LITE_INDEX_SORT_AT_INDEXING;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_ICING_LITE_INDEX_SORT_SIZE;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_ICING_MAX_PAGE_BYTES_LIMIT;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_ICING_MAX_TOKEN_LENGTH;
@@ -59,7 +58,6 @@ import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_S
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_SAMPLING_INTERVAL_FOR_PUT_DOCUMENT_STATS;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_SAMPLING_INTERVAL_FOR_SEARCH_STATS;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_TIME_OPTIMIZE_THRESHOLD_MILLIS;
-import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_BYTES_OPTIMIZE_THRESHOLD;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_COMPRESSION_THRESHOLD_BYTES;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_DISABLED_API_CALL_STATS_LIMIT;
@@ -75,7 +73,6 @@ import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LIMIT_
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LIMIT_CONFIG_MAX_DOCUMENT_SIZE_BYTES;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LIMIT_CONFIG_MAX_SUGGESTION_COUNT;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LIMIT_CONFIG_PER_PACKAGE_DOCUMENT_COUNT_LIMIT;
-import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LITE_INDEX_SORT_AT_INDEXING;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LITE_INDEX_SORT_SIZE;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_MAX_OPEN_BLOB_COUNT;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_MIN_TIME_INTERVAL_BETWEEN_SAMPLES_MILLIS;
@@ -90,7 +87,6 @@ import static com.android.server.appsearch.ServiceAppSearchConfig.TRUNKFOODER_SA
 import static com.android.server.appsearch.external.localstorage.IcingOptionsConfig.DEFAULT_COMPRESSION_MEM_LEVEL;
 import static com.android.server.appsearch.external.localstorage.IcingOptionsConfig.DEFAULT_ICU_DATA_FILE_ABSOLUTE_PATH;
 import static com.android.server.appsearch.external.localstorage.IcingOptionsConfig.DEFAULT_ORPHAN_BLOB_TIME_TO_LIVE_MS;
-import static com.android.server.appsearch.external.localstorage.IcingOptionsConfig.DEFAULT_USE_NEW_QUALIFIED_ID_JOIN_INDEX;
 
 import static com.google.common.truth.Truth.assertThat;
 
@@ -266,11 +262,7 @@ public class ServiceAppSearchConfigTest {
                 AppSearchRateLimitConfig.DEFAULT_API_COST);
         assertThat(appSearchConfig.getIntegerIndexBucketSplitThreshold()).isEqualTo(
                 DEFAULT_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD);
-        assertThat(appSearchConfig.getLiteIndexSortAtIndexing()).isEqualTo(
-                DEFAULT_LITE_INDEX_SORT_AT_INDEXING);
         assertThat(appSearchConfig.getLiteIndexSortSize()).isEqualTo(DEFAULT_LITE_INDEX_SORT_SIZE);
-        assertThat(appSearchConfig.getUseNewQualifiedIdJoinIndex())
-                .isEqualTo(DEFAULT_USE_NEW_QUALIFIED_ID_JOIN_INDEX);
         assertThat(appSearchConfig.getCachedFullyPersistJobIntervalMillis())
                 .isEqualTo(DEFAULT_FULLY_PERSIST_JOB_INTERVAL);
         assertThat(appSearchConfig.getMaxOpenBlobCount()).isEqualTo(DEFAULT_MAX_OPEN_BLOB_COUNT);
@@ -836,8 +828,6 @@ public class ServiceAppSearchConfigTest {
         DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_ICING_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD, Integer.toString(1002), false);
         DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
-                KEY_ICING_LITE_INDEX_SORT_AT_INDEXING, Boolean.toString(true), false);
-        DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_ICING_LITE_INDEX_SORT_SIZE, Integer.toString(1003), false);
         DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_COMPRESSION_THRESHOLD_BYTES, Integer.toString(1004), false);
@@ -856,7 +846,6 @@ public class ServiceAppSearchConfigTest {
         assertThat(appSearchConfig.getUsePersistentHashMap()).isEqualTo(true);
         assertThat(appSearchConfig.getMaxPageBytesLimit()).isEqualTo(1001);
         assertThat(appSearchConfig.getIntegerIndexBucketSplitThreshold()).isEqualTo(1002);
-        assertThat(appSearchConfig.getLiteIndexSortAtIndexing()).isEqualTo(true);
         assertThat(appSearchConfig.getLiteIndexSortSize()).isEqualTo(1003);
         assertThat(appSearchConfig.getCompressionThresholdBytes()).isEqualTo(1004);
         assertThat(appSearchConfig.getEmbeddingIndexNumShards()).isEqualTo(1005);
@@ -884,8 +873,6 @@ public class ServiceAppSearchConfigTest {
                 KEY_ICING_MAX_PAGE_BYTES_LIMIT, Integer.toString(1001), false);
         DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_ICING_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD, Integer.toString(1002), false);
-        DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
-                KEY_ICING_LITE_INDEX_SORT_AT_INDEXING, Boolean.toString(true), false);
         DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_ICING_LITE_INDEX_SORT_SIZE, Integer.toString(1003), false);
         DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
@@ -920,8 +907,6 @@ public class ServiceAppSearchConfigTest {
         DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_ICING_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD, Integer.toString(1003), false);
         DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
-                KEY_ICING_LITE_INDEX_SORT_AT_INDEXING, Boolean.toString(false), false);
-        DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_ICING_LITE_INDEX_SORT_SIZE, Integer.toString(1004), false);
         DeviceConfig.setProperty(DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_COMPRESSION_THRESHOLD_BYTES, Integer.toString(1005), false);
@@ -940,7 +925,6 @@ public class ServiceAppSearchConfigTest {
         assertThat(appSearchConfig.getUsePersistentHashMap()).isEqualTo(false);
         assertThat(appSearchConfig.getMaxPageBytesLimit()).isEqualTo(1002);
         assertThat(appSearchConfig.getIntegerIndexBucketSplitThreshold()).isEqualTo(1003);
-        assertThat(appSearchConfig.getLiteIndexSortAtIndexing()).isEqualTo(false);
         assertThat(appSearchConfig.getLiteIndexSortSize()).isEqualTo(1004);
         assertThat(appSearchConfig.getCompressionThresholdBytes()).isEqualTo(1005);
         assertThat(appSearchConfig.getCompressionMemLevel()).isEqualTo(4);
@@ -1000,41 +984,6 @@ public class ServiceAppSearchConfigTest {
                 AppSearchRateLimitConfig.DEFAULT_API_COST);
         assertThat(rateLimitConfig.getApiCost(CallStats.CALL_TYPE_SEARCH)).isEqualTo(
                 AppSearchRateLimitConfig.DEFAULT_API_COST);
-    }
-
-    @Test
-    public void testCustomizedValue_joins() {
-        DeviceConfig.setProperty(
-                DeviceConfig.NAMESPACE_APPSEARCH,
-                KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX,
-                Boolean.toString(true),
-                false);
-
-        ServiceAppSearchConfig appSearchConfig =
-                FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);
-
-        assertThat(appSearchConfig.getUseNewQualifiedIdJoinIndex()).isEqualTo(true);
-    }
-
-    @Test
-    public void testCustomizedValueOverride_joins() {
-        DeviceConfig.setProperty(
-                DeviceConfig.NAMESPACE_APPSEARCH,
-                KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX,
-                Boolean.toString(true),
-                false);
-
-        ServiceAppSearchConfig appSearchConfig =
-                FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);
-
-        // Override
-        DeviceConfig.setProperty(
-                DeviceConfig.NAMESPACE_APPSEARCH,
-                KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX,
-                Boolean.toString(false),
-                false);
-
-        assertThat(appSearchConfig.getUseNewQualifiedIdJoinIndex()).isEqualTo(false);
     }
 
     @Test
@@ -1268,13 +1217,7 @@ public class ServiceAppSearchConfigTest {
                 () -> appSearchConfig.getIntegerIndexBucketSplitThreshold());
         Assert.assertThrows("Trying to use a closed AppSearchConfig instance.",
                 IllegalStateException.class,
-                () -> appSearchConfig.getLiteIndexSortAtIndexing());
-        Assert.assertThrows("Trying to use a closed AppSearchConfig instance.",
-                IllegalStateException.class,
                 () -> appSearchConfig.getLiteIndexSortSize());
-        Assert.assertThrows("Trying to use a closed AppSearchConfig instance.",
-                IllegalStateException.class,
-                () -> appSearchConfig.getUseNewQualifiedIdJoinIndex());
         Assert.assertThrows("Trying to use a closed AppSearchConfig instance.",
                 IllegalStateException.class,
                 () -> appSearchConfig.getCachedFullyPersistJobIntervalMillis());
