@@ -125,6 +125,9 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     /** The default number of max byte size limit for a single batch put request. */
     int DEFAULT_MAX_BYTE_LIMIT_FOR_BATCH_PUT = 512 * 1024; // 512 KiB
 
+    /** The default cache size for app function allowlist. */
+    int DEFAULT_APP_FUNCTION_ALLOWLIST_CACHE_SIZE = 5;
+
     /** Returns cached value for minTimeIntervalBetweenSamplesMillis. */
     long getCachedMinTimeIntervalBetweenSamplesMillis();
 
@@ -411,6 +414,10 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     @Override
     default long getExpiredDocumentPurgingThresholdMillis() {
         return DEFAULT_EXPIRED_DOCUMENT_PURGING_THRESHOLD_MILLIS;
+    }
+
+    default int getAppFunctionAllowlistCacheSize() {
+        return DEFAULT_APP_FUNCTION_ALLOWLIST_CACHE_SIZE;
     }
 
     /**

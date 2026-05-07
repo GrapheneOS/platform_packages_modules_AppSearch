@@ -144,6 +144,9 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             "max_doc_count_optimize_threshold";
     public static final String KEY_EMBEDDING_INDEX_NUM_SHARDS = "embedding_index_num_shards";
 
+    public static final String KEY_APP_FUNCTION_ALLOWLIST_CACHE_SIZE =
+            "app_function_allowlist_cache_size";
+
     /**
      * This config does not need to be cached in FrameworkServiceAppSearchConfig as it is only
      * accessed statically. AppSearch retrieves this directly from DeviceConfig when needed.
@@ -781,7 +784,7 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                 IsolatedStorageServiceManager.DEFAULT_AISEAL_STORAGE_ENABLED);
     }
 
-        @Override
+    @Override
     public boolean getIsolatedStorageEnableUnfreezingMigration() {
         return DeviceConfig.getBoolean(
                 DeviceConfig.NAMESPACE_APPSEARCH,
@@ -801,6 +804,14 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
     public boolean shouldStoreParentInfoAsSyntheticProperty() {
         // This option is always true in Framework.
         return true;
+    }
+
+    @Override
+    public int getAppFunctionAllowlistCacheSize() {
+        return DeviceConfig.getInt(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_APP_FUNCTION_ALLOWLIST_CACHE_SIZE,
+                DEFAULT_APP_FUNCTION_ALLOWLIST_CACHE_SIZE);
     }
 
     @Override

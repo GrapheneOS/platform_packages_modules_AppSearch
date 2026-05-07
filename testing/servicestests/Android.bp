@@ -19,7 +19,13 @@ package {
 
 android_test {
     name: "AppSearchServicesTests",
-    srcs: ["src/**/*.java"],
+    srcs: [
+        "src/**/*.java",
+        "src/**/*.kt",
+    ],
+    defaults: [
+        "modules-utils-testable-device-config-defaults",
+    ],
     static_libs: [
         "CtsAppSearchTestUtils",
         "android.app.appfunctions.exported-flags-aconfig-java",
@@ -32,6 +38,9 @@ android_test {
         "compatibility-device-util-axt",
         "flag-junit",
         "framework-appsearch.impl",
+        "kotlin-test",
+        "mockito-kotlin2",
+        "mockito-target-extended-minus-junit4",
         "platform-test-annotations",
         "service-appsearch-for-tests",
         "truth",
