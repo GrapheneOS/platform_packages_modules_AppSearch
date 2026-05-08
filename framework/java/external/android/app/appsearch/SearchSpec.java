@@ -164,12 +164,23 @@ public final class SearchSpec extends AbstractSafeParcelable {
     @Field(id = 25, getter = "shouldRetrieveEmbeddingMatchInfos")
     private final boolean mRetrieveEmbeddingMatchInfos;
 
+    /** The embedding query probe count. */
+    @Field(id = 26, getter = "getEmbeddingQueryProbeCount")
+    private final int mEmbeddingQueryProbeCount;
+
     /**
      * Default number of documents per page.
      *
      * @hide
      */
     public static final int DEFAULT_NUM_PER_PAGE = 10;
+
+    /**
+     * Default number of clusters to search for Approximate Nearest Neighbor (ANN) search.
+     *
+     * @hide
+     */
+    public static final int DEFAULT_EMBEDDING_QUERY_PROBE_COUNT = 10;
 
     // TODO(b/170371356): In framework, we may want these limits to be flag controlled.
     //  If that happens, the @IntRange() directives in this class may have to change.
@@ -380,7 +391,8 @@ public final class SearchSpec extends AbstractSafeParcelable {
             @Param(id = 22) @Nullable List<String> informationalRankingExpressions,
             @Param(id = 23) @Nullable List<String> searchStringParameters,
             @Param(id = 24) @Nullable List<String> filterDocumentIds,
-            @Param(id = 25) boolean retrieveEmbeddingMatchInfos) {
+            @Param(id = 25) boolean retrieveEmbeddingMatchInfos,
+            @Param(id = 26) int embeddingQueryProbeCount) {
         mTermMatchType = termMatchType;
         mSchemas = Collections.unmodifiableList(Objects.requireNonNull(schemas));
         mNamespaces = Collections.unmodifiableList(Objects.requireNonNull(namespaces));
@@ -421,6 +433,7 @@ public final class SearchSpec extends AbstractSafeParcelable {
                         ? Collections.unmodifiableList(filterDocumentIds)
                         : Collections.emptyList();
         mRetrieveEmbeddingMatchInfos = retrieveEmbeddingMatchInfos;
+        mEmbeddingQueryProbeCount = embeddingQueryProbeCount;
     }
 
     /** Returns how the query terms should match terms in the index. */
@@ -739,6 +752,25 @@ public final class SearchSpec extends AbstractSafeParcelable {
         return mSearchStringParameters;
     }
 
+    /**
+     * Returns the number of clusters to search for Approximate Nearest Neighbor (ANN) search.
+     *
+     * <p>This is used globally across all semanticSearch calls in the query expression. If this
+     * value is <= 0, embeddings in properties marked with {@link
+     * AppSearchSchema.EmbeddingPropertyConfig#INDEXING_TYPE_APPROXIMATE_NEAREST_NEIGHBOR} will be
+     * skipped. Embeddings in properties marked with {@link
+     * AppSearchSchema.EmbeddingPropertyConfig#INDEXING_TYPE_SIMILARITY} will still be searched
+     * regardless of this value.
+     *
+     * <p>A larger value increases recall at the expense of higher search latency. A smaller value
+     * reduces latency but may negatively impact recall. A value of 10 is generally a good default
+     * choice.
+     */
+    @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_APPROXIMATE_NEAREST_NEIGHBOR)
+    public int getEmbeddingQueryProbeCount() {
+        return mEmbeddingQueryProbeCount;
+    }
+
     /** Returns whether the NUMERIC_SEARCH feature is enabled. */
     public boolean isNumericSearchEnabled() {
         return mEnabledFeatures.contains(FeatureConstants.NUMERIC_SEARCH);
@@ -820,6 +852,7 @@ public final class SearchSpec extends AbstractSafeParcelable {
         private List<String> mInformationalRankingExpressions = new ArrayList<>();
         private @Nullable String mSearchSourceLogTag;
         private boolean mRetrieveEmbeddingMatchInfos = false;
+        private int mEmbeddingQueryProbeCount = DEFAULT_EMBEDDING_QUERY_PROBE_COUNT;
         private boolean mBuilt = false;
 
         /** Constructs a new {@link Builder} for {@link SearchSpec} objects. */
@@ -863,6 +896,7 @@ public final class SearchSpec extends AbstractSafeParcelable {
             mSearchSourceLogTag = searchSpec.getSearchSourceLogTag();
             mFilterDocumentIds = new ArrayList<>(searchSpec.getFilterDocumentIds());
             mRetrieveEmbeddingMatchInfos = searchSpec.shouldRetrieveEmbeddingMatchInfos();
+            mEmbeddingQueryProbeCount = searchSpec.getEmbeddingQueryProbeCount();
         }
 
         /**
@@ -1904,6 +1938,30 @@ public final class SearchSpec extends AbstractSafeParcelable {
         }
 
         /**
+         * Sets the number of clusters to search for Approximate Nearest Neighbor (ANN) search.
+         *
+         * <p>This is used globally across all semanticSearch calls in the query expression. If this
+         * value is <= 0, embeddings in properties marked with {@link
+         * AppSearchSchema.EmbeddingPropertyConfig#INDEXING_TYPE_APPROXIMATE_NEAREST_NEIGHBOR} will
+         * be skipped. Embeddings in properties marked with {@link
+         * AppSearchSchema.EmbeddingPropertyConfig#INDEXING_TYPE_SIMILARITY} will still be searched
+         * regardless of this value.
+         *
+         * <p>A larger value increases recall at the expense of higher search latency. A smaller
+         * value reduces latency but may negatively impact recall. A value of 10 is generally a good
+         * default choice.
+         *
+         * <p>If this method is not called, the default value is 10.
+         */
+        @CanIgnoreReturnValue
+        @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_APPROXIMATE_NEAREST_NEIGHBOR)
+        public @NonNull Builder setEmbeddingQueryProbeCount(int embeddingQueryProbeCount) {
+            resetIfBuilt();
+            mEmbeddingQueryProbeCount = embeddingQueryProbeCount;
+            return this;
+        }
+
+        /**
          * Sets the NUMERIC_SEARCH feature as enabled/disabled according to the enabled parameter.
          *
          * @param enabled Enables the feature if true, otherwise disables it.
@@ -2074,7 +2132,8 @@ public final class SearchSpec extends AbstractSafeParcelable {
                     mInformationalRankingExpressions,
                     mSearchStringParameters,
                     mFilterDocumentIds,
-                    mRetrieveEmbeddingMatchInfos);
+                    mRetrieveEmbeddingMatchInfos,
+                    mEmbeddingQueryProbeCount);
         }
 
         private void resetIfBuilt() {

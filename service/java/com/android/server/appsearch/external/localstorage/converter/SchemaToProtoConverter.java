@@ -462,6 +462,9 @@ public final class SchemaToProtoConverter {
                 return EmbeddingIndexingConfig.EmbeddingIndexingType.Code.UNKNOWN;
             case AppSearchSchema.EmbeddingPropertyConfig.INDEXING_TYPE_SIMILARITY:
                 return EmbeddingIndexingConfig.EmbeddingIndexingType.Code.LINEAR_SEARCH;
+            case AppSearchSchema.EmbeddingPropertyConfig.INDEXING_TYPE_APPROXIMATE_NEAREST_NEIGHBOR:
+                return EmbeddingIndexingConfig.EmbeddingIndexingType.Code
+                        .APPROXIMATE_NEAREST_NEIGHBOR;
             default:
                 throw new IllegalArgumentException("Invalid indexingType: " + indexingType);
         }
@@ -475,6 +478,9 @@ public final class SchemaToProtoConverter {
                 return AppSearchSchema.EmbeddingPropertyConfig.INDEXING_TYPE_NONE;
             case LINEAR_SEARCH:
                 return AppSearchSchema.EmbeddingPropertyConfig.INDEXING_TYPE_SIMILARITY;
+            case APPROXIMATE_NEAREST_NEIGHBOR:
+                return AppSearchSchema.EmbeddingPropertyConfig
+                        .INDEXING_TYPE_APPROXIMATE_NEAREST_NEIGHBOR;
         }
         // Avoid crashing in the 'read' path; we should try to interpret the document to the
         // extent possible.

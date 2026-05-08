@@ -50,6 +50,8 @@ import com.google.android.icing.proto.GetSchemaTypeResultProto;
 import com.google.android.icing.proto.HandleExpiredDocumentsResultProto;
 import com.google.android.icing.proto.IcingSearchEngineOptions;
 import com.google.android.icing.proto.InitializeResultProto;
+import com.google.android.icing.proto.MaintainAnnIndexOptions;
+import com.google.android.icing.proto.MaintainAnnIndexResultProto;
 import com.google.android.icing.proto.OptimizeResultProto;
 import com.google.android.icing.proto.PersistToDiskResultProto;
 import com.google.android.icing.proto.PersistType;
@@ -853,6 +855,44 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                         resultData,
                         HandleExpiredDocumentsResultProto.newBuilder(),
                         status -> HandleExpiredDocumentsResultProto.newBuilder().setStatus(status));
+        return builder.build();
+    }
+
+    @NonNull
+    @Override
+    public MaintainAnnIndexResultProto maintainAnnIndex(@NonNull MaintainAnnIndexOptions options) {
+        byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
+        try {
+            mManager.signalActivityStarts();
+            resultData =
+                    getIcingInstanceAsync()
+                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                            .maintainAnnIndex(options.toByteArray());
+        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            return MaintainAnnIndexResultProto.newBuilder()
+                    .setStatus(futureGetFailureStatus(e))
+                    .build();
+        } catch (OutOfMemoryError e) {
+            Log.w(TAG, "Got out of memory in maintainAnnIndex");
+            logFreeMemoryInfo(e);
+
+            return MaintainAnnIndexResultProto.newBuilder()
+                    .setStatus(oomExceptionStatus(e))
+                    .build();
+        } catch (RemoteException e) {
+            return MaintainAnnIndexResultProto.newBuilder()
+                    .setStatus(remoteExceptionStatus(e))
+                    .build();
+        } finally {
+            mManager.signalActivityEnds();
+        }
+
+        MaintainAnnIndexResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        MaintainAnnIndexResultProto.newBuilder(),
+                        status -> MaintainAnnIndexResultProto.newBuilder().setStatus(status));
         return builder.build();
     }
 

@@ -171,6 +171,7 @@ package android.app.appsearch {
   public static final class AppSearchSchema.EmbeddingPropertyConfig extends android.app.appsearch.AppSearchSchema.PropertyConfig {
     method public int getIndexingType();
     method public int getQuantizationType();
+    field @FlaggedApi("com.android.appsearch.flags.enable_embedding_approximate_nearest_neighbor") public static final int INDEXING_TYPE_APPROXIMATE_NEAREST_NEIGHBOR = 2; // 0x2
     field public static final int INDEXING_TYPE_NONE = 0; // 0x0
     field public static final int INDEXING_TYPE_SIMILARITY = 1; // 0x1
     field public static final int QUANTIZATION_TYPE_8_BIT = 1; // 0x1
@@ -658,6 +659,7 @@ package android.app.appsearch {
     method @NonNull public String getAdvancedRankingExpression();
     method public int getDefaultEmbeddingSearchMetricType();
     method @NonNull public java.util.List<android.app.appsearch.EmbeddingVector> getEmbeddingParameters();
+    method @FlaggedApi("com.android.appsearch.flags.enable_embedding_approximate_nearest_neighbor") public int getEmbeddingQueryProbeCount();
     method @FlaggedApi("com.android.appsearch.flags.enable_search_spec_filter_document_ids") @NonNull public java.util.List<String> getFilterDocumentIds();
     method @NonNull public java.util.List<String> getFilterNamespaces();
     method @NonNull public java.util.List<String> getFilterPackageNames();
@@ -750,6 +752,7 @@ package android.app.appsearch {
     method @FlaggedApi("com.android.appsearch.flags.enable_additional_builder_copy_constructors") @NonNull public android.app.appsearch.SearchSpec.Builder clearSearchSourceLogTag();
     method @FlaggedApi("com.android.appsearch.flags.enable_additional_builder_copy_constructors") @NonNull public android.app.appsearch.SearchSpec.Builder clearSearchStringParameters();
     method @NonNull public android.app.appsearch.SearchSpec.Builder setDefaultEmbeddingSearchMetricType(int);
+    method @FlaggedApi("com.android.appsearch.flags.enable_embedding_approximate_nearest_neighbor") @NonNull public android.app.appsearch.SearchSpec.Builder setEmbeddingQueryProbeCount(int);
     method @NonNull public android.app.appsearch.SearchSpec.Builder setJoinSpec(@NonNull android.app.appsearch.JoinSpec);
     method @FlaggedApi("com.android.appsearch.flags.enable_list_filter_has_property_function") @NonNull public android.app.appsearch.SearchSpec.Builder setListFilterHasPropertyFunctionEnabled(boolean);
     method @FlaggedApi("com.android.appsearch.flags.enable_list_filter_match_score_expression_function") @NonNull public android.app.appsearch.SearchSpec.Builder setListFilterMatchScoreExpressionFunctionEnabled(boolean);

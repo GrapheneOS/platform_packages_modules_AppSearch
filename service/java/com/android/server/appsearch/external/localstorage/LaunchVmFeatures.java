@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+
 /**
  * Handles the configuration of Virtual Machine features for system launches.
  *

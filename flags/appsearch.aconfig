@@ -561,16 +561,6 @@ flag {
 }
 
 flag {
-    name: "enable_database_scoped_schema_operations"
-    namespace: "appsearch"
-    description: "Enable database-scoped set and get schema operations for AppSearch internal impl."
-    bug: "337913932"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
-}
-
-flag {
     name: "app_open_event_indexer_stats_logging_enabled"
     namespace: "appsearch"
     description: "Enables the app open event indexer stats logging to PWW"
@@ -655,13 +645,6 @@ flag {
     namespace: "appsearch"
     description: "the number of the last API calls appsearch is tracking."
     bug: "246778338"
-}
-
-flag {
-    name: "enable_passing_filter_to_children"
-    namespace: "appsearch"
-    description: "Enables passing down filters to child iterators for optimized DocHitInfo retrieval"
-    bug: "395156795"
 }
 
 flag {
@@ -833,16 +816,6 @@ flag {
 }
 
 flag {
-    name: "enable_embed_query_optimization"
-    namespace: "appsearch"
-    description: "Enables optimization for embed query."
-    bug: "469097676"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
-}
-
-flag {
     name: "always_set_enabled_by_default_to_true"
     namespace: "appsearch"
     description: "Set enabledByDefault to true for App Functions v2 definition format."
@@ -918,4 +891,12 @@ flag {
     namespace: "appsearch"
     description: "Enables deduping schema types' property definitions when storing SchemaTypeConfigs in the schema store"
     bug: "448166747"
+}
+
+flag {
+    name: "enable_embedding_approximate_nearest_neighbor"
+    is_exported: true
+    namespace: "appsearch"
+    description: "Enables embedding approximate nearest neighbor"
+    bug: "448886757"
 }

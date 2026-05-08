@@ -276,6 +276,7 @@ public class AppSearchLoggerTest {
         int numQuantizedEmbeddingsScored = 15;
         int numEmbeddingShardsRead = 16;
         long numEmbeddingBytesRead = 17L;
+        int numAnnEmbeddingsScored = 18;
 
         QueryStatsProto.SearchStats searchStats =
                 QueryStatsProto.SearchStats.newBuilder()
@@ -303,6 +304,7 @@ public class AppSearchLoggerTest {
                         .setNumQuantizedEmbeddingsScored(numQuantizedEmbeddingsScored)
                         .setNumEmbeddingShardsRead(numEmbeddingShardsRead)
                         .setNumEmbeddingBytesRead(numEmbeddingBytesRead)
+                        .setNumAnnEmbeddingsScored(numAnnEmbeddingsScored)
                         .build();
 
         boolean nativeIsFirstPage = true;
@@ -409,6 +411,8 @@ public class AppSearchLoggerTest {
                 .isEqualTo(numEmbeddingShardsRead);
         assertThat(parentSearchStats.getNativeNumEmbeddingBytesRead())
                 .isEqualTo(numEmbeddingBytesRead);
+        assertThat(parentSearchStats.getNativeNumAnnEmbeddingsScored())
+                .isEqualTo(numAnnEmbeddingsScored);
 
         SearchStats childSearchStats = sStats.getParentSearchStats();
 
@@ -446,6 +450,8 @@ public class AppSearchLoggerTest {
                 .isEqualTo(numEmbeddingShardsRead);
         assertThat(childSearchStats.getNativeNumEmbeddingBytesRead())
                 .isEqualTo(numEmbeddingBytesRead);
+        assertThat(childSearchStats.getNativeNumAnnEmbeddingsScored())
+                .isEqualTo(numAnnEmbeddingsScored);
     }
 
     @Test

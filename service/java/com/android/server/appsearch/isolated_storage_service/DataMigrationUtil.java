@@ -22,7 +22,6 @@ import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchEnvironmentFactory;
 import android.app.appsearch.AppSearchResult;
-import android.app.appsearch.exceptions.AppSearchException;
 import android.app.appsearch.util.LogUtil;
 import android.content.Context;
 import android.os.PersistableBundle;
@@ -35,7 +34,6 @@ import com.android.server.appsearch.external.localstorage.AppSearchImpl;
 import com.android.server.appsearch.external.localstorage.AppSearchLogger;
 import com.android.server.appsearch.external.localstorage.converter.ResultCodeToProtoConverter;
 import com.android.server.appsearch.external.localstorage.stats.CallStats;
-import com.android.server.appsearch.external.localstorage.util.PrefixUtil;
 import com.android.server.appsearch.indexer.PersistableBundleSettingsStore;
 
 import com.google.android.icing.IcingSearchEngineInterface;
@@ -47,7 +45,6 @@ import com.google.android.icing.proto.PutDocumentRequest;
 import com.google.android.icing.proto.ResetResultProto;
 import com.google.android.icing.proto.ResultSpecProto;
 import com.google.android.icing.proto.SchemaProto;
-import com.google.android.icing.proto.SchemaTypeConfigProto;
 import com.google.android.icing.proto.ScoringSpecProto;
 import com.google.android.icing.proto.SearchResultProto;
 import com.google.android.icing.proto.SearchSpecProto;
@@ -292,9 +289,6 @@ public class DataMigrationUtil {
 
         // Step-1 Set schema in destination by getting schema from source.
         SchemaProto rawSchema = source.rawGetSchema();
-        if (!source.useDatabaseScopedSchemaOperations()) {
-            rawSchema = getSchemaProtoWithDatabase(rawSchema);
-        }
         SetSchemaResultProto setSchemaResult = destination.setSchema(rawSchema, forceOverride);
         migrationStats.setSetSchemaStatus(setSchemaResult.getStatus().getCode().getNumber());
         if (setSchemaResult.getStatus().getCode() != StatusProto.Code.OK) {
@@ -401,31 +395,6 @@ public class DataMigrationUtil {
 
         migrationStats.setDataMigrationStatus(StatusProto.Code.OK.getNumber());
         return StatusProto.newBuilder().setCode(StatusProto.Code.OK).build();
-    }
-
-    /**
-     * Returns a new {@link SchemaProto} with the database field populated for each type in the
-     * input schema.
-     */
-    private static SchemaProto getSchemaProtoWithDatabase(SchemaProto schema) {
-        SchemaProto.Builder schemaBuilder = SchemaProto.newBuilder();
-        for (int i = 0; i < schema.getTypesList().size(); i++) {
-            SchemaTypeConfigProto type = schema.getTypes(i);
-            String prefix = "";
-            try {
-                prefix = PrefixUtil.getPrefix(type.getSchemaType());
-            } catch (AppSearchException e) {
-                Log.w(
-                        TAG,
-                        "No database prefix found in schema type: "
-                                + type.getSchemaType()
-                                + ". This should never happen.");
-            }
-            SchemaTypeConfigProto.Builder typeBuilder =
-                    SchemaTypeConfigProto.newBuilder(type).setDatabase(prefix);
-            schemaBuilder.addTypes(typeBuilder);
-        }
-        return schemaBuilder.build();
     }
 
     /**
