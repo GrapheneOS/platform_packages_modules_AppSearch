@@ -23,8 +23,6 @@ import android.content.Context;
 
 /**
  * Class holding initialization code for the AppSearch module.
- *
- * @hide
  */
 @SystemApi
 public class AppSearchManagerFrameworkInitializer {
