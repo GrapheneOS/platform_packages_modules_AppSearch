@@ -535,17 +535,31 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
     public BatchPutResultProto batchPut(@NonNull PutDocumentRequest putDocumentRequest) {
         byte[] input = putDocumentRequest.toByteArray();
 
-        byte[] resultData;
-        long getVmStartTimestampMillis = System.currentTimeMillis();
+        byte[] resultData = null;
+        long getVmStartTimestampMillis = SystemClock.elapsedRealtime();
+        long getVmEndTimestampMillis = 0;
+
         try {
             mManager.signalActivityStarts();
-            resultData =
+            IIcingSearchEngine engine =
                     getIcingInstanceAsync()
-                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                            .batchPut(input);
+                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+
+            resultData = engine.batchPut(input);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
-            return BatchPutResultProto.newBuilder().setStatus(futureGetFailureStatus(e)).build();
+            if (getVmEndTimestampMillis == 0) {
+                getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+            }
+            return BatchPutResultProto.newBuilder()
+                    .setStatus(futureGetFailureStatus(e))
+                    .setGetVmLatencyMs(
+                            (int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                    .build();
         } catch (OutOfMemoryError e) {
+            if (getVmEndTimestampMillis == 0) {
+                getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+            }
             Log.w(
                     TAG,
                     "Got out of memory in batch put. Request length: "
@@ -554,17 +568,22 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                             + putDocumentRequest.getDocumentsCount());
             logFreeMemoryInfo(e);
 
-            return BatchPutResultProto.newBuilder().setStatus(oomExceptionStatus(e)).build();
+            return BatchPutResultProto.newBuilder()
+                    .setStatus(oomExceptionStatus(e))
+                    .setGetVmLatencyMs(
+                            (int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                    .build();
         } catch (RemoteException e) {
             return BatchPutResultProto.newBuilder()
                     // TODO(b/401245113) set status when the change is available.
                     .setStatus(remoteExceptionStatus(e))
+                    .setGetVmLatencyMs(
+                            (int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
                     .build();
         } finally {
             mManager.signalActivityEnds();
         }
 
-        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
         BatchPutResultProto.Builder builder =
                 getResponseProtoBuilderFromRawData(
                         resultData,
@@ -573,7 +592,9 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                                 BatchPutResultProto.newBuilder()
                                         // TODO(b/401245113) set status when the change is available
                                         .setStatus(status));
-        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
+        return builder
+                .setGetVmLatencyMs((int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                .build();
     }
 
     @NonNull
