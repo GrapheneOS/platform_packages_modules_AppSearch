@@ -213,6 +213,9 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     /** Returns the delay in millisecond to schedule checkForOptimize. */
     long getCachedCheckOptimizeDelayMillis();
 
+    /** Returns the delay in millisecond to schedule maintainAnnIndex. */
+    long getCachedMaintainAnnIndexDelayMillis();
+
     /**
      * Returns the cached max optimize byte size threshold.
      *
@@ -338,6 +341,11 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     default long defaultCheckOptimizeDelayMillis() {
         // 5min delay
         return TimeUnit.MINUTES.toMillis(5);
+    }
+
+    /** Default maintain ANN index delay time. */
+    default long defaultMaintainAnnIndexDelayMillis() {
+        return TimeUnit.MINUTES.toMillis(10);
     }
 
     /** Default number of API call stats appsearch is tracking. */

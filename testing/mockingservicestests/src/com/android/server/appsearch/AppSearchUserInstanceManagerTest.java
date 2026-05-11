@@ -662,6 +662,11 @@ public class AppSearchUserInstanceManagerTest {
             boolean mShouldThrow = shouldThrowFirstInvocation;
 
             @Override
+            public long getCachedMaintainAnnIndexDelayMillis() {
+                return realConfig.getCachedMaintainAnnIndexDelayMillis();
+            }
+
+            @Override
             public long getCachedMinTimeIntervalBetweenSamplesMillis() {
                 return realConfig.getCachedMinTimeIntervalBetweenSamplesMillis();
             }

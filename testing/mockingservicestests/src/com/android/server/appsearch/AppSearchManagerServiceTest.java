@@ -67,6 +67,7 @@ import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.AppSearchSchema.LongPropertyConfig;
 import android.app.appsearch.AppSearchSchema.PropertyConfig;
 import android.app.appsearch.AppSearchSchema.StringPropertyConfig;
+import android.app.job.JobScheduler;
 import android.app.appsearch.FrameworkAppSearchEnvironment;
 import android.app.appsearch.GenericDocument;
 import android.app.appsearch.GetByDocumentIdRequest;
@@ -1838,6 +1839,78 @@ public class AppSearchManagerServiceTest {
                         eq("handleExpiredDocumentsAlarm_user" + mUserHandle.getIdentifier()),
                         any(AlarmManager.OnAlarmListener.class),
                         any(Handler.class));
+    }
+
+
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_EMBEDDING_APPROXIMATE_NEAREST_NEIGHBOR)
+    @Test
+    public void testPutDocuments_schedulesMaintainAnnIndexJob() throws Exception {
+        setUpTestSchema(mContext.getPackageName(), DATABASE_NAME);
+
+        long currentTimeMillis = System.currentTimeMillis();
+        GenericDocument doc1 =
+                new GenericDocument.Builder<>("namespace", "id1", "type")
+                        .setCreationTimestampMillis(currentTimeMillis)
+                        .build();
+
+        TestBatchResultErrorCallback callback1 = new TestBatchResultErrorCallback();
+        mAppSearchManagerServiceStub.putDocuments(
+                new PutDocumentsAidlRequest(
+                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                        DATABASE_NAME,
+                        new DocumentsParcel(
+                                Arrays.asList(
+                                        GenericDocumentParcel.fromGenericDocument(doc1)),
+                                Collections.emptyList()),
+                        mUserHandle,
+                        BINDER_CALL_START_TIME),
+                callback1);
+
+        // No error.
+        assertThat(callback1.get()).isNull();
+
+        JobScheduler jobScheduler = mContext.getSystemService(JobScheduler.class);
+        int expectedJobId = AppSearchMaintenanceService.MIN_MAINTAIN_ANN_INDEX_JOB_ID
+                + mUserHandle.getIdentifier();
+        android.app.job.JobInfo pendingJob = jobScheduler.getPendingJob(expectedJobId);
+
+        // Verify maintain ann index job was scheduled.
+        assertThat(pendingJob).isNotNull();
+        assertThat(pendingJob.getMinLatencyMillis()).isEqualTo(
+                ((ServiceAppSearchConfig) mUserInstance.getAppSearchImpl().getConfig())
+                        .getCachedMaintainAnnIndexDelayMillis());
+    }
+
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_EMBEDDING_APPROXIMATE_NEAREST_NEIGHBOR)
+    @Test
+    public void testSetSchema_schedulesMaintainAnnIndexJob() throws Exception {
+        TestResultCallback callback = new TestResultCallback();
+        mAppSearchManagerServiceStub.setSchema(
+                new SetSchemaAidlRequest(
+                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                        DATABASE_NAME,
+                        /* schemaBundles= */Collections.emptyList(),
+                        /* visibilityBundles= */Collections.emptyList(),
+                        /* forceOverride= */ false,
+                        /* schemaVersion= */ 0,
+                        mUserHandle,
+                        BINDER_CALL_START_TIME,
+                        SchemaMigrationStats.FIRST_CALL_GET_INCOMPATIBLE,
+                        /* schemasWipeoutAccountPropertyPaths= */ new Bundle()),
+                callback);
+
+        assertThat(callback.get().getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
+
+        JobScheduler jobScheduler = mContext.getSystemService(JobScheduler.class);
+        int expectedJobId = AppSearchMaintenanceService.MIN_MAINTAIN_ANN_INDEX_JOB_ID
+                + mUserHandle.getIdentifier();
+        android.app.job.JobInfo pendingJob = jobScheduler.getPendingJob(expectedJobId);
+
+        // Verify maintain ann index job was scheduled.
+        assertThat(pendingJob).isNotNull();
+        assertThat(pendingJob.getMinLatencyMillis()).isEqualTo(
+                ((ServiceAppSearchConfig) mUserInstance.getAppSearchImpl().getConfig())
+                        .getCachedMaintainAnnIndexDelayMillis());
     }
 
     @RequiresFlagsEnabled(Flags.FLAG_ENABLE_SEPARATE_READ_WRITE_EXECUTORS)

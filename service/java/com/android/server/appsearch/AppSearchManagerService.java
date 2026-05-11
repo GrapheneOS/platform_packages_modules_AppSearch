@@ -711,6 +711,69 @@ public class AppSearchManagerService extends SystemService {
                         /* forceSchedule= */ true);
             }
         }
+
+        /**
+         * Maintain the approximate nearest neighbor index for the given user.
+         *
+         * @return false if the user is locked and the job should be rescheduled.
+         */
+        public boolean doMaintainAnnIndexForUser(@UserIdInt int userId) {
+            UserHandle targetUser = UserHandle.getUserHandleForUid(userId);
+            if (mServiceImplHelper.isUserLocked(targetUser)) {
+                return false;
+            }
+            mExecutorManager.executeLambdaForUserNoCallbackAsync(
+                    targetUser,
+                    /*isReadOnly=*/ false,
+                    () -> {
+                        long totalLatencyStartTimeMillis = SystemClock.elapsedRealtime();
+                        long callReceivedTimestampMillis = System.currentTimeMillis();
+                        CallStats.Builder callStatsBuilder = new CallStats.Builder();
+                        @AppSearchResult.ResultCode int statusCode = AppSearchResult.RESULT_OK;
+                        long getUserInstanceStartTimeMillis = 0;
+                        long getUserInstanceEndTimeMillis = 0;
+                        AppSearchUserInstance instance = null;
+                        try {
+                            getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
+                            instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                            getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
+                            if (instance == null) {
+                                return;
+                            }
+                            instance.getAppSearchImpl().maintainAnnIndex(
+                                    com.google.android.icing.proto.MaintainAnnIndexOptions
+                                            .getDefaultInstance());
+                        } catch (Throwable t) {
+                            statusCode = throwableToFailedResult(t).getResultCode();
+                            Log.e(TAG, "Unable to maintain ANN index for user " + userId, t);
+                        } finally {
+                            if (instance != null) {
+                                long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
+                                int totalLatencyMillis =
+                                        (int) (totalLatencyEndTimeMillis
+                                                - totalLatencyStartTimeMillis);
+
+                                instance.getLogger()
+                                        .logStats(
+                                                callStatsBuilder
+                                                        .setStatusCode(statusCode)
+                                                        .setTotalLatencyMillis(totalLatencyMillis)
+                                                        .setCallReceivedTimestampMillis(
+                                                                callReceivedTimestampMillis)
+                                                        .setCallType(BaseStats
+                                                                .INTERNAL_CALL_TYPE_MAINTAIN_ANN_INDEX_JOB)
+                                                        .setLaunchVmEnabled(instance.isVmEnabled())
+                                                        .setLaunchAiSealEnabled(
+                                                                instance.isAiSealEnabled())
+                                                        .setGetUserInstanceLatency(
+                                                                (int) (getUserInstanceEndTimeMillis
+                                                                        - getUserInstanceStartTimeMillis))
+                                                        .build());
+                            }
+                        }
+                    });
+            return true;
+        }
     }
 
     private class Stub extends IAppSearchManager.Stub {
@@ -817,6 +880,15 @@ public class AppSearchManagerService extends SystemService {
                                 .setOptimizeLatencyMillis(
                                         (int) (checkForOptimizeLatencyEndTimeMillis
                                                 - checkForOptimizeLatencyStartTimeMillis));
+                    }
+
+                    // Schedule maintainAnnIndex task job.
+                    // TODO(b/448886757): Let Icing indicate whether the embedding index requires
+                    // running K-means in the response. If not required, do not schedule this job.
+                    if (Flags.enableEmbeddingApproximateNearestNeighbor()) {
+                        long delayMillis = mAppSearchConfig.getCachedMaintainAnnIndexDelayMillis();
+                        AppSearchMaintenanceService.scheduleMaintainAnnIndexJob(
+                                mContext, targetUser.getIdentifier(), delayMillis);
                     }
 
                     setSchemaStatsBuilder
@@ -1326,6 +1398,15 @@ public class AppSearchManagerService extends SystemService {
                             && instance.getHandleExpiredDocumentsAlarmListener() != null) {
                         instance.getHandleExpiredDocumentsAlarmListener()
                                 .maybeReset(batchResult.getSuccesses().values());
+                    }
+
+                    // Schedule maintainAnnIndex task job.
+                    // TODO(b/448886757): Let Icing indicate whether the embedding index requires
+                    // running K-means in the response. If not required, do not schedule this job.
+                    if (Flags.enableEmbeddingApproximateNearestNeighbor()) {
+                        long delayMillis = mAppSearchConfig.getCachedMaintainAnnIndexDelayMillis();
+                        AppSearchMaintenanceService.scheduleMaintainAnnIndexJob(
+                                mContext, targetUser.getIdentifier(), delayMillis);
                     }
 
                     invokeCallbackOnResult(
@@ -4012,6 +4093,9 @@ public class AppSearchManagerService extends SystemService {
                     getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     // It is possible that data got modified during initialization (e.g. rebuild),
                     // so we have to check if we need to schedule persistToDisk.
+                    // TODO(b/448886757): Once Icing can indicate whether the embedding index
+                    //  requires running K-means in the response, schedule MaintainAnnIndex if
+                    //  requested.
                     if (Flags.enableDelayedPersistToDisk()) {
                         maybeSchedulePersistToDisk(
                                 callingPackageName,

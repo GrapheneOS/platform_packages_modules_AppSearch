@@ -37,30 +37,50 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.LocalManagerRegistry;
 
 import java.util.Objects;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 
 public class AppSearchMaintenanceService extends JobService {
     private static final String TAG = "AppSearchMaintenanceSer";
 
-    private static final Executor EXECUTOR = Executors.newSingleThreadExecutor();
     private static final String EXTRA_USER_ID = "user_id";
+
+    /**
+     * The maximum possible number of user ids in the system.
+     * Calculated as: Integer.MAX_VALUE / 100000 (UserHandle.PER_USER_RANGE).
+     *
+     * @see com.android.server.pm.UserManagerService#MAX_USER_ID
+     */
+    private static final int MAX_USER_ID = 21475;
 
     /**
      * Generate job ids in the range (MIN_APPSEARCH_MAINTENANCE_JOB_ID,
      * MIN_APPSEARCH_MAINTENANCE_JOB_ID + MAX_USER_ID) to avoid conflicts with other jobs scheduled
-     * by the system service. The range corresponds to 21475 job ids, which is the maximum number of
-     * user ids in the system.
-     *
-     * @see com.android.server.pm.UserManagerService#MAX_USER_ID
+     * by the system service.
      */
     public static final int MIN_APPSEARCH_MAINTENANCE_JOB_ID = 461234957; // 0x1B7DE30D
 
     /**
-     * A mapping of userId-to-CancellationSignal. Since we schedule a separate job for each user,
-     * this JobService might be executing simultaneously for the various users, so we need to keep
-     * track of the cancellation signal for each user update so we stop the appropriate update when
-     * necessary.
+     * Generate job ids in the range (MIN_MAINTAIN_ANN_INDEX_JOB_ID,
+     * MIN_MAINTAIN_ANN_INDEX_JOB_ID + MAX_USER_ID) to avoid conflicts with other jobs scheduled
+     * by the system service.
+     */
+    public static final int MIN_MAINTAIN_ANN_INDEX_JOB_ID =
+            MIN_APPSEARCH_MAINTENANCE_JOB_ID + MAX_USER_ID;
+
+    private static boolean isFullyPersistJob(int jobId) {
+        return jobId >= MIN_APPSEARCH_MAINTENANCE_JOB_ID
+                && jobId < MIN_APPSEARCH_MAINTENANCE_JOB_ID + MAX_USER_ID;
+    }
+
+    private static boolean isMaintainAnnIndexJob(int jobId) {
+        return jobId >= MIN_MAINTAIN_ANN_INDEX_JOB_ID
+                && jobId < MIN_MAINTAIN_ANN_INDEX_JOB_ID + MAX_USER_ID;
+    }
+
+    /**
+     * A mapping of jobId-to-CancellationSignal. Since we schedule separate jobs for each user and
+     * job type, this JobService might be executing simultaneously for various users and jobs, so we
+     * need to keep track of the cancellation signal for each job so we stop the appropriate job
+     * when necessary.
      */
     @GuardedBy("mSignalsLocked")
     private final SparseArray<CancellationSignal> mSignalsLocked = new SparseArray<>();
@@ -94,6 +114,42 @@ public class AppSearchMaintenanceService extends JobService {
         }
     }
 
+    /**
+     * Schedule the maintainAnnIndex job for the given user.
+     *
+     * <p>The job will maintain the approximate nearest neighbor index. This is a one-off job that
+     * will be executed after a delay specified by {@code delayMillis}. If a job is already
+     * scheduled for this user, this method will not schedule a new one to avoid resetting the
+     * existing job's delay timer.
+     */
+    public static void scheduleMaintainAnnIndexJob(
+            @NonNull Context context, @UserIdInt int userId, long delayMillis) {
+        JobScheduler jobScheduler = context.getSystemService(JobScheduler.class);
+        int jobId = MIN_MAINTAIN_ANN_INDEX_JOB_ID + userId;
+        if (jobScheduler.getPendingJob(jobId) != null) {
+            // Already scheduled. We do not want to schedule it again, because that will replace
+            // the existing job and reset its latency.
+            return;
+        }
+
+        final PersistableBundle extras = new PersistableBundle();
+        extras.putInt(EXTRA_USER_ID, userId);
+        JobInfo jobInfo =
+                new JobInfo.Builder(
+                                jobId, // must be unique across uid
+                                new ComponentName(context, AppSearchMaintenanceService.class))
+                        .setMinimumLatency(delayMillis)
+                        .setExtras(extras)
+                        .setPersisted(true) // persist across reboots
+                        .setRequiresDeviceIdle(true)
+                        .setRequiresCharging(true)
+                        .build();
+        jobScheduler.schedule(jobInfo);
+        if (LogUtil.DEBUG) {
+            Log.v(TAG, "Scheduling the AppSearch maintainAnnIndex job");
+        }
+    }
+
     @Override
     public boolean onStartJob(JobParameters params) {
         try {
@@ -102,20 +158,35 @@ public class AppSearchMaintenanceService extends JobService {
                 return false;
             }
 
+            int jobId = params.getJobId();
+
             final CancellationSignal signal;
             synchronized (mSignalsLocked) {
-                CancellationSignal oldSignal = mSignalsLocked.get(userId);
+                CancellationSignal oldSignal = mSignalsLocked.get(jobId);
                 if (oldSignal != null) {
                     // This could happen if we attempt to schedule a new job for the user while
-                    // there's
-                    // one already running.
-                    Log.w(TAG, "Old maintenance job still running for user " + userId);
+                    // there's one already running.
+                    Log.w(TAG, "Old maintenance job still running for user " + userId + ", jobId="
+                            + jobId);
                     oldSignal.cancel();
                 }
                 signal = new CancellationSignal();
-                mSignalsLocked.put(userId, signal);
+                mSignalsLocked.put(jobId, signal);
             }
-            EXECUTOR.execute(() -> doFullyPersistJobForUser(this, params, userId, signal));
+
+            if (isMaintainAnnIndexJob(jobId)) {
+                doMaintainAnnIndexJobForUser(this, params, userId, signal);
+            } else if (isFullyPersistJob(jobId)) {
+                doFullyPersistJobForUser(this, params, userId, signal);
+            } else {
+                Slog.wtf(TAG, "Unknown job id: " + jobId);
+                synchronized (mSignalsLocked) {
+                    if (signal == mSignalsLocked.get(jobId)) {
+                        mSignalsLocked.remove(jobId);
+                    }
+                }
+                return false;
+            }
             return true;
         } catch (RuntimeException e) {
             Slog.wtf(TAG, "AppSearchMaintenanceService.onStartJob() failed ", e);
@@ -128,6 +199,7 @@ public class AppSearchMaintenanceService extends JobService {
     @CanIgnoreReturnValue
     protected boolean doFullyPersistJobForUser(
             Context context, JobParameters params, int userId, CancellationSignal signal) {
+        boolean wantsReschedule = false;
         try {
             AppSearchManagerService.LocalService service =
                     LocalManagerRegistry.getManager(AppSearchManagerService.LocalService.class);
@@ -144,13 +216,52 @@ public class AppSearchMaintenanceService extends JobService {
             service.doFullyPersistForUser(userId);
         } catch (Throwable t) {
             Log.e(TAG, "Run Daily optimize job failed.", t);
-            jobFinished(params, /* wantsReschedule= */ true);
+            wantsReschedule = true;
             return false;
         } finally {
-            jobFinished(params, /* wantsReschedule= */ false);
+            jobFinished(params, wantsReschedule);
             synchronized (mSignalsLocked) {
-                if (signal == mSignalsLocked.get(userId)) {
-                    mSignalsLocked.remove(userId);
+                int jobId = params.getJobId();
+                if (signal == mSignalsLocked.get(jobId)) {
+                    mSignalsLocked.remove(jobId);
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Triggers maintainAnnIndex job for the given user directly. */
+    @VisibleForTesting
+    @CanIgnoreReturnValue
+    protected boolean doMaintainAnnIndexJobForUser(
+            Context context, JobParameters params, int userId, CancellationSignal signal) {
+        boolean wantsReschedule = false;
+        try {
+            AppSearchManagerService.LocalService service =
+                    LocalManagerRegistry.getManager(AppSearchManagerService.LocalService.class);
+            if (service == null) {
+                Log.e(
+                        TAG,
+                        "Background job failed to trigger maintainAnnIndex because "
+                                + "AppSearchManagerService.LocalService is not available.");
+                // Cancel unnecessary background job if AppSearch local service is not registered
+                cancelMaintainAnnIndexJobIfScheduled(context, userId);
+                return false;
+            }
+            if (!service.doMaintainAnnIndexForUser(userId)) {
+                wantsReschedule = true;
+                return false;
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Run maintainAnnIndex job failed.", t);
+            wantsReschedule = true;
+            return false;
+        } finally {
+            jobFinished(params, wantsReschedule);
+            synchronized (mSignalsLocked) {
+                int jobId = params.getJobId();
+                if (signal == mSignalsLocked.get(jobId)) {
+                    mSignalsLocked.remove(jobId);
                 }
             }
         }
@@ -172,11 +283,12 @@ public class AppSearchMaintenanceService extends JobService {
                                 + ", reason="
                                 + params.getStopReason());
             }
+            int jobId = params.getJobId();
             synchronized (mSignalsLocked) {
-                final CancellationSignal signal = mSignalsLocked.get(userId);
+                final CancellationSignal signal = mSignalsLocked.get(jobId);
                 if (signal != null) {
                     signal.cancel();
-                    mSignalsLocked.remove(userId);
+                    mSignalsLocked.remove(jobId);
                     // We had to stop the job early. Request reschedule.
                     return true;
                 }
@@ -203,6 +315,24 @@ public class AppSearchMaintenanceService extends JobService {
             jobScheduler.cancel(jobId);
             if (LogUtil.DEBUG) {
                 Log.v(TAG, "Canceled job " + jobId + " for user " + userId);
+            }
+        }
+    }
+
+    /**
+     * Cancel maintainAnnIndex job for the given user.
+     *
+     * @param userId The user id for whom the maintainAnnIndex job needs to be cancelled.
+     */
+    public static void cancelMaintainAnnIndexJobIfScheduled(
+            @NonNull Context context, @UserIdInt int userId) {
+        Objects.requireNonNull(context);
+        int jobId = MIN_MAINTAIN_ANN_INDEX_JOB_ID + userId;
+        JobScheduler jobScheduler = context.getSystemService(JobScheduler.class);
+        if (jobScheduler.getPendingJob(jobId) != null) {
+            jobScheduler.cancel(jobId);
+            if (LogUtil.DEBUG) {
+                Log.v(TAG, "Canceled maintainAnnIndex job " + jobId + " for user " + userId);
             }
         }
     }

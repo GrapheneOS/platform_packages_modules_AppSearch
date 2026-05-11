@@ -143,6 +143,8 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
     public static final String KEY_MAX_DOC_COUNT_OPTIMIZE_THRESHOLD =
             "max_doc_count_optimize_threshold";
     public static final String KEY_EMBEDDING_INDEX_NUM_SHARDS = "embedding_index_num_shards";
+    public static final String KEY_MAINTAIN_ANN_INDEX_DELAY_MILLIS =
+            "maintain_ann_index_delay_millis";
 
     /**
      * This config does not need to be cached in FrameworkServiceAppSearchConfig as it is only
@@ -202,6 +204,7 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
         KEY_MAX_BYTES_OPTIMIZE_THRESHOLD,
         KEY_MAX_DOC_COUNT_OPTIMIZE_THRESHOLD,
         KEY_EMBEDDING_INDEX_NUM_SHARDS,
+        KEY_MAINTAIN_ANN_INDEX_DELAY_MILLIS,
     };
 
     // Lock needed for all the operations in this class.
@@ -874,6 +877,15 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
         }
     }
 
+    @Override
+    public long getCachedMaintainAnnIndexDelayMillis() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getLong(
+                    KEY_MAINTAIN_ANN_INDEX_DELAY_MILLIS, defaultMaintainAnnIndexDelayMillis());
+        }
+    }
+
     private void updateCachedValues(DeviceConfig.@NonNull Properties properties) {
         for (String key : properties.getKeyset()) {
             updateCachedValue(key, properties);
@@ -1190,6 +1202,12 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                 synchronized (mLock) {
                     mBundleLocked.putInt(
                             key, properties.getInt(key, DEFAULT_EMBEDDING_INDEX_NUM_SHARDS));
+                }
+                break;
+            case KEY_MAINTAIN_ANN_INDEX_DELAY_MILLIS:
+                synchronized (mLock) {
+                    mBundleLocked.putLong(
+                            key, properties.getLong(key, defaultMaintainAnnIndexDelayMillis()));
                 }
                 break;
             case KEY_BUILD_PROPERTY_EXISTENCE_METADATA_HITS:
