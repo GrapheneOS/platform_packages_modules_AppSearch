@@ -273,17 +273,31 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
     public SetSchemaResultProto setSchemaWithRequestProto(SetSchemaRequestProto setSchemaRequest) {
         byte[] inputRequest = setSchemaRequest.toByteArray();
 
-        byte[] resultData;
-        long getVmStartTimestampMillis = System.currentTimeMillis();
+        byte[] resultData = null;
+        long getVmStartTimestampMillis = SystemClock.elapsedRealtime();
+        long getVmEndTimestampMillis = 0;
+
         try {
             mManager.signalActivityStarts();
-            resultData =
+            IIcingSearchEngine engine =
                     getIcingInstanceAsync()
-                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                            .setSchemaWithRequestProto(inputRequest);
+                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+
+            resultData = engine.setSchemaWithRequestProto(inputRequest);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
-            return SetSchemaResultProto.newBuilder().setStatus(futureGetFailureStatus(e)).build();
+            if (getVmEndTimestampMillis == 0) {
+                getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+            }
+            return SetSchemaResultProto.newBuilder()
+                    .setStatus(futureGetFailureStatus(e))
+                    .setGetVmLatencyMs(
+                            (int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                    .build();
         } catch (OutOfMemoryError e) {
+            if (getVmEndTimestampMillis == 0) {
+                getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+            }
             // TODO: if we are still seeing issue, print VM MemAvailable as well
             Log.w(
                     TAG,
@@ -291,14 +305,21 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                             + inputRequest.length
                             + ", number of schema types in request: "
                             + setSchemaRequest.getSchema().getTypesCount());
-            return SetSchemaResultProto.newBuilder().setStatus(oomExceptionStatus(e)).build();
+            return SetSchemaResultProto.newBuilder()
+                    .setStatus(oomExceptionStatus(e))
+                    .setGetVmLatencyMs(
+                            (int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                    .build();
         } catch (RemoteException e) {
-            return SetSchemaResultProto.newBuilder().setStatus(remoteExceptionStatus(e)).build();
+            return SetSchemaResultProto.newBuilder()
+                    .setStatus(remoteExceptionStatus(e))
+                    .setGetVmLatencyMs(
+                            (int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                    .build();
         } finally {
             mManager.signalActivityEnds();
         }
 
-        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
         SetSchemaResultProto.Builder builder =
                 getResponseProtoBuilderFromRawData(
                         resultData,
@@ -306,7 +327,9 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                         status ->
                                 SetSchemaResultProto.newBuilder()
                                         .setStatus(status));
-        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
+        return builder
+                .setGetVmLatencyMs((int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                .build();
     }
 
     @NonNull
