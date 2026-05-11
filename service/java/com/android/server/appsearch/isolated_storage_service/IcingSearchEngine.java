@@ -886,8 +886,10 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             @NonNull SearchSpecProto searchSpec,
             @NonNull ScoringSpecProto scoringSpec,
             @NonNull ResultSpecProto resultSpec) {
-        byte[] resultData;
-        long getVmStartTimestampMillis;
+        byte[] resultData = null;
+        long getVmStartTimestampMillis = 0;
+        long getVmEndTimestampMillis = 0;
+
         try {
             mManager.signalActivityStarts();
             if (resultSpec.getNumTotalBytesPerPageThreshold()
@@ -905,28 +907,48 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                                 .build();
             }
 
-            getVmStartTimestampMillis = System.currentTimeMillis();
-            resultData =
+            getVmStartTimestampMillis = SystemClock.elapsedRealtime();
+            IIcingSearchEngine engine =
                     getIcingInstanceAsync()
-                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                            .search(
-                                    searchSpec.toByteArray(),
-                                    scoringSpec.toByteArray(),
-                                    resultSpec.toByteArray());
+                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+
+            resultData =
+                    engine.search(
+                            searchSpec.toByteArray(),
+                            scoringSpec.toByteArray(),
+                            resultSpec.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
-            return SearchResultProto.newBuilder().setStatus(futureGetFailureStatus(e)).build();
+            if (getVmEndTimestampMillis == 0) {
+                getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+            }
+            return SearchResultProto.newBuilder()
+                    .setStatus(futureGetFailureStatus(e))
+                    .setGetVmLatencyMs(
+                            (int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                    .build();
         } catch (OutOfMemoryError e) {
+            if (getVmEndTimestampMillis == 0) {
+                getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+            }
             Log.w(TAG, "Got out of memory in search with requested page size="
                     + resultSpec.getNumTotalBytesPerPageThreshold());
             logFreeMemoryInfo(e);
-            return SearchResultProto.newBuilder().setStatus(oomExceptionStatus(e)).build();
+            return SearchResultProto.newBuilder()
+                    .setStatus(oomExceptionStatus(e))
+                    .setGetVmLatencyMs(
+                            (int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                    .build();
         } catch (RemoteException e) {
-            return SearchResultProto.newBuilder().setStatus(remoteExceptionStatus(e)).build();
+            return SearchResultProto.newBuilder()
+                    .setStatus(remoteExceptionStatus(e))
+                    .setGetVmLatencyMs(
+                            (int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                    .build();
         } finally {
             mManager.signalActivityEnds();
         }
 
-        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
         SearchResultProto.Builder builder =
                 getResponseProtoBuilderFromRawData(
                         resultData,
@@ -934,7 +956,9 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                         status ->
                                 SearchResultProto.newBuilder()
                                         .setStatus(status));
-        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
+        return builder
+                .setGetVmLatencyMs((int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                .build();
     }
 
     @NonNull
