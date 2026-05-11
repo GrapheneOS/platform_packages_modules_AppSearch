@@ -669,6 +669,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         BatchGetResultProto.Builder responseBuilderIfLimitReached = null;
 
         int getVmLatencyMillis = 0;
+        long currentGetVmStartTimestampMillis = 0;
         try {
             mManager.signalActivityStarts();
             // TODO(b/401245769) this could be set directly in the caller so we don't need to do
@@ -696,14 +697,17 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                 // requestBuilder is reused for all the batchGet so we need to clear ids here.
                 requestBuilder.clearIds();
 
-                long getVmStartTimestampMillis = System.currentTimeMillis();
-                byte[] resultData =
+                currentGetVmStartTimestampMillis = SystemClock.elapsedRealtime();
+                IIcingSearchEngine engine =
                         getIcingInstanceAsync()
-                                .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                                .batchGet(getResultSpec.toByteArray());
-
+                                .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                long currentGetVmEndTimestampMillis = SystemClock.elapsedRealtime();
                 getVmLatencyMillis +=
-                        (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+                        (int) (currentGetVmEndTimestampMillis - currentGetVmStartTimestampMillis);
+                currentGetVmStartTimestampMillis = 0;
+
+                byte[] resultData = engine.batchGet(getResultSpec.toByteArray());
+
                 BatchGetResultProto.Builder response = getResponseProtoBuilderFromRawData(
                         resultData,
                         BatchGetResultProto.newBuilder(),
@@ -760,6 +764,10 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                 // than the limit set. In this case, we should just exit.
             } while (curIndex < numIdsRequested && prevIndex < curIndex);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            if (currentGetVmStartTimestampMillis != 0) {
+                getVmLatencyMillis +=
+                        (int) (SystemClock.elapsedRealtime() - currentGetVmStartTimestampMillis);
+            }
             return BatchGetResultProto.newBuilder()
                     .setStatus(futureGetFailureStatus(e))
                     .setGetVmLatencyMs(getVmLatencyMillis)
