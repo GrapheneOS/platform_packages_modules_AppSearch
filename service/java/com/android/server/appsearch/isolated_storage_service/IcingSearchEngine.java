@@ -1481,23 +1481,36 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
     @NonNull
     @Override
     public DeleteResultProto delete(@NonNull String namespace, @NonNull String uri) {
-        byte[] resultData;
-        long getVmStartTimestampMillis = System.currentTimeMillis();
+        byte[] resultData = null;
+        long getVmStartTimestampMillis = SystemClock.elapsedRealtime();
+        long getVmEndTimestampMillis = 0;
         try {
             mManager.signalActivityStarts();
-            resultData =
+            IIcingSearchEngine engine =
                     getIcingInstanceAsync()
-                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                            .deleteDoc(namespace, uri);
+                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+
+            resultData = engine.deleteDoc(namespace, uri);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
-            return DeleteResultProto.newBuilder().setStatus(futureGetFailureStatus(e)).build();
+            if (getVmEndTimestampMillis == 0) {
+                getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+            }
+            return DeleteResultProto.newBuilder()
+                    .setStatus(futureGetFailureStatus(e))
+                    .setGetVmLatencyMs(
+                            (int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                    .build();
         } catch (RemoteException e) {
-            return DeleteResultProto.newBuilder().setStatus(remoteExceptionStatus(e)).build();
+            return DeleteResultProto.newBuilder()
+                    .setStatus(remoteExceptionStatus(e))
+                    .setGetVmLatencyMs(
+                            (int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                    .build();
         } finally {
             mManager.signalActivityEnds();
         }
 
-        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
         DeleteResultProto.Builder builder =
                 getResponseProtoBuilderFromRawData(
                         resultData,
@@ -1505,7 +1518,9 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                         status ->
                                 DeleteResultProto.newBuilder()
                                         .setStatus(status));
-        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
+        return builder
+                .setGetVmLatencyMs((int) (getVmEndTimestampMillis - getVmStartTimestampMillis))
+                .build();
     }
 
     @NonNull
