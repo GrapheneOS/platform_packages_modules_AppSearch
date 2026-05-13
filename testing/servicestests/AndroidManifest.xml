@@ -17,9 +17,7 @@
 
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           package="com.android.appsearch.servicestests" >
-    <application
-        android:label="AppSearchServicesTests"
-        android:debuggable="true">
+    <application android:label="AppSearchServicesTests">
         <uses-library android:name="android.test.runner"/>
     </application>
     <instrumentation android:name="androidx.test.runner.AndroidJUnitRunner"
