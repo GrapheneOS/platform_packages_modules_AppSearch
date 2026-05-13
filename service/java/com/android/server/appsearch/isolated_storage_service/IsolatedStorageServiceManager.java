@@ -1363,6 +1363,19 @@ public class IsolatedStorageServiceManager {
         }
     }
 
+    /** Deletes the active VM instance. */
+    public void deleteActiveVm() {
+        synchronized (mLock) {
+            if (mActiveVm != null) {
+                if (mActiveVm.deleteVm()) {
+                    Log.i(TAG, "Deleted the active VM");
+                } else {
+                    Log.e(TAG, "Active VM not deleted");
+                }
+            }
+        }
+    }
+
     /** Deletes the VM used for migration and sets the migration backend to NONE. */
     public void deleteMigrationVm() {
         synchronized (mLock) {
