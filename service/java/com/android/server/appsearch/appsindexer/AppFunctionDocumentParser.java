@@ -45,6 +45,7 @@ public interface AppFunctionDocumentParser {
      * @param serviceName the full name of the service class under which app functions are declared
      *     or {@link AppFunctionStaticMetadata#APPLICATION_LEVEL_SERVICE_NAME} if app functions are
      *     declared on the application level.
+     * @param maxAppFunctions The maximum number of app functions that can be parsed.
      * @return A mapping of document ids to their corresponding {@link AppFunctionStaticMetadata}
      *     objects representing the parsed App Functions. An empty map is returned if there's an
      *     error during parsing.
@@ -54,7 +55,8 @@ public interface AppFunctionDocumentParser {
             @NonNull PackageManager packageManager,
             @NonNull String packageName,
             @NonNull String assetFilePath,
-            @NonNull String serviceName);
+            @NonNull String serviceName,
+            int maxAppFunctions);
 
     /**
      * Parses metadata about App Functions from the given XML parser, using type information from
@@ -77,6 +79,7 @@ public interface AppFunctionDocumentParser {
      * @param serviceName the full name of the service class under which app functions are declared
      *     or {@link AppFunctionStaticMetadata#APPLICATION_LEVEL_SERVICE_NAME} if app functions are
      *     declared on the application level.
+     * @param maxAppFunctions The maximum number of app functions that can be parsed.
      * @return a mapping of document IDs to their corresponding {@link AppFunctionDocument} objects.
      *     The returned document's schema type will match one of the provided schemas. Returns an
      *     empty map if there's an error during parsing or if no `id` tags are found.
@@ -87,5 +90,6 @@ public interface AppFunctionDocumentParser {
             @NonNull String packageName,
             @NonNull XmlPullParser xmlParser,
             @NonNull Map<String, AppSearchSchema> schemas,
-            @NonNull String serviceName);
+            @NonNull String serviceName,
+            int maxAppFunctions);
 }

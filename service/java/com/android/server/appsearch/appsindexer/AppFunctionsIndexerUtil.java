@@ -105,9 +105,9 @@ public class AppFunctionsIndexerUtil {
                     AppsIndexerConfig config,
                     @Nullable Map<String, Map<String, AppSearchSchema>> schemasPerPackage) {
         AppFunctionDocumentParser parser =
-                new AppFunctionDocumentParserImpl(indexerPackageName, config);
+                new AppFunctionDocumentParserImpl(indexerPackageName);
         return buildAppFunctionDocumentsIntoMap(
-                packageManager, packageInfos, parser, schemasPerPackage);
+                packageManager, packageInfos, parser, schemasPerPackage, config);
     }
 
     /**
@@ -207,7 +207,8 @@ public class AppFunctionsIndexerUtil {
                     @NonNull PackageManager packageManager,
                     @NonNull Map<PackageInfo, ResolveInfos> packageInfos,
                     @NonNull AppFunctionDocumentParser parser,
-                    @Nullable Map<String, Map<String, AppSearchSchema>> schemasPerPackage) {
+                    @Nullable Map<String, Map<String, AppSearchSchema>> schemasPerPackage,
+                    @NonNull AppsIndexerConfig config) {
         Objects.requireNonNull(packageManager);
         Objects.requireNonNull(packageInfos);
         Objects.requireNonNull(parser);
@@ -239,37 +240,77 @@ public class AppFunctionsIndexerUtil {
                 packageSchemas = schemasPerPackage.get(packageInfo.packageName);
             }
 
-            Map<String, AppFunctionDocument> packageAppFunctions = new ArrayMap<>();
-
-            List<AppFunctionResolveInfo.AppFunctionXmlInfo> appFunctionXmlInfos =
-                    appFunctionResolveInfo.getAppFunctionXmlInfos(packageManager);
-            for (int i = 0; i < appFunctionXmlInfos.size(); i++) {
-                AppFunctionResolveInfo.AppFunctionXmlInfo appFunctionXmlInfo =
-                        appFunctionXmlInfos.get(i);
-                if (appFunctionXmlInfo.useSchemaForParsing()) {
-                    appFunctionXmlInfo.runWithXmlParser(
-                            packageManager,
-                            xmlParser ->
-                                    packageAppFunctions.putAll(
-                                            parser.parseIntoMapForGivenSchemas(
-                                                    packageManager,
-                                                    packageInfo.packageName,
-                                                    xmlParser,
-                                                    packageSchemas,
-                                                    appFunctionXmlInfo.getServiceName())));
-                } else {
-                    packageAppFunctions.putAll(
-                            parser.parseIntoMap(
-                                    packageManager,
-                                    packageInfo.packageName,
-                                    appFunctionXmlInfo.getXmlFile().getXmlFilePath(),
-                                    appFunctionXmlInfo.getServiceName()));
-                }
+            try {
+                Map<String, AppFunctionDocument> packageAppFunctions =
+                        buildAppFunctionDocumentsForPackage(
+                                packageManager,
+                                packageInfo,
+                                appFunctionResolveInfo,
+                                parser,
+                                packageSchemas,
+                                config);
+                appFunctions.put(packageInfo.packageName, packageAppFunctions);
+            } catch (Exception e) {
+                Log.w(
+                        TAG,
+                        "Failed to parse app functions for "
+                                + packageInfo.packageName
+                                + ". No functions will be parsed for this package.",
+                        e);
             }
-
-            appFunctions.put(packageInfo.packageName, packageAppFunctions);
         }
         return appFunctions;
+    }
+
+    @NonNull
+    private static Map<String, AppFunctionDocument> buildAppFunctionDocumentsForPackage(
+            @NonNull PackageManager packageManager,
+            @NonNull PackageInfo packageInfo,
+            @NonNull AppFunctionResolveInfo appFunctionResolveInfo,
+            @NonNull AppFunctionDocumentParser parser,
+            @NonNull Map<String, AppSearchSchema> packageSchemas,
+            @NonNull AppsIndexerConfig config) {
+        Map<String, AppFunctionDocument> packageAppFunctions = new ArrayMap<>();
+        int maxAppFunctionsRemaining = config.getMaxAppFunctionsPerPackage();
+
+        List<AppFunctionResolveInfo.AppFunctionXmlInfo> appFunctionXmlInfos =
+                appFunctionResolveInfo.getAppFunctionXmlInfos(packageManager);
+        for (int i = 0; i < appFunctionXmlInfos.size(); i++) {
+            AppFunctionResolveInfo.AppFunctionXmlInfo appFunctionXmlInfo =
+                    appFunctionXmlInfos.get(i);
+            Map<String, AppFunctionDocument> parsedFunctions = new ArrayMap<>();
+            int maxAppFunctionsForParser =
+                    Flags.enableAppFunctionsPackageLevelLimit()
+                            ? maxAppFunctionsRemaining
+                            : config.getMaxAppFunctionsPerPackage();
+            if (appFunctionXmlInfo.useSchemaForParsing()) {
+                appFunctionXmlInfo.runWithXmlParser(
+                        packageManager,
+                        xmlParser ->
+                                parsedFunctions.putAll(
+                                        parser.parseIntoMapForGivenSchemas(
+                                                packageManager,
+                                                packageInfo.packageName,
+                                                xmlParser,
+                                                packageSchemas,
+                                                appFunctionXmlInfo.getServiceName(),
+                                                maxAppFunctionsForParser)));
+            } else {
+                parsedFunctions.putAll(
+                        parser.parseIntoMap(
+                                packageManager,
+                                packageInfo.packageName,
+                                appFunctionXmlInfo.getXmlFile().getXmlFilePath(),
+                                appFunctionXmlInfo.getServiceName(),
+                                maxAppFunctionsForParser));
+            }
+
+            if (Flags.enableAppFunctionsPackageLevelLimit()) {
+                maxAppFunctionsRemaining -= parsedFunctions.size();
+            }
+            packageAppFunctions.putAll(parsedFunctions);
+        }
+        return packageAppFunctions;
     }
 
     @Nullable

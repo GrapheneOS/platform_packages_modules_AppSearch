@@ -57,17 +57,12 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
     private static final String SNAKE_CASE_SEPARATOR = "_";
 
     @NonNull private final String mIndexerPackageName;
-    private final int mMaxAppFunctions;
-
     /**
      * @param indexerPackageName the name of the package performing the indexing. This should be the
      *     same as the package running the apps indexer.
-     * @param config the app indexer config used to enforce various limits during parsing.
      */
-    public AppFunctionDocumentParserImpl(
-            @NonNull String indexerPackageName, AppsIndexerConfig config) {
+    public AppFunctionDocumentParserImpl(@NonNull String indexerPackageName) {
         mIndexerPackageName = Objects.requireNonNull(indexerPackageName);
-        mMaxAppFunctions = config.getMaxAppFunctionsPerPackage();
     }
 
     @NonNull
@@ -76,7 +71,8 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
             @NonNull PackageManager packageManager,
             @NonNull String packageName,
             @NonNull String assetFilePath,
-            @NonNull String serviceName) {
+            @NonNull String serviceName,
+            int maxAppFunctions) {
         Objects.requireNonNull(packageManager);
         Objects.requireNonNull(packageName);
         Objects.requireNonNull(assetFilePath);
@@ -89,8 +85,10 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
                     packageManager.getResourcesForApplication(packageName).getAssets();
             try (InputStreamReader isr = new InputStreamReader(assetManager.open(assetFilePath))) {
                 parser.setInput(isr);
-                return parseAppFunctionsIntoMap(parser, packageName, serviceName);
+                return parseAppFunctionsIntoMap(parser, packageName, serviceName, maxAppFunctions);
             }
+        } catch (AppFunctionLimitExceededException ex) {
+            throw ex;
         } catch (Exception ex) {
             // The code parses an XML file from another app's assets, using a broad try-catch to
             // handle potential errors since the XML structure might be unpredictable.
@@ -112,7 +110,10 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
      */
     @NonNull
     private Map<String, AppFunctionStaticMetadata> parseAppFunctionsIntoMap(
-            @NonNull XmlPullParser parser, @NonNull String packageName, @NonNull String serviceName)
+            @NonNull XmlPullParser parser,
+            @NonNull String packageName,
+            @NonNull String serviceName,
+            int maxAppFunctions)
             throws XmlPullParserException, IOException {
         Map<String, AppFunctionStaticMetadata> appFunctions = new ArrayMap<>();
 
@@ -124,9 +125,16 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
                 AppFunctionStaticMetadata appFunction =
                         parseAppFunction(parser, packageName, serviceName);
                 appFunctions.put(appFunction.getId(), appFunction);
-                if (appFunctions.size() >= mMaxAppFunctions) {
-                    Log.d(TAG, "Exceeding the max number of app functions: " + packageName);
+                if (!Flags.enableAppFunctionsPackageLevelLimit()
+                        && appFunctions.size() >= maxAppFunctions) {
+                    if (LogUtil.DEBUG) {
+                        Log.d(TAG, "Exceeding the max number of app functions: " + packageName);
+                    }
                     return appFunctions;
+                } else if (Flags.enableAppFunctionsPackageLevelLimit()
+                        && appFunctions.size() > maxAppFunctions) {
+                    throw new AppFunctionLimitExceededException(
+                            "Exceeding the max number of app functions: " + packageName);
                 }
             }
             eventType = parser.next();
@@ -224,14 +232,17 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
             @NonNull String packageName,
             @NonNull XmlPullParser xmlPullParser,
             @NonNull Map<String, AppSearchSchema> schemas,
-            @NonNull String serviceName) {
+            @NonNull String serviceName,
+            int maxAppFunctions) {
         Objects.requireNonNull(packageName);
         Objects.requireNonNull(xmlPullParser);
         Objects.requireNonNull(schemas);
         Objects.requireNonNull(serviceName);
         try {
             return parseAppFunctionsIntoMapForGivenSchemas(
-                    xmlPullParser, packageName, schemas, serviceName);
+                    xmlPullParser, packageName, schemas, serviceName, maxAppFunctions);
+        } catch (AppFunctionLimitExceededException ex) {
+            throw ex;
         } catch (Exception ex) {
             // The code parses an XML file from another app's assets, using a broad try-catch to
             // handle potential errors since the XML structure might be unpredictable.
@@ -245,7 +256,8 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
             @NonNull XmlPullParser parser,
             @NonNull String packageName,
             @NonNull Map<String, AppSearchSchema> schemas,
-            @NonNull String serviceName)
+            @NonNull String serviceName,
+            int maxAppFunctions)
             throws XmlPullParserException, IOException {
         Objects.requireNonNull(parser);
         Objects.requireNonNull(packageName);
@@ -282,11 +294,16 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
 
                 AppFunctionDocument appFunctionDocument = appFnDocBuilder.build();
                 appFnMetadatas.put(appFunctionDocument.getId(), appFunctionDocument);
-                if (appFnMetadatas.size() >= mMaxAppFunctions) {
+                if (!Flags.enableAppFunctionsPackageLevelLimit()
+                        && appFnMetadatas.size() >= maxAppFunctions) {
                     if (LogUtil.DEBUG) {
                         Log.d(TAG, "Exceeding the max number of app functions: " + packageName);
                     }
                     return appFnMetadatas;
+                } else if (Flags.enableAppFunctionsPackageLevelLimit()
+                        && appFnMetadatas.size() > maxAppFunctions) {
+                    throw new AppFunctionLimitExceededException(
+                            "Exceeding the max number of app functions: " + packageName);
                 }
             }
             eventType = parser.next();
