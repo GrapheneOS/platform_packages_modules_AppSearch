@@ -900,3 +900,14 @@ flag {
     description: "Enables embedding approximate nearest neighbor"
     bug: "448886757"
 }
+
+
+flag {
+    name: "enable_app_functions_package_level_limit"
+    namespace: "appsearch"
+    description: "Enforces max app functions limit at package level across all XML resources."
+    bug: "507799764"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}

@@ -22,6 +22,7 @@ import static com.google.common.truth.Truth.assertThat;
 
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.Mockito.when;
+import static org.junit.Assert.assertThrows;
 
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.GenericDocument;
@@ -32,6 +33,7 @@ import android.os.Build;
 import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.platform.test.flag.junit.CheckFlagsRule;
 import android.platform.test.flag.junit.DeviceFlagsValueProvider;
+import android.platform.test.annotations.RequiresFlagsDisabled;
 
 import com.android.appsearch.flags.Flags;
 import androidx.annotation.NonNull;
@@ -115,9 +117,7 @@ public class AppFunctionDocumentParserImplTest {
 
     @Before
     public void setUp() throws Exception {
-        mParser =
-                new AppFunctionDocumentParserImpl(
-                        TEST_INDEXER_PACKAGE_NAME, new TestAppsIndexerConfig());
+        mParser = new AppFunctionDocumentParserImpl(TEST_INDEXER_PACKAGE_NAME);
 
         when(mPackageManager.getResourcesForApplication(TEST_PACKAGE_NAME)).thenReturn(mResources);
         when(mResources.getAssets()).thenReturn(mAssetManager);
@@ -146,7 +146,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(1);
         GenericDocument actualAppFunction =
@@ -161,7 +161,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(1);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
@@ -193,7 +193,8 @@ public class AppFunctionDocumentParserImplTest {
                         TEST_PACKAGE_NAME,
                         xmlPullParser,
                         TEST_SCHEMAS,
-                        testXmlService);
+                        testXmlService,
+                        500);
 
         assertThat(appFunctions).hasSize(1);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
@@ -231,7 +232,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(2);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print1");
@@ -257,7 +258,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).isEmpty();
     }
@@ -279,23 +280,16 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).isEmpty();
     }
 
     @Test
+    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_APP_FUNCTIONS_PACKAGE_LEVEL_LIMIT)
     public void parseIntoMapForGivenSchemas_exceedMaxNumAppFunctions_parsesOnlyMaxNumAppFunctions()
             throws Exception {
-        mParser =
-                new AppFunctionDocumentParserImpl(
-                        TEST_INDEXER_PACKAGE_NAME,
-                        new TestAppsIndexerConfig() {
-                            @Override
-                            public int getMaxAppFunctionsPerPackage() {
-                                return 2;
-                            }
-                        });
+        mParser = new AppFunctionDocumentParserImpl(TEST_INDEXER_PACKAGE_NAME);
         XmlPullParser xmlPullParser =
                 getXmlPullParser(
                         "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
@@ -322,11 +316,82 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 2);
 
         assertThat(appFunctions).hasSize(2);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print1");
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print2");
+    }
+
+    @Test
+    public void parseIntoMapForGivenSchemas_exactlyAtLimit_works() throws Exception {
+        mParser = new AppFunctionDocumentParserImpl(TEST_INDEXER_PACKAGE_NAME);
+        XmlPullParser xmlPullParser =
+                getXmlPullParser(
+                        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                                + "<appfunctions>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print1</id>\n"
+                                + "    <functionId>com.example.utils#print1</functionId>\n"
+                                + "    <enabledByDefault>true</enabledByDefault>\n"
+                                + "    <schemaVersion>10</schemaVersion>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print2</id>\n"
+                                + "    <functionId>com.example.utils#print2</functionId>\n"
+                                + "    <enabledByDefault>true</enabledByDefault>\n"
+                                + "    <schemaVersion>10</schemaVersion>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "</appfunctions>");
+
+        Map<String, AppFunctionDocument> appFunctions =
+                mParser.parseIntoMapForGivenSchemas(
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 2);
+
+        assertThat(appFunctions).hasSize(2);
+        assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print1");
+        assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print2");
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APP_FUNCTIONS_PACKAGE_LEVEL_LIMIT)
+    public void parseIntoMapForGivenSchemas_exceedMaxNumAppFunctions_throwsException()
+            throws Exception {
+        mParser = new AppFunctionDocumentParserImpl(TEST_INDEXER_PACKAGE_NAME);
+        XmlPullParser xmlPullParser =
+                getXmlPullParser(
+                        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                                + "<appfunctions>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print1</id>\n"
+                                + "    <functionId>com.example.utils#print1</functionId>\n"
+                                + "    <enabledByDefault>true</enabledByDefault>\n"
+                                + "    <schemaVersion>10</schemaVersion>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print2</id>\n"
+                                + "    <functionId>com.example.utils#print2</functionId>\n"
+                                + "    <enabledByDefault>true</enabledByDefault>\n"
+                                + "    <schemaVersion>10</schemaVersion>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print3</id>\n"
+                                + "    <functionId>com.example.utils#print3</functionId>\n"
+                                + "    <enabledByDefault>true</enabledByDefault>\n"
+                                + "    <schemaVersion>10</schemaVersion>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "</appfunctions>");
+
+        assertThrows(
+                AppFunctionLimitExceededException.class,
+                () ->
+                        mParser.parseIntoMapForGivenSchemas(
+                                mPackageManager,
+                                TEST_PACKAGE_NAME,
+                                xmlPullParser,
+                                TEST_SCHEMAS,
+                                "",
+                                2));
     }
 
     @Test
@@ -349,7 +414,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(1);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
@@ -391,7 +456,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(1);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
@@ -430,7 +495,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(2);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
@@ -465,7 +530,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).isEmpty();
     }
@@ -496,7 +561,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(1);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
@@ -533,7 +598,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(1);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
@@ -576,7 +641,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "");
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(2);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
@@ -626,7 +691,8 @@ public class AppFunctionDocumentParserImplTest {
                         TEST_PACKAGE_NAME,
                         xmlPullParser,
                         testSchemas,
-                        "correct.service.Name");
+                        "correct.service.Name",
+                        500);
 
         assertThat(appFunctions).isEmpty();
     }
@@ -667,7 +733,8 @@ public class AppFunctionDocumentParserImplTest {
                         TEST_PACKAGE_NAME,
                         xmlPullParser,
                         testSchemas,
-                        "service.Name");
+                        "service.Name",
+                        500);
 
         assertThat(appFunctions).isEmpty();
     }
