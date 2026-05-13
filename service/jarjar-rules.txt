@@ -29,6 +29,3 @@ rule android.app.appfunctions.flags.Flags com.android.server.appsearch.appfuncti
 rule android.app.privatecompute.flags.*FeatureFlags* com.android.server.appsearch.privatecompute.flags.@1FeatureFlags@2
 rule android.app.privatecompute.flags.FeatureFlags* com.android.server.appsearch.privatecompute.flags.FeatureFlags@1
 rule android.app.privatecompute.flags.Flags com.android.server.appsearch.privatecompute.flags.Flags
-
-# Packages from modules-utils
-rule com.android.modules.utils.** com.android.server.appsearch.modules.utils.@1
