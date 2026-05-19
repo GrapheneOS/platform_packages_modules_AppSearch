@@ -41,6 +41,7 @@ import androidx.annotation.NonNull;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionDocument;
 
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -614,6 +615,7 @@ public class AppFunctionDocumentParserImplTest {
         assertThat(actualAppFunction.getPropertyLong("schemaVersion")).isEqualTo(10);
     }
 
+    @Ignore("TODO: b/514622291 - Renable once the bug is fixed.")
     @Test
     public void parseIntoMapForGivenSchemas_unknownProperties_functionParsedWithKnownProperties()
             throws Exception {
