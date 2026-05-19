@@ -886,9 +886,15 @@ public class AppSearchManagerService extends SystemService {
                     // TODO(b/448886757): Let Icing indicate whether the embedding index requires
                     // running K-means in the response. If not required, do not schedule this job.
                     if (Flags.enableEmbeddingApproximateNearestNeighbor()) {
-                        long delayMillis = mAppSearchConfig.getCachedMaintainAnnIndexDelayMillis();
-                        AppSearchMaintenanceService.scheduleMaintainAnnIndexJob(
-                                mContext, targetUser.getIdentifier(), delayMillis);
+                        try {
+                            long delayMillis =
+                                    mAppSearchConfig.getCachedMaintainAnnIndexDelayMillis();
+                            AppSearchMaintenanceService.scheduleMaintainAnnIndexJob(
+                                    mContext, targetUser.getIdentifier(), delayMillis);
+                        } catch (RuntimeException e) {
+                            Log.e(TAG, "Unable to schedule maintainAnnIndex job for user "
+                                    + targetUser.getIdentifier(), e);
+                        }
                     }
 
                     setSchemaStatsBuilder
@@ -1404,9 +1410,15 @@ public class AppSearchManagerService extends SystemService {
                     // TODO(b/448886757): Let Icing indicate whether the embedding index requires
                     // running K-means in the response. If not required, do not schedule this job.
                     if (Flags.enableEmbeddingApproximateNearestNeighbor()) {
-                        long delayMillis = mAppSearchConfig.getCachedMaintainAnnIndexDelayMillis();
-                        AppSearchMaintenanceService.scheduleMaintainAnnIndexJob(
-                                mContext, targetUser.getIdentifier(), delayMillis);
+                        try {
+                            long delayMillis =
+                                    mAppSearchConfig.getCachedMaintainAnnIndexDelayMillis();
+                            AppSearchMaintenanceService.scheduleMaintainAnnIndexJob(
+                                    mContext, targetUser.getIdentifier(), delayMillis);
+                        } catch (RuntimeException e) {
+                            Log.e(TAG, "Unable to schedule maintainAnnIndex job for user "
+                                    + targetUser.getIdentifier(), e);
+                        }
                     }
 
                     invokeCallbackOnResult(
