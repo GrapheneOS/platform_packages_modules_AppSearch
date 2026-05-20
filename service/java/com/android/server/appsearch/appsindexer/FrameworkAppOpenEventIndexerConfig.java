@@ -37,8 +37,6 @@ public class FrameworkAppOpenEventIndexerConfig implements AppOpenEventIndexerCo
             "app_open_event_indexer_paginated_read_enabled";
     static final String KEY_APP_OPEN_EVENT_PAGINATION_INTERVAL_MILLIS =
             "app_open_event_indexer_paginated_read_interval_millis";
-    static final String KEY_APP_OPEN_EVENT_INDEXER_STATS_LOGGING_ENABLED =
-            "app_open_event_indexer_stats_logging_enabled";
     static final String KEY_APP_OPEN_EVENT_INDEXER_STATS_LOGGING_SAMPLING_RATE =
             "app_open_event_indexer_stats_logging_sampling_rate";
 
@@ -80,14 +78,6 @@ public class FrameworkAppOpenEventIndexerConfig implements AppOpenEventIndexerCo
                 DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_APP_OPEN_EVENT_PAGINATION_INTERVAL_MILLIS,
                 DEFAULT_APP_OPEN_EVENT_PAGINATION_INTERVAL_MS);
-    }
-
-    @Override
-    public boolean isLoggingEnabled() {
-        return DeviceConfig.getBoolean(
-                DeviceConfig.NAMESPACE_APPSEARCH,
-                KEY_APP_OPEN_EVENT_INDEXER_STATS_LOGGING_ENABLED,
-                DEFAULT_APP_OPEN_EVENT_INDEXER_STATS_LOGGING_ENABLED);
     }
 
     @Override
