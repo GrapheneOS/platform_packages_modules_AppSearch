@@ -34,6 +34,8 @@ import com.google.protobuf.ByteString;
 
 import org.jspecify.annotations.NonNull;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -250,11 +252,29 @@ public final class GenericDocumentToProtoConverter {
             PropertyProto.@NonNull VectorProto vectorProto) {
         Objects.requireNonNull(vectorProto);
 
-        float[] values = new float[vectorProto.getValuesCount()];
-        for (int i = 0; i < vectorProto.getValuesCount(); i++) {
-            values[i] = vectorProto.getValues(i);
+        if (vectorProto.getValuesCount() > 0) {
+            float[] values = new float[vectorProto.getValuesCount()];
+            for (int i = 0; i < vectorProto.getValuesCount(); i++) {
+                values[i] = vectorProto.getValues(i);
+            }
+            return new EmbeddingVector(values, vectorProto.getModelSignature());
+        } else {
+            // Directly get the packed byte array
+            byte[] packedBytes = vectorProto.getQuantizedValues().toByteArray();
+
+            // Unpack to create QuantizedData
+            ByteBuffer buffer = ByteBuffer.wrap(packedBytes).order(ByteOrder.LITTLE_ENDIAN);
+            float minValue = buffer.getFloat();
+            float scale = buffer.getFloat();
+            byte[] quantizedValues = new byte[packedBytes.length - 8];
+            buffer.get(quantizedValues);
+
+            // Construct the vector directly with the QuantizedData object.
+            return new EmbeddingVector(
+                    /* values= */ null,
+                    vectorProto.getModelSignature(),
+                    new EmbeddingVector.QuantizedData(minValue, scale, quantizedValues));
         }
-        return new EmbeddingVector(values, vectorProto.getModelSignature());
     }
 
     /** Converts an {@link EmbeddingVector} into a {@link PropertyProto.VectorProto}. */
@@ -263,10 +283,17 @@ public final class GenericDocumentToProtoConverter {
         Objects.requireNonNull(embedding);
 
         PropertyProto.VectorProto.Builder builder = PropertyProto.VectorProto.newBuilder();
-        for (int i = 0; i < embedding.getValues().length; i++) {
-            builder.addValues(embedding.getValues()[i]);
+        builder.setModelSignature(embedding.getModelSignature());
+
+        if (embedding.getQuantizedData() != null) {
+            builder.setQuantizedValues(
+                    ByteString.copyFrom(embedding.getQuantizedData().getPackedBytes()));
+        } else {
+            for (int i = 0; i < embedding.getValues().length; i++) {
+                builder.addValues(embedding.getValues()[i]);
+            }
         }
-        return builder.setModelSignature(embedding.getModelSignature()).build();
+        return builder.build();
     }
 
     private static void setEmptyProperty(

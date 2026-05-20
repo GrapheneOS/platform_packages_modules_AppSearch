@@ -911,3 +911,11 @@ flag {
         purpose: PURPOSE_BUGFIX
     }
 }
+
+flag {
+    name: "enable_embedding_pre_quantized_data"
+    is_exported: true
+    namespace: "appsearch"
+    description: "Enables embedding pre-quantized data"
+    bug: "515098538"
+}
