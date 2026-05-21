@@ -39,6 +39,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
@@ -67,8 +68,6 @@ import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.AppSearchSchema.LongPropertyConfig;
 import android.app.appsearch.AppSearchSchema.PropertyConfig;
 import android.app.appsearch.AppSearchSchema.StringPropertyConfig;
-import android.app.job.JobInfo;
-import android.app.job.JobScheduler;
 import android.app.appsearch.FrameworkAppSearchEnvironment;
 import android.app.appsearch.GenericDocument;
 import android.app.appsearch.GetByDocumentIdRequest;
@@ -113,6 +112,8 @@ import android.app.appsearch.observer.ObserverSpec;
 import android.app.appsearch.safeparcel.GenericDocumentParcel;
 import android.app.appsearch.stats.SchemaMigrationStats;
 import android.app.appsearch.testutil.AppSearchTestUtils;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
 import android.app.role.RoleManager;
 import android.app.test.TestAlarmManager;
 import android.content.AttributionSource;
@@ -168,8 +169,6 @@ import org.junit.Test;
 import org.junit.rules.RuleChain;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.ArgumentCaptor;
-
-import static org.mockito.ArgumentMatchers.argThat;
 
 import java.io.File;
 import java.io.FileDescriptor;
@@ -1773,9 +1772,10 @@ public class AppSearchManagerServiceTest {
         assertThat(callback1.get()).isNull();
         // Verify handle expired documents alarm was reset with the desired timestamp.
         verify(mAlarmManager.getAlarmManager(), times(1))
-                .set(
+                .setWindow(
                         eq(AlarmManager.RTC),
                         eq(currentTimeMillis + 50000),
+                        anyLong(),
                         eq("handleExpiredDocumentsAlarm_user" + mUserHandle.getIdentifier()),
                         any(AlarmManager.OnAlarmListener.class),
                         any(Handler.class));
@@ -1806,8 +1806,9 @@ public class AppSearchManagerServiceTest {
         verify(mAlarmManager.getAlarmManager(), never())
                 .cancel(any(AlarmManager.OnAlarmListener.class));
         verify(mAlarmManager.getAlarmManager(), never())
-                .set(
+                .setWindow(
                         anyInt(),
+                        anyLong(),
                         anyLong(),
                         anyString(),
                         any(AlarmManager.OnAlarmListener.class),
@@ -1839,9 +1840,10 @@ public class AppSearchManagerServiceTest {
         verify(mAlarmManager.getAlarmManager(), times(1))
                 .cancel(any(AlarmManager.OnAlarmListener.class));
         verify(mAlarmManager.getAlarmManager(), times(1))
-                .set(
+                .setWindow(
                         eq(AlarmManager.RTC),
                         eq(currentTimeMillis + 20000),
+                        anyLong(),
                         eq("handleExpiredDocumentsAlarm_user" + mUserHandle.getIdentifier()),
                         any(AlarmManager.OnAlarmListener.class),
                         any(Handler.class));

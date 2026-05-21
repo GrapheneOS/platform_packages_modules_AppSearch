@@ -40,6 +40,11 @@ import java.util.Objects;
 public class HandleExpiredDocumentsAlarmListener implements AlarmManager.OnAlarmListener {
     private static final String TAG = "AppSearchHandleExpDocAL";
 
+    // The default length of alarm delivery time window, 10 minutes.
+    // For example, if scheduling an alarm at t with window length w, then the alarm is guaranteed
+    // to fire between time window [t, t + w].
+    private static final long DEFAULT_ALARM_DELIVERY_WINDOW_LENGTH_MILLIS = 10 * 60 * 1000;
+
     @NonNull private final AlarmManager mAlarmManager;
     @NonNull private final Handler mHandler;
 
@@ -105,9 +110,10 @@ public class HandleExpiredDocumentsAlarmListener implements AlarmManager.OnAlarm
             }
 
             mTriggerAtMillis = triggerAtMillis;
-            mAlarmManager.set(
+            mAlarmManager.setWindow(
                     AlarmManager.RTC,
                     triggerAtMillis,
+                    DEFAULT_ALARM_DELIVERY_WINDOW_LENGTH_MILLIS,
                     /* tag= */ "handleExpiredDocumentsAlarm_user" + mUserHandle.getIdentifier(),
                     this,
                     mHandler);

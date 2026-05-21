@@ -281,8 +281,9 @@ public class AppSearchUserInstanceManagerTest {
         verify(mAlarmManager.getAlarmManager(), never())
                 .cancel(any(AlarmManager.OnAlarmListener.class));
         verify(mAlarmManager.getAlarmManager(), times(1))
-                .set(
+                .setWindow(
                         eq(AlarmManager.RTC),
+                        anyLong(),
                         anyLong(),
                         eq("handleExpiredDocumentsAlarm_user" + mUserHandle.getIdentifier()),
                         any(AlarmManager.OnAlarmListener.class),
