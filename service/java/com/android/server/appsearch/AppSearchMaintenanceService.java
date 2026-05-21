@@ -37,10 +37,13 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.LocalManagerRegistry;
 
 import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 public class AppSearchMaintenanceService extends JobService {
     private static final String TAG = "AppSearchMaintenanceSer";
 
+    private static final Executor EXECUTOR = Executors.newSingleThreadExecutor();
     private static final String EXTRA_USER_ID = "user_id";
 
     /**
@@ -175,9 +178,9 @@ public class AppSearchMaintenanceService extends JobService {
             }
 
             if (isMaintainAnnIndexJob(jobId)) {
-                doMaintainAnnIndexJobForUser(this, params, userId, signal);
+                EXECUTOR.execute(() -> doMaintainAnnIndexJobForUser(this, params, userId, signal));
             } else if (isFullyPersistJob(jobId)) {
-                doFullyPersistJobForUser(this, params, userId, signal);
+                EXECUTOR.execute(() -> doFullyPersistJobForUser(this, params, userId, signal));
             } else {
                 Slog.wtf(TAG, "Unknown job id: " + jobId);
                 synchronized (mSignalsLocked) {

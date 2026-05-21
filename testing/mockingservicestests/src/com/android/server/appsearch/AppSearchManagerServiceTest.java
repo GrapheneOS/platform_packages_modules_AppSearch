@@ -67,6 +67,7 @@ import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.AppSearchSchema.LongPropertyConfig;
 import android.app.appsearch.AppSearchSchema.PropertyConfig;
 import android.app.appsearch.AppSearchSchema.StringPropertyConfig;
+import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
 import android.app.appsearch.FrameworkAppSearchEnvironment;
 import android.app.appsearch.GenericDocument;
@@ -168,6 +169,8 @@ import org.junit.rules.RuleChain;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.ArgumentCaptor;
 
+import static org.mockito.ArgumentMatchers.argThat;
+
 import java.io.File;
 import java.io.FileDescriptor;
 import java.util.ArrayList;
@@ -190,6 +193,7 @@ public class AppSearchManagerServiceTest {
     private final RoleManager mRoleManager = mock(RoleManager.class);
     private final DevicePolicyManager mDevicePolicyManager = mock(DevicePolicyManager.class);
     private TestAlarmManager mAlarmManager;
+    private final JobScheduler mMockJobScheduler = mock(JobScheduler.class);
 
     @Rule public final RuleChain mRuleChain = AppSearchTestUtils.createCommonTestRules();
 
@@ -226,6 +230,7 @@ public class AppSearchManagerServiceTest {
                         mRoleManager,
                         mDevicePolicyManager,
                         mAlarmManager.getAlarmManager(),
+                        mMockJobScheduler,
                         isIsolatedStorageAvailable);
 
         // Set a test environment that provides a temporary folder for AppSearch
@@ -1682,6 +1687,7 @@ public class AppSearchManagerServiceTest {
                         mRoleManager,
                         mDevicePolicyManager,
                         mAlarmManager.getAlarmManager(),
+                        mMockJobScheduler,
                         /* isIsolatedStorageAvailable= */ true);
         assertThrows(
                 AppSearchException.class,
@@ -1869,16 +1875,17 @@ public class AppSearchManagerServiceTest {
         // No error.
         assertThat(callback1.get()).isNull();
 
-        JobScheduler jobScheduler = mContext.getSystemService(JobScheduler.class);
         int expectedJobId = AppSearchMaintenanceService.MIN_MAINTAIN_ANN_INDEX_JOB_ID
                 + mUserHandle.getIdentifier();
-        android.app.job.JobInfo pendingJob = jobScheduler.getPendingJob(expectedJobId);
+        long expectedLatency =
+                ((ServiceAppSearchConfig) mUserInstance.getAppSearchImpl().getConfig())
+                        .getCachedMaintainAnnIndexDelayMillis();
 
         // Verify maintain ann index job was scheduled.
-        assertThat(pendingJob).isNotNull();
-        assertThat(pendingJob.getMinLatencyMillis()).isEqualTo(
-                ((ServiceAppSearchConfig) mUserInstance.getAppSearchImpl().getConfig())
-                        .getCachedMaintainAnnIndexDelayMillis());
+        verify(mMockJobScheduler, timeout(5000)).schedule(
+                argThat((JobInfo jobInfo) ->
+                        jobInfo.getId() == expectedJobId
+                                && jobInfo.getMinLatencyMillis() == expectedLatency));
     }
 
     @RequiresFlagsEnabled(Flags.FLAG_ENABLE_EMBEDDING_APPROXIMATE_NEAREST_NEIGHBOR)
@@ -1901,16 +1908,17 @@ public class AppSearchManagerServiceTest {
 
         assertThat(callback.get().getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
 
-        JobScheduler jobScheduler = mContext.getSystemService(JobScheduler.class);
         int expectedJobId = AppSearchMaintenanceService.MIN_MAINTAIN_ANN_INDEX_JOB_ID
                 + mUserHandle.getIdentifier();
-        android.app.job.JobInfo pendingJob = jobScheduler.getPendingJob(expectedJobId);
+        long expectedLatency =
+                ((ServiceAppSearchConfig) mUserInstance.getAppSearchImpl().getConfig())
+                        .getCachedMaintainAnnIndexDelayMillis();
 
         // Verify maintain ann index job was scheduled.
-        assertThat(pendingJob).isNotNull();
-        assertThat(pendingJob.getMinLatencyMillis()).isEqualTo(
-                ((ServiceAppSearchConfig) mUserInstance.getAppSearchImpl().getConfig())
-                        .getCachedMaintainAnnIndexDelayMillis());
+        verify(mMockJobScheduler, timeout(5000)).schedule(
+                argThat((JobInfo jobInfo) ->
+                        jobInfo.getId() == expectedJobId
+                                && jobInfo.getMinLatencyMillis() == expectedLatency));
     }
 
     @RequiresFlagsEnabled(Flags.FLAG_ENABLE_SEPARATE_READ_WRITE_EXECUTORS)
@@ -2526,6 +2534,7 @@ public class AppSearchManagerServiceTest {
         private final RoleManager mRoleManager;
         private final DevicePolicyManager mDevicePolicyManager;
         private final AlarmManager mAlarmManager;
+        private final JobScheduler mJobScheduler;
         private final boolean isIsolatedStorageAvailable;
 
         @Nullable private PackageManager mPackageManager;
@@ -2536,11 +2545,13 @@ public class AppSearchManagerServiceTest {
                 RoleManager roleManager,
                 DevicePolicyManager devicePolicyManager,
                 AlarmManager alarmManager,
+                JobScheduler jobScheduler,
                 boolean isIsolatedStorageAvailable) {
             super(base);
             mRoleManager = roleManager;
             mDevicePolicyManager = devicePolicyManager;
             mAlarmManager = alarmManager;
+            mJobScheduler = jobScheduler;
             this.isIsolatedStorageAvailable = isIsolatedStorageAvailable;
         }
 
@@ -2584,6 +2595,9 @@ public class AppSearchManagerServiceTest {
         @Nullable
         @Override
         public Object getSystemService(String name) {
+            if (Context.JOB_SCHEDULER_SERVICE.equals(name)) {
+                return mJobScheduler;
+            }
             if (Context.ROLE_SERVICE.equals(name)) {
                 return mRoleManager;
             }
