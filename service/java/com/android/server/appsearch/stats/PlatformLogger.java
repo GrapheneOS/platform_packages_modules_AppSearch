@@ -53,6 +53,8 @@ import com.android.server.appsearch.util.ApiCallRecord;
 import com.android.server.appsearch.util.PackageUtil;
 import com.android.server.appsearch.util.StatsUtil;
 
+import com.google.android.icing.proto.IcingApiCallType;
+
 import java.io.UnsupportedEncodingException;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
@@ -862,7 +864,15 @@ public class PlatformLogger implements InternalAppSearchLogger {
                 stats.getJavaLockAcquisitionLatencyMillis(), // 28
                 stats.getGetVmLatencyMillis(), // 29
                 stats.getNumIcingCalls(), // 30
-                stats.getNativeSchemaProtoByteSize()); // 31
+                stats.getNativeSchemaProtoByteSize(), // 31
+                stats.getNativeFailureStageCode().getNumber(), // 32
+                stats.getNativeIcuSegmenterCreationStatusCode(), // 33
+                stats.getNativeIcuNormalizerCreationStatusCode(), // 34
+                stats.getNativeLastPersistType().getNumber(), // 35
+                convertCallTypesToArray(stats.getNativeAfterLastPersistFullCallTypes()), // 36
+                convertCallTypesToArray(stats.getNativeAfterLastPersistRecoveryProofCallTypes()),
+                // 37
+                convertCallTypesToArray(stats.getNativeAfterLastPersistLiteCallTypes())); // 38
     }
 
     @GuardedBy("mLock")
@@ -1270,6 +1280,15 @@ public class PlatformLogger implements InternalAppSearchLogger {
             default:
                 return mConfig.getCachedSamplingIntervalDefault();
         }
+    }
+
+    @NonNull
+    private int[] convertCallTypesToArray(@NonNull List<IcingApiCallType.Code> callTypes) {
+        int[] callTypesArray = new int[callTypes.size()];
+        for (int i = 0; i < callTypes.size(); ++i) {
+            callTypesArray[i] = callTypes.get(i).getNumber();
+        }
+        return callTypesArray;
     }
 
     //
