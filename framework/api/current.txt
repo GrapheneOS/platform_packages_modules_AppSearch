@@ -275,12 +275,25 @@ package android.app.appsearch {
   }
 
   public final class EmbeddingVector implements android.os.Parcelable {
+    ctor @FlaggedApi("com.android.appsearch.flags.enable_embedding_pre_quantized_data") public EmbeddingVector(@NonNull android.app.appsearch.EmbeddingVector.QuantizedData, @NonNull String);
     ctor public EmbeddingVector(@NonNull float[], @NonNull String);
     method @FlaggedApi("com.android.appsearch.flags.enable_safe_parcelable_2") public int describeContents();
     method @NonNull public String getModelSignature();
+    method @FlaggedApi("com.android.appsearch.flags.enable_embedding_pre_quantized_data") @Nullable public android.app.appsearch.EmbeddingVector.QuantizedData getQuantizedData();
     method @NonNull public float[] getValues();
     method public void writeToParcel(@NonNull android.os.Parcel, int);
     field @NonNull public static final android.os.Parcelable.Creator<android.app.appsearch.EmbeddingVector> CREATOR;
+  }
+
+  @FlaggedApi("com.android.appsearch.flags.enable_embedding_pre_quantized_data") public static final class EmbeddingVector.QuantizedData implements android.os.Parcelable {
+    ctor public EmbeddingVector.QuantizedData(float, float, @NonNull byte[]);
+    method @FlaggedApi("com.android.appsearch.flags.enable_safe_parcelable_2") public int describeContents();
+    method @NonNull public static android.app.appsearch.EmbeddingVector.QuantizedData fromUnquantizedValues(@NonNull float[]);
+    method public float getMinValue();
+    method @NonNull public byte[] getQuantizedValues();
+    method public float getScale();
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
+    field @NonNull public static final android.os.Parcelable.Creator<android.app.appsearch.EmbeddingVector.QuantizedData> CREATOR;
   }
 
   @FlaggedApi("com.android.appsearch.flags.enable_enterprise_global_search_session") public class EnterpriseGlobalSearchSession {
