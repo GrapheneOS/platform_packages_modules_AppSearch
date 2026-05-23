@@ -534,7 +534,8 @@ public class PlatformLogger implements InternalAppSearchLogger {
                     stats.getNativeIndexRestorationLatencyMillis(), // 41
                     stats.getNativeScorablePropertyCacheRegenerationLatencyMillis(), // 42
                     stats.getSkippedIcingInteraction(), //43
-                    stats.getNumIcingCalls()); // 44
+                    stats.getNumIcingCalls(), // 44
+                    stats.getNativeSchemaProtoByteSize()); // 45
         } catch (NoSuchAlgorithmException | UnsupportedEncodingException e) {
             // TODO(b/184204720) report hashing error to statsd
             //  We need to set a special value(e.g. 0xFFFFFFFF) for the hashing of the database,
@@ -860,7 +861,8 @@ public class PlatformLogger implements InternalAppSearchLogger {
                 stats.getNativeNumFailedReindexedDocuments(), // 27
                 stats.getJavaLockAcquisitionLatencyMillis(), // 28
                 stats.getGetVmLatencyMillis(), // 29
-                stats.getNumIcingCalls()); // 30
+                stats.getNumIcingCalls(), // 30
+                stats.getNativeSchemaProtoByteSize()); // 31
     }
 
     @GuardedBy("mLock")
