@@ -277,17 +277,6 @@ public class ServiceAppSearchConfigTest {
     }
 
     @Test
-    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_API_CALL_STATS_TRACKING)
-    public void testDefaultValues_disableApiCallStatsLimit() {
-        ServiceAppSearchConfig appSearchConfig =
-                FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);
-
-        assertThat(appSearchConfig.getCachedApiCallStatsLimit())
-                .isEqualTo(DEFAULT_DISABLED_API_CALL_STATS_LIMIT);
-    }
-
-    @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_API_CALL_STATS_TRACKING)
     public void testDefaultValues_enableApiCallStatsLimit() {
         ServiceAppSearchConfig appSearchConfig =
                 FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);
