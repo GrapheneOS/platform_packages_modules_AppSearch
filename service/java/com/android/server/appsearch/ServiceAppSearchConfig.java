@@ -350,9 +350,7 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
 
     /** Default number of API call stats appsearch is tracking. */
     default int defaultApiCallStatsLimit() {
-        return Flags.enableApiCallStatsTracking()
-                ? DEFAULT_ENABLED_API_CALL_STATS_LIMIT
-                : DEFAULT_DISABLED_API_CALL_STATS_LIMIT;
+        return DEFAULT_ENABLED_API_CALL_STATS_LIMIT;
     }
 
     /** Default number of API call stats appsearch is tracking. */
