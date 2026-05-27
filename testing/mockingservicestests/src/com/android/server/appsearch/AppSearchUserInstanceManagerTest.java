@@ -28,7 +28,6 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -42,6 +41,7 @@ import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.AlarmManager;
 import android.app.appsearch.AppSearchEnvironmentFactory;
+import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.FrameworkAppSearchEnvironment;
 import android.app.appsearch.exceptions.AppSearchException;
 import android.app.appsearch.flags.Flags;
@@ -57,7 +57,9 @@ import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.os.Handler;
 import android.os.RemoteException;
+import android.os.SystemClock;
 import android.os.UserHandle;
+import android.platform.test.annotations.RequiresFlagsDisabled;
 import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.provider.DeviceConfig;
 import android.util.Log;
@@ -280,7 +282,8 @@ public class AppSearchUserInstanceManagerTest {
                         mServiceConfig,
                         manager,
                         /* shouldCancelFirstInvocation= */ true,
-                        /* shouldThrowFirstInvocation= */ false);
+                        /* shouldThrowFirstInvocation= */ false,
+                        /* backoffMultiplier= */ 1L);
 
         AppSearchException exception =
                 assertThrows(
@@ -298,7 +301,11 @@ public class AppSearchUserInstanceManagerTest {
         Future<AppSearchUserInstance> cancelledFuture =
                 manager.getUserInstanceCreationFuture(mUserHandle);
         assertThat(cancelledFuture.isCancelled()).isTrue();
+
         // On second run the cancellingConfig will not cancel user creation.
+        // Wait for the exponential backoff to expire
+        SystemClock.sleep(10);
+
         AppSearchUserInstance userInstance =
                 manager.getOrCreateUserInstance(
                         mContext,
@@ -320,7 +327,8 @@ public class AppSearchUserInstanceManagerTest {
                         mServiceConfig,
                         manager,
                         /* shouldCancelFirstInvocation= */ false,
-                        /* shouldThrowFirstInvocation= */ true);
+                        /* shouldThrowFirstInvocation= */ true,
+                        /* backoffMultiplier= */ 1L);
 
         AppSearchException exception =
                 assertThrows(
@@ -339,6 +347,9 @@ public class AppSearchUserInstanceManagerTest {
                 manager.getUserInstanceCreationFuture(mUserHandle);
         assertThat(exceptionInstance.isDone()).isTrue();
 
+        // Wait for the exponential backoff to expire
+        SystemClock.sleep(10);
+
         AppSearchUserInstance instance =
                 manager.getOrCreateUserInstance(
                         mContext,
@@ -349,6 +360,180 @@ public class AppSearchUserInstanceManagerTest {
                         /* enableIsolatedStorageReverseMigration= */ false,
                         /* isIsolatedStorageAvailable= */ false);
         assertThat(instance).isNotNull();
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_USER_INSTANCE_CREATION_BACKOFF)
+    public void getOrCreateUserInstanceFuture_duringBackoff_throwsCachedException()
+            throws InterruptedException, AppSearchException {
+        AppSearchUserInstanceManager manager = AppSearchUserInstanceManager.getInstance();
+        ServiceAppSearchConfig exceptionConfig =
+                createMockConfig(
+                        mServiceConfig,
+                        manager,
+                        /* shouldCancelFirstInvocation= */ false,
+                        /* shouldThrowFirstInvocation= */ true,
+                        /* backoffMultiplier= */ 1000L);
+
+        // 1. First attempt fails and starts the back-off timer
+        AppSearchException exception =
+                assertThrows(
+                        AppSearchException.class,
+                        () ->
+                                manager.getOrCreateUserInstance(
+                                        mContext,
+                                        mUserHandle,
+                                        exceptionConfig,
+                                        null,
+                                        null,
+                                        /* enableIsolatedStorageReverseMigration= */ false,
+                                        /* isIsolatedStorageAvailable= */ false));
+        assertThat(exception.getCause()).isInstanceOf(ExecutionException.class);
+
+        // 2. Second attempt is made immediately.
+        // It should be rejected by the back-off mechanism
+        //    and instantly throw an exception containing the cached error message.
+        AppSearchException backoffException =
+                assertThrows(
+                        AppSearchException.class,
+                        () ->
+                                manager.getOrCreateUserInstance(
+                                        mContext,
+                                        mUserHandle,
+                                        // The mock config would normally succeed
+                                        exceptionConfig,
+                                        // now, but back-off prevents it from
+                                        // trying
+                                        null,
+                                        null,
+                                        /* enableIsolatedStorageReverseMigration= */ false,
+                                        /* isIsolatedStorageAvailable= */ false));
+
+        assertThat(backoffException.getMessage())
+                .contains(
+                        "User Instance creation failed repeatedly (count=1): "
+                                + "java.lang.RuntimeException: Mock"
+                                + " exception thrown");
+    }
+
+    @Test
+    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_USER_INSTANCE_CREATION_BACKOFF)
+    public void getOrCreateUserInstanceFuture_backoffDisabled_doesNotThrowCachedException()
+            throws InterruptedException, AppSearchException {
+        AppSearchUserInstanceManager manager = AppSearchUserInstanceManager.getInstance();
+        ServiceAppSearchConfig exceptionConfig =
+                createMockConfig(
+                        mServiceConfig,
+                        manager,
+                        /* shouldCancelFirstInvocation= */ false,
+                        /* shouldThrowFirstInvocation= */ true,
+                        /* backoffMultiplier= */ 1000L);
+
+        // 1. First attempt fails and starts the back-off timer
+        AppSearchException exception =
+                assertThrows(
+                        AppSearchException.class,
+                        () ->
+                                manager.getOrCreateUserInstance(
+                                        mContext,
+                                        mUserHandle,
+                                        exceptionConfig,
+                                        null,
+                                        null,
+                                        /* enableIsolatedStorageReverseMigration= */ false,
+                                        /* isIsolatedStorageAvailable= */ false));
+        assertThat(exception.getCause()).isInstanceOf(ExecutionException.class);
+
+        // 2. Second attempt is made immediately.
+        // Since back-off is disabled, it should NOT be rejected and should succeed
+        // because the mock config only throws on the first invocation.
+        AppSearchUserInstance instance =
+                manager.getOrCreateUserInstance(
+                        mContext,
+                        mUserHandle,
+                        exceptionConfig,
+                        null,
+                        null,
+                        /* enableIsolatedStorageReverseMigration= */ false,
+                        /* isIsolatedStorageAvailable= */ false);
+
+        assertThat(instance).isNotNull();
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_USER_INSTANCE_CREATION_BACKOFF)
+    public void getOrCreateUserInstanceFuture_duringBackoff_throwsCachedException_cancellation()
+            throws InterruptedException, AppSearchException {
+        AppSearchUserInstanceManager manager = AppSearchUserInstanceManager.getInstance();
+        ServiceAppSearchConfig cancellingConfig =
+                createMockConfig(
+                        mServiceConfig,
+                        manager,
+                        /* shouldCancelFirstInvocation= */ true,
+                        /* shouldThrowFirstInvocation= */ false,
+                        /* backoffMultiplier= */ 1000L);
+
+        // 1. First attempt is cancelled and starts the back-off timer
+        AppSearchException exception =
+                assertThrows(
+                        AppSearchException.class,
+                        () ->
+                                manager.getOrCreateUserInstance(
+                                        mContext,
+                                        mUserHandle,
+                                        cancellingConfig,
+                                        null,
+                                        null,
+                                        /* enableIsolatedStorageReverseMigration= */ false,
+                                        /* isIsolatedStorageAvailable= */ false));
+        assertThat(exception.getCause()).isInstanceOf(CancellationException.class);
+
+        // 2. Second attempt is made immediately.
+        // It should be rejected by the back-off mechanism
+        AppSearchException backoffException =
+                assertThrows(
+                        AppSearchException.class,
+                        () ->
+                                manager.getOrCreateUserInstance(
+                                        mContext,
+                                        mUserHandle,
+                                        cancellingConfig,
+                                        null,
+                                        null,
+                                        /* enableIsolatedStorageReverseMigration= */ false,
+                                        /* isIsolatedStorageAvailable= */ false));
+
+        assertThat(backoffException.getMessage())
+                .contains("User Instance creation failed repeatedly");
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_USER_INSTANCE_CREATION_BACKOFF)
+    public void getOrCreateUserInstanceFuture_interrupted_throwsAbortedException() {
+        AppSearchUserInstanceManager manager = AppSearchUserInstanceManager.getInstance();
+        UserHandle freshUser = new UserHandle(100); // Use a fresh user
+
+        // Set the interrupted flag
+        Thread.currentThread().interrupt();
+        try {
+            AppSearchException exception =
+                    assertThrows(
+                            AppSearchException.class,
+                            () ->
+                                    manager.getOrCreateUserInstance(
+                                            mContext,
+                                            freshUser,
+                                            mServiceConfig,
+                                            null,
+                                            null,
+                                            /* enableIsolatedStorageReverseMigration= */ false,
+                                            /* isIsolatedStorageAvailable= */ false));
+            assertThat(exception.getResultCode()).isEqualTo(AppSearchResult.RESULT_ABORTED);
+            assertThat(exception.getMessage()).contains("failed to complete");
+        } finally {
+            // Clear the interrupted flag so it doesn't affect other tests
+            Thread.interrupted();
+        }
     }
 
     @Test
@@ -655,7 +840,8 @@ public class AppSearchUserInstanceManagerTest {
             ServiceAppSearchConfig realConfig,
             AppSearchUserInstanceManager manager,
             boolean shouldCancelFirstInvocation,
-            boolean shouldThrowFirstInvocation) {
+            boolean shouldThrowFirstInvocation,
+            long backoffMultiplier) {
         return new ServiceAppSearchConfig() {
 
             boolean mShouldCancel = shouldCancelFirstInvocation;
@@ -934,6 +1120,11 @@ public class AppSearchUserInstanceManagerTest {
                     throw new RuntimeException("Mock exception thrown");
                 }
                 return realConfig.toIcingSearchEngineOptions(baseDir, isVmEnabled);
+            }
+
+            @Override
+            public long getUserInstanceCreationBackoffMultiplier() {
+                return backoffMultiplier;
             }
         };
     }

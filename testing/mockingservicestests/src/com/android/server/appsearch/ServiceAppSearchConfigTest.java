@@ -58,6 +58,8 @@ import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_S
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_SAMPLING_INTERVAL_FOR_PUT_DOCUMENT_STATS;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_SAMPLING_INTERVAL_FOR_SEARCH_STATS;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_TIME_OPTIMIZE_THRESHOLD_MILLIS;
+import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER;
+import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_BYTES_OPTIMIZE_THRESHOLD;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_COMPRESSION_THRESHOLD_BYTES;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_DISABLED_API_CALL_STATS_LIMIT;
@@ -83,6 +85,8 @@ import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_RATE_L
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_RATE_LIMIT_TASK_QUEUE_TOTAL_CAPACITY;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_SAMPLING_INTERVAL;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_TIME_OPTIMIZE_THRESHOLD_MILLIS;
+import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER;
+import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS;
 import static com.android.server.appsearch.ServiceAppSearchConfig.TRUNKFOODER_SAMPLING_INTERVAL;
 import static com.android.server.appsearch.external.localstorage.IcingOptionsConfig.DEFAULT_COMPRESSION_MEM_LEVEL;
 import static com.android.server.appsearch.external.localstorage.IcingOptionsConfig.DEFAULT_ICU_DATA_FILE_ABSOLUTE_PATH;
@@ -274,6 +278,10 @@ public class ServiceAppSearchConfigTest {
                 .isEqualTo(DEFAULT_COMPRESSION_THRESHOLD_BYTES);
         assertThat(appSearchConfig.getEmbeddingIndexNumShards())
                 .isEqualTo(DEFAULT_EMBEDDING_INDEX_NUM_SHARDS);
+        assertThat(appSearchConfig.getUserInstanceCreationMaxBackoffMillis())
+                .isEqualTo(DEFAULT_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS);
+        assertThat(appSearchConfig.getUserInstanceCreationBackoffMultiplier())
+                .isEqualTo(DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER);
     }
 
     @Test
@@ -298,6 +306,38 @@ public class ServiceAppSearchConfigTest {
 
         assertThat(appSearchConfig.getCachedMinTimeIntervalBetweenSamplesMillis()).isEqualTo(
                 minTimeIntervalBetweenSamplesMillis);
+    }
+
+    @Test
+    public void testCustomizedValue_userInstanceCreationMaxBackoffMillis() {
+        final long maxBackoffMillis = 1000;
+        DeviceConfig.setProperty(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS,
+                Long.toString(maxBackoffMillis),
+                false);
+
+        ServiceAppSearchConfig appSearchConfig =
+                FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);
+
+        assertThat(appSearchConfig.getUserInstanceCreationMaxBackoffMillis())
+                .isEqualTo(maxBackoffMillis);
+    }
+
+    @Test
+    public void testCustomizedValue_userInstanceCreationBackoffMultiplier() {
+        final long backoffMultiplier = 5;
+        DeviceConfig.setProperty(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER,
+                Long.toString(backoffMultiplier),
+                false);
+
+        ServiceAppSearchConfig appSearchConfig =
+                FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);
+
+        assertThat(appSearchConfig.getUserInstanceCreationBackoffMultiplier())
+                .isEqualTo(backoffMultiplier);
     }
 
     @Test
