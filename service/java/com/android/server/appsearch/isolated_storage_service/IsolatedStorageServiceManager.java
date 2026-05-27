@@ -41,6 +41,7 @@ import android.system.virtualmachine.VirtualMachine;
 import android.system.virtualmachine.VirtualMachineException;
 import android.system.virtualmachine.VirtualMachineManager;
 import android.util.ArrayMap;
+import android.util.ArraySet;
 import android.util.Log;
 
 import com.android.appsearch.flags.Flags;
@@ -61,6 +62,7 @@ import com.google.android.icing.proto.StatusProto;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -136,6 +138,9 @@ public class IsolatedStorageServiceManager {
     // This is null when no migration is occurring.
     @GuardedBy("mLock")
     private @Nullable VmBackend mMigrationVm;
+
+    @GuardedBy("mLock")
+    private final Set<UserHandle> mUsersRunningDataMigration = new ArraySet<>();
 
     private final ScheduledExecutorService mScheduledExecutorService;
     private final VmStateSignaler mVmStateSignaler;
@@ -235,6 +240,17 @@ public class IsolatedStorageServiceManager {
             case BACKEND_NONE:
             default:
                 return null;
+        }
+    }
+
+    /** Sets whether a data migration is actively running for the given user. */
+    public void setDataMigrationRunningForUser(@NonNull UserHandle userHandle, boolean isRunning) {
+        synchronized (mLock) {
+            if (isRunning) {
+                mUsersRunningDataMigration.add(userHandle);
+            } else {
+                mUsersRunningDataMigration.remove(userHandle);
+            }
         }
     }
 
@@ -445,7 +461,29 @@ public class IsolatedStorageServiceManager {
     /** Removes the icing instance for the corresponding userHandle */
     public void removeUserInstance(UserHandle userHandle) {
         synchronized (mLock) {
-            UserInstance userInstanceToRemove = mUserInstancesLocked.remove(userHandle);
+            UserInstance userInstanceToRemove = mUserInstancesLocked.get(userHandle);
+            if (userInstanceToRemove != null) {
+                // If migration is running, we ONLY clean up the migration connection
+                if (mUsersRunningDataMigration.contains(userHandle)
+                        && userInstanceToRemove.getMigrationEngine() != null) {
+                    try {
+                        if (mMigrationVm != null) {
+                            mMigrationVm.removeIcingConnection(userHandle);
+                        }
+                    } catch (RemoteException e) {
+                        Log.e(
+                                TAG,
+                                "Unable to remove Isolated Icing connection for user: "
+                                        + userHandle,
+                                e);
+                    }
+                    userInstanceToRemove.clearMigrationEngine();
+                    return; // Preserve the active engine's UserInstance
+                }
+            }
+
+            // Normal shutdown fallback.
+            mUserInstancesLocked.remove(userHandle);
             if (userInstanceToRemove != null) {
                 try {
                     if (userInstanceToRemove.getActiveEngine() != null) {
@@ -787,7 +825,10 @@ public class IsolatedStorageServiceManager {
         Objects.requireNonNull(userHandle);
         Objects.requireNonNull(options);
         synchronized (mLock) {
-            mUserInstancesLocked.put(userHandle, new UserInstance(options));
+            if (!mUserInstancesLocked.containsKey(userHandle)) {
+                // Prevent the second engine's initialization from overwriting the UserInstance.
+                mUserInstancesLocked.put(userHandle, new UserInstance(options));
+            }
         }
     }
 
@@ -841,6 +882,13 @@ public class IsolatedStorageServiceManager {
             if (userInstance == null) {
                 return null;
             }
+
+            // Cleanly prioritize the migration engine during migration teardown
+            if (mUsersRunningDataMigration.contains(userHandle)
+                    && userInstance.getMigrationEngine() != null) {
+                return userInstance.getMigrationEngine();
+            }
+
             IIcingSearchEngine activeEngine = userInstance.getActiveEngine();
             if (activeEngine != null) {
                 return activeEngine;

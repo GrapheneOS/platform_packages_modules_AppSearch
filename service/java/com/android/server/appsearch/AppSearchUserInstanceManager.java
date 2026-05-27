@@ -1153,15 +1153,21 @@ public final class AppSearchUserInstanceManager {
                         ? DataMigrationUtil.AISEAL_MIGRATION_FILE
                         : DataMigrationUtil.AEGIS_MIGRATION_FILE;
 
-        DataMigrationStats stats =
-                DataMigrationUtil.runDataMigrationForUser(
-                        userContext,
-                        userHandle,
-                        instance.getAppSearchImpl(),
-                        isolatedIcingInterface,
-                        /* enableVm= */ true,
-                        instance.getLogger(),
-                        statusFileName);
+        DataMigrationStats stats = null;
+        isolatedStorageServiceManager.setDataMigrationRunningForUser(userHandle, true);
+        try {
+            stats =
+                    DataMigrationUtil.runDataMigrationForUser(
+                            userContext,
+                            userHandle,
+                            instance.getAppSearchImpl(),
+                            isolatedIcingInterface,
+                            /* enableVm= */ true,
+                            instance.getLogger(),
+                            statusFileName);
+        } finally {
+            isolatedStorageServiceManager.setDataMigrationRunningForUser(userHandle, false);
+        }
 
         if (stats != null && stats.getDataMigrationStatus() == StatusProto.Code.OK.getNumber()) {
             Log.i(TAG, "Data Migration successful, cleaning up migration states.");

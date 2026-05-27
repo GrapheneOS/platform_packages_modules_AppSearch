@@ -28,7 +28,6 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -64,10 +63,14 @@ import android.util.Log;
 
 import androidx.test.core.app.ApplicationProvider;
 
+import com.android.dx.mockito.inline.extended.ExtendedMockito;
 import com.android.isolated_storage_service.IIcingSearchEngine;
 import com.android.modules.utils.testing.TestableDeviceConfig;
 import com.android.server.appsearch.icing.proto.IcingSearchEngineOptions;
 import com.android.server.appsearch.icing.proto.PersistType;
+import com.android.server.appsearch.icing.proto.StatusProto;
+import com.android.server.appsearch.isolated_storage_service.DataMigrationStats;
+import com.android.server.appsearch.isolated_storage_service.DataMigrationUtil;
 import com.android.server.appsearch.isolated_storage_service.IsolatedStorageServiceManager;
 import com.android.server.appsearch.isolated_storage_service.ServiceConfig;
 import com.android.server.appsearch.isolated_storage_service.VmBackend;
@@ -81,6 +84,8 @@ import org.junit.Test;
 import org.junit.rules.RuleChain;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.Mockito;
+import org.mockito.MockitoSession;
+import org.mockito.quality.Strictness;
 
 import java.io.File;
 import java.util.List;
@@ -124,8 +129,18 @@ public class AppSearchUserInstanceManagerTest {
 
         mServiceConfig = FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, mContext);
         mExecutorManager =
-                new ExecutorManager(mServiceConfig, /* isIsolatedStorageAvailable= */ true);
+                spy(new ExecutorManager(mServiceConfig, /* isIsolatedStorageAvailable= */ true));
         mAlarmManager = new TestAlarmManager();
+
+        // Bypass the 1 minute scheduling delay during data migration so tests run instantly
+        doAnswer(
+                        invocation -> {
+                            Runnable runnable = invocation.getArgument(1);
+                            runnable.run();
+                            return null;
+                        })
+                .when(mExecutorManager)
+                .scheduleLambdaForUserNoCallbackAsync(any(), any(Runnable.class), anyLong(), any());
     }
 
     @After
@@ -585,6 +600,191 @@ public class AppSearchUserInstanceManagerTest {
                                 .getOrCreateUserScheduledExecutor(userHandle)
                                 .awaitTermination(/* timeout= */ 30, TimeUnit.SECONDS))
                 .isTrue();
+    }
+
+    @Test
+    public void testGetOrCreateUserInstance_migrationTearsDownSafely() throws Exception {
+        FrameworkFlagUtils.assumeFlagIsEnabled(FLAG_AISEAL_HOST_APIS);
+        assumeTrue(IsolatedStorageServiceManager.deviceSupportsVmsAndNewApis(mContext));
+        DeviceConfig.setProperty(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_ISOLATED_STORAGE_ENABLE_UNFREEZING_MIGRATION,
+                Boolean.toString(true),
+                false);
+
+        AppSearchUserInstanceManager manager = AppSearchUserInstanceManager.getInstance();
+
+        IsolatedStorageServiceManager issManager =
+                Mockito.mock(IsolatedStorageServiceManager.class);
+        when(issManager.isAiSealEnabled()).thenReturn(true);
+
+        MockitoSession session =
+                ExtendedMockito.mockitoSession()
+                        .spyStatic(DataMigrationUtil.class)
+                        .strictness(Strictness.LENIENT)
+                        .startMocking();
+
+        try {
+            // Force Aegis -> AiSeal migration
+            ExtendedMockito.doReturn(DataMigrationUtil.MIGRATE_AEGIS_TO_AISEAL)
+                    .when(() -> DataMigrationUtil.needDataMigration(any(), any(), anyBoolean()));
+
+            // Simulate a successful migration run
+            ExtendedMockito.doAnswer(
+                            invocation -> {
+                                DataMigrationStats stats = new DataMigrationStats();
+                                stats.setDataMigrationStatus(StatusProto.Code.OK.getNumber());
+                                return stats;
+                            })
+                    .when(
+                            () ->
+                                    DataMigrationUtil.runDataMigrationForUser(
+                                            any(),
+                                            any(),
+                                            any(),
+                                            any(),
+                                            anyBoolean(),
+                                            any(),
+                                            any()));
+
+            AppSearchUserInstance userInstance =
+                    manager.getOrCreateUserInstance(
+                            mContext,
+                            mUserHandle,
+                            mServiceConfig,
+                            mExecutorManager,
+                            issManager,
+                            /* enableIsolatedStorageReverseMigration= */ false,
+                            /* isIsolatedStorageAvailable= */ false);
+
+            assertThat(userInstance).isNotNull();
+
+            // Verify that the migration succeeded and the migration VM was deleted
+            verify(issManager, Mockito.timeout(5000).times(1)).deleteMigrationVm();
+
+        } finally {
+            session.finishMocking();
+            cleanUpUserExecutor(mUserHandle);
+        }
+    }
+
+    @Test
+    public void testGetOrCreateUserInstance_migrationFailureLeavesVmIntact() throws Exception {
+        FrameworkFlagUtils.assumeFlagIsEnabled(FLAG_AISEAL_HOST_APIS);
+        assumeTrue(IsolatedStorageServiceManager.deviceSupportsVmsAndNewApis(mContext));
+        DeviceConfig.setProperty(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_ISOLATED_STORAGE_ENABLE_UNFREEZING_MIGRATION,
+                Boolean.toString(true),
+                false);
+
+        AppSearchUserInstanceManager manager = AppSearchUserInstanceManager.getInstance();
+        IsolatedStorageServiceManager issManager =
+                Mockito.mock(IsolatedStorageServiceManager.class);
+        when(issManager.isAiSealEnabled()).thenReturn(true);
+
+        MockitoSession session =
+                ExtendedMockito.mockitoSession()
+                        .spyStatic(DataMigrationUtil.class)
+                        .strictness(Strictness.LENIENT)
+                        .startMocking();
+
+        try {
+            ExtendedMockito.doReturn(DataMigrationUtil.MIGRATE_AEGIS_TO_AISEAL)
+                    .when(() -> DataMigrationUtil.needDataMigration(any(), any(), anyBoolean()));
+
+            // Simulate a FAILED migration run
+            ExtendedMockito.doAnswer(
+                            invocation -> {
+                                DataMigrationStats stats = new DataMigrationStats();
+                                stats.setDataMigrationStatus(StatusProto.Code.INTERNAL.getNumber());
+                                return stats;
+                            })
+                    .when(
+                            () ->
+                                    DataMigrationUtil.runDataMigrationForUser(
+                                            any(),
+                                            any(),
+                                            any(),
+                                            any(),
+                                            anyBoolean(),
+                                            any(),
+                                            any()));
+
+            manager.getOrCreateUserInstance(
+                    mContext,
+                    mUserHandle,
+                    mServiceConfig,
+                    mExecutorManager,
+                    issManager,
+                    false,
+                    false);
+
+            // Wait a bit to ensure background task completes, and verify deleteMigrationVm was
+            // NEVER called
+            verify(issManager, Mockito.after(2000).never()).deleteMigrationVm();
+        } finally {
+            session.finishMocking();
+            cleanUpUserExecutor(mUserHandle);
+        }
+    }
+
+    @Test
+    public void testGetOrCreateUserInstance_hostToVmMigration_swapsSafely() throws Exception {
+        FrameworkFlagUtils.assumeFlagIsEnabled(FLAG_AISEAL_HOST_APIS);
+        assumeTrue(IsolatedStorageServiceManager.deviceSupportsVmsAndNewApis(mContext));
+        DeviceConfig.setProperty(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_ISOLATED_STORAGE_ENABLE_UNFREEZING_MIGRATION,
+                "true",
+                false);
+
+        AppSearchUserInstanceManager manager = AppSearchUserInstanceManager.getInstance();
+        IsolatedStorageServiceManager issManager =
+                Mockito.mock(IsolatedStorageServiceManager.class);
+        when(issManager.isAiSealEnabled()).thenReturn(true);
+
+        MockitoSession session =
+                ExtendedMockito.mockitoSession()
+                        .spyStatic(DataMigrationUtil.class)
+                        .strictness(Strictness.LENIENT)
+                        .startMocking();
+
+        try {
+            ExtendedMockito.doReturn(DataMigrationUtil.MIGRATE_HOST_TO_VM)
+                    .when(() -> DataMigrationUtil.needDataMigration(any(), any(), anyBoolean()));
+
+            ExtendedMockito.doAnswer(
+                            invocation -> {
+                                DataMigrationStats stats = new DataMigrationStats();
+                                stats.setDataMigrationStatus(StatusProto.Code.OK.getNumber());
+                                return stats;
+                            })
+                    .when(
+                            () ->
+                                    DataMigrationUtil.runDataMigrationForUser(
+                                            any(),
+                                            any(),
+                                            any(),
+                                            any(),
+                                            anyBoolean(),
+                                            any(),
+                                            any()));
+
+            manager.getOrCreateUserInstance(
+                    mContext,
+                    mUserHandle,
+                    mServiceConfig,
+                    mExecutorManager,
+                    issManager,
+                    false,
+                    true);
+
+            verify(issManager, Mockito.timeout(5000).times(1)).deleteMigrationVm();
+        } finally {
+            session.finishMocking();
+            cleanUpUserExecutor(mUserHandle);
+        }
     }
 
     /** Setup a context that will cancel before connecting to IsolatedStorageService */
