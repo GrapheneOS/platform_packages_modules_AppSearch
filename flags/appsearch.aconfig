@@ -641,13 +641,6 @@ flag {
 }
 
 flag {
-    name: "enable_proto_log_new_header_format"
-    namespace: "appsearch"
-    description: "Enable the new header format in PortableFileBackedProtoLog."
-    bug: "429259809"
-}
-
-flag {
     name: "enable_higher_sampling_for_trunkfooders"
     namespace: "appsearch"
     description: "Enables a higher sampling rate on logs. This flag should never rollout past trunkfood FULL."
