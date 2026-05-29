@@ -139,6 +139,9 @@ public final class AppsIndexerManagerService extends SystemService {
             appChangedFilter.addAction(Intent.ACTION_LOCALE_CHANGED);
         }
         appChangedFilter.addDataScheme("package");
+        if (Flags.enableAppsIndexerReceiverHighPriority()) {
+            appChangedFilter.setPriority(IntentFilter.SYSTEM_HIGH_PRIORITY);
+        }
 
         mContext.registerReceiverForAllUsers(
                 new AppsProviderChangedReceiver(),

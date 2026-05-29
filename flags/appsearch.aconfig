@@ -911,3 +911,13 @@ name: "enable_user_instance_creation_backoff"
     description: "Enables exponential backoff when user instance creation repeatedly fails."
     bug: "503276727"
 }
+
+flag {
+    name: "enable_apps_indexer_receiver_high_priority"
+    namespace: "appsearch"
+    description: "Sets system high priority on the apps indexer broadcast receiver."
+    bug: "517841088"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
