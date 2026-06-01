@@ -129,6 +129,9 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     /** The default number of max byte size limit for a single batch put request. */
     int DEFAULT_MAX_BYTE_LIMIT_FOR_BATCH_PUT = 512 * 1024; // 512 KiB
 
+    /** The default delay in seconds before triggering data migration. */
+    int DEFAULT_ISOLATED_STORAGE_MIGRATION_DELAY_SECONDS = (int) TimeUnit.MINUTES.toSeconds(1);
+
     /** Returns cached value for minTimeIntervalBetweenSamplesMillis. */
     long getCachedMinTimeIntervalBetweenSamplesMillis();
 
@@ -308,6 +311,11 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     /** Returns whether or not AppSearch should use Isolated Storage */
     default boolean getIsolatedStorageDisabled() {
         return IsolatedStorageServiceManager.DEFAULT_ISOLATED_STORAGE_DISABLED;
+    }
+
+    /** Returns the delay in seconds before triggering data migration. */
+    default int getIsolatedStorageMigrationDelaySeconds() {
+        return DEFAULT_ISOLATED_STORAGE_MIGRATION_DELAY_SECONDS;
     }
 
     /** Returns whether or not AppSearch should migrate data to isolated storage. */

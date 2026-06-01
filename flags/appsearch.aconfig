@@ -921,3 +921,13 @@ flag {
         purpose: PURPOSE_BUGFIX
     }
 }
+
+flag {
+    name: "enable_isolated_storage_blocking_migration"
+    namespace: "appsearch"
+    description: "Use blocking getUserInstance during isolated storage data migration to prevent race condition."
+    bug: "447279705"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}

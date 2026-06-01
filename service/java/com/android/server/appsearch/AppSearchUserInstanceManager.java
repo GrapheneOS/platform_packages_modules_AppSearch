@@ -1083,6 +1083,7 @@ public final class AppSearchUserInstanceManager {
         }
 
         // Schedule migration
+        boolean blockingMigration = Flags.enableIsolatedStorageBlockingMigration();
         synchronized (mPerUserMigrationFutureLocked) {
             ScheduledFuture<?> migrationFuture = mPerUserMigrationFutureLocked.get(userHandle);
             if (migrationFuture == null) {
@@ -1100,9 +1101,22 @@ public final class AppSearchUserInstanceManager {
                                             userHandle,
                                             /* isReadOnly= */ false,
                                             () -> {
-                                                AppSearchUserInstance instance =
-                                                        getUserInstanceOrNull(userHandle);
-                                                if (instance != null) {
+                                                try {
+                                                    AppSearchUserInstance instance;
+                                                    if (blockingMigration) {
+                                                        instance = getUserInstance(userHandle);
+                                                    } else {
+                                                        instance =
+                                                                getUserInstanceOrNull(userHandle);
+                                                        if (instance == null) {
+                                                            Log.w(
+                                                                    TAG,
+                                                                    "AppSearchUserInstance is null"
+                                                                            + " during forward"
+                                                                            + " migration");
+                                                            return;
+                                                        }
+                                                    }
                                                     // TODO(b/407815165) we should move this outside
                                                     //  so it will include executor waiting time.
                                                     //  And we can add execution_latency for
@@ -1115,11 +1129,17 @@ public final class AppSearchUserInstanceManager {
                                                             isolatedStorageServiceManager,
                                                             dataMigrationStatus,
                                                             appSearchDir);
+                                                } catch (InterruptedException
+                                                        | ExecutionException e) {
+                                                    Log.e(
+                                                            TAG,
+                                                            "Failed to perform data migration",
+                                                            e);
                                                 }
                                             });
                                 },
-                                1,
-                                TimeUnit.MINUTES);
+                                config.getIsolatedStorageMigrationDelaySeconds(),
+                                TimeUnit.SECONDS);
                 mPerUserMigrationFutureLocked.put(userHandle, migrationFuture);
                 Log.i(TAG, "Data migration for " + userHandle + " scheduled.");
             }
@@ -1141,12 +1161,25 @@ public final class AppSearchUserInstanceManager {
             @NonNull ServiceAppSearchConfig config,
             @NonNull ExecutorManager executorManager,
             @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager) {
+        boolean blockingMigration = Flags.enableIsolatedStorageBlockingMigration();
         Runnable doReverseDataMigration =
                 new Runnable() {
                     @Override
                     public void run() {
-                        AppSearchUserInstance instance = getUserInstanceOrNull(userHandle);
-                        if (instance != null) {
+                        try {
+                            AppSearchUserInstance instance;
+                            if (blockingMigration) {
+                                instance = getUserInstance(userHandle);
+                            } else {
+                                instance = getUserInstanceOrNull(userHandle);
+                                if (instance == null) {
+                                    Log.w(
+                                            TAG,
+                                            "AppSearchUserInstance is null during reverse"
+                                                    + " migration");
+                                    return;
+                                }
+                            }
                             File appSearchDir =
                                     AppSearchEnvironmentFactory.getEnvironmentInstance()
                                             .getAppSearchDir(userContext, userHandle);
@@ -1188,6 +1221,8 @@ public final class AppSearchUserInstanceManager {
                                     appSearchDir,
                                     fromAiSeal,
                                     isolatedStorageServiceManager);
+                        } catch (InterruptedException | ExecutionException e) {
+                            Log.e(TAG, "Failed to perform reverse data migration", e);
                         }
                     }
                 };
@@ -1208,9 +1243,8 @@ public final class AppSearchUserInstanceManager {
                                             /* isReadOnly= */ false,
                                             doReverseDataMigration);
                                 },
-                                1, // Add a 1 minute delay to avoid migrating immediately after user
-                                // unlock.
-                                TimeUnit.MINUTES);
+                                config.getIsolatedStorageMigrationDelaySeconds(),
+                                TimeUnit.SECONDS);
                 mPerUserMigrationFutureLocked.put(userHandle, migrationFuture);
                 Log.i(TAG, "Reverse Data migration for " + userHandle + " scheduled.");
             }
