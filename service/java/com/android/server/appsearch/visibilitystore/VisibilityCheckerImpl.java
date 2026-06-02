@@ -34,7 +34,6 @@ import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresApi;
 import android.annotation.SuppressLint;
-import android.app.appfunctions.AppFunctionManager;
 import android.app.appsearch.InternalVisibilityConfig;
 import android.app.appsearch.PackageIdentifier;
 import android.app.appsearch.SchemaVisibilityConfig;
@@ -91,9 +90,7 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
         mUserContext = Objects.requireNonNull(userContext);
         mPermissionManager = userContext.getSystemService(PermissionManager.class);
         mPolicyChecker = policyChecker;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-            mAppFunctionCompat = new Api36Impl(userContext);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             mAppFunctionCompat = new Api33Impl();
         } else {
             mAppFunctionCompat = new NoOpApiImpl();
@@ -601,34 +598,6 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
         @Override
         public boolean isValidAppFunctionAgent(@NonNull String callerPackageName) {
             return true;
-        }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.BAKLAVA)
-    private static class Api36Impl implements AppFunctionCompat {
-        @NonNull private final AppFunctionManager mAppFunctionManager;
-
-        Api36Impl(@NonNull Context context) {
-            Objects.requireNonNull(context);
-            mAppFunctionManager =
-                    Objects.requireNonNull(context.getSystemService(AppFunctionManager.class));
-        }
-
-        /**
-         * For SDK >= 36, if the access API is enabled, only the agents in {@link
-         * AppFunctionManager#getValidAgents()} are considered as a valid agent.
-         */
-        @Override
-        public boolean isValidAppFunctionAgent(@NonNull String callerPackageName) {
-            if (!android.permission.flags.Flags.appFunctionAccessApiEnabled()) {
-                // Running on SDK without AppFunction access service, any app with
-                // EXECUTE_APP_FUNCTIONS permission is a valid agent.
-                return true;
-            }
-
-            Objects.requireNonNull(callerPackageName);
-            final List<String> validAgents = mAppFunctionManager.getValidAgents();
-            return validAgents.contains(callerPackageName);
         }
     }
 }
