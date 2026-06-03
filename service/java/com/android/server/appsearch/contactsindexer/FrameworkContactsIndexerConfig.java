@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.contactsindexer;
 
+import android.annotation.Hide;
 import android.provider.DeviceConfig;
 
 /**
@@ -24,9 +25,8 @@ import android.provider.DeviceConfig;
  * <p>It contains all the keys for flags related to Contacts Indexer.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class FrameworkContactsIndexerConfig implements ContactsIndexerConfig {
     static final String KEY_CONTACTS_INDEXER_ENABLED = "contacts_indexer_enabled";
     static final String KEY_CONTACTS_INSTANT_INDEXING_LIMIT = "contacts_instant_indexing_limit";

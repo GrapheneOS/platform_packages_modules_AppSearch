@@ -15,6 +15,7 @@
  */
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.AppSearchSchema.StringPropertyConfig.JoinableValueType;
@@ -38,9 +39,8 @@ import java.util.Set;
 /**
  * Class holds detailed stats for {@link android.app.appsearch.AppSearchSession#search(String,
  * SearchSpec)}
- *
- * @hide
  */
+@Hide
 public final class QueryStats extends BaseStats {
     /** Types of Visibility scopes available for search. */
     @IntDef(

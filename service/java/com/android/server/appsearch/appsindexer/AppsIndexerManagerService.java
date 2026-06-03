@@ -19,6 +19,7 @@ package com.android.server.appsearch.appsindexer;
 import static android.os.Process.INVALID_UID;
 
 import android.annotation.BinderThread;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.exceptions.AppSearchException;
@@ -48,9 +49,8 @@ import java.util.Objects;
  * Manages the per device-user AppsIndexer instance to index apps into AppSearch.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public final class AppsIndexerManagerService extends SystemService {
     private static final String TAG = "AppSearchAppsIndexerManagerS";
 

@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.IntRange;
 import android.annotation.NonNull;
@@ -170,16 +171,14 @@ public final class SearchSpec extends AbstractSafeParcelable {
 
     /**
      * Default number of documents per page.
-     *
-     * @hide
      */
+    @Hide
     public static final int DEFAULT_NUM_PER_PAGE = 10;
 
     /**
      * Default number of clusters to search for Approximate Nearest Neighbor (ANN) search.
-     *
-     * @hide
      */
+    @Hide
     public static final int DEFAULT_EMBEDDING_QUERY_PROBE_COUNT = 10;
 
     // TODO(b/170371356): In framework, we may want these limits to be flag controlled.
@@ -191,9 +190,8 @@ public final class SearchSpec extends AbstractSafeParcelable {
 
     /**
      * Term Match Type for the query.
-     *
-     * @hide
      */
+    @Hide
     // NOTE: The integer values of these constants must match the proto enum constants in
     // {@link com.google.android.icing.proto.SearchSpecProto.termMatchType}
 
@@ -219,9 +217,8 @@ public final class SearchSpec extends AbstractSafeParcelable {
 
     /**
      * Ranking Strategy for query result.
-     *
-     * @hide
      */
+    @Hide
     // NOTE: The integer values of these constants must match the proto enum constants in
     // {@link ScoringSpecProto.RankingStrategy.Code}
 
@@ -281,9 +278,8 @@ public final class SearchSpec extends AbstractSafeParcelable {
 
     /**
      * Order for query result.
-     *
-     * @hide
      */
+    @Hide
     // NOTE: The integer values of these constants must match the proto enum constants in
     // {@link ScoringSpecProto.Order.Code}
 
@@ -299,9 +295,8 @@ public final class SearchSpec extends AbstractSafeParcelable {
 
     /**
      * Grouping type for result limits.
-     *
-     * @hide
      */
+    @Hide
     @IntDef(
             flag = true,
             value = {
@@ -334,9 +329,8 @@ public final class SearchSpec extends AbstractSafeParcelable {
     /**
      * Type of scoring used to calculate similarity for embedding vectors. For details of each, see
      * comments above each value.
-     *
-     * @hide
      */
+    @Hide
     // NOTE: The integer values of these constants must match the proto enum constants in
     // {@link SearchSpecProto.EmbeddingQueryMetricType.Code}
 
@@ -809,8 +803,8 @@ public final class SearchSpec extends AbstractSafeParcelable {
      * Get the list of enabled features that the caller is intending to use in this search call.
      *
      * @return the set of {@link Features} enabled in this {@link SearchSpec} Entry.
-     * @hide
      */
+    @Hide
     public @NonNull List<String> getEnabledFeatures() {
         return mEnabledFeatures;
     }

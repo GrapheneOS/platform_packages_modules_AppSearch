@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.pm.PackageManager;
@@ -26,9 +27,8 @@ import java.util.Objects;
 
 /**
  * Contains information about components in a package that will be indexed by the app indexer.
- *
- * @hide
  */
+@Hide
 public class ResolveInfos {
     @Nullable private final ResolveInfo mLaunchActivityResolveInfo;
     @Nullable private final AppFunctionResolveInfo mAppFunctionResolveInfo;

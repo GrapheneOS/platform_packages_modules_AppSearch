@@ -17,6 +17,8 @@
 package com.android.server.appsearch.external.localstorage.util;
 
 
+import android.annotation.Hide;
+
 import org.jspecify.annotations.NonNull;
 
 import java.util.Map;
@@ -24,9 +26,8 @@ import java.util.Map;
 /**
  * A utility class to avoid the clutter of checking whether or not {@link Map#getOrDefault} is
  * available.
- *
- * @hide
  */
+@Hide
 public final class MapUtil {
     private MapUtil() {}
 

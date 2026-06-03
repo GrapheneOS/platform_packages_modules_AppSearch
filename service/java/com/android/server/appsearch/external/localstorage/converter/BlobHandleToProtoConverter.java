@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.converter;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchBlobHandle;
 import android.app.appsearch.exceptions.AppSearchException;
 
@@ -28,9 +29,8 @@ import org.jspecify.annotations.NonNull;
 
 /**
  * Translates a {@link AppSearchBlobHandle} into {@link PropertyProto.BlobHandleProto}.
- *
- * @hide
  */
+@Hide
 public final class BlobHandleToProtoConverter {
     private BlobHandleToProtoConverter() {}
 

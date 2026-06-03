@@ -18,6 +18,7 @@ package android.app.appsearch;
 
 import android.annotation.CallbackExecutor;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.SystemService;
 import android.annotation.UserHandleAware;
@@ -128,7 +129,7 @@ public class AppSearchManager {
     private final IAppSearchManager mService;
     private final Context mContext;
 
-    /** @hide */
+    @Hide
     public AppSearchManager(@NonNull Context context, @NonNull IAppSearchManager service) {
         mContext = Objects.requireNonNull(context);
         mService = Objects.requireNonNull(service);

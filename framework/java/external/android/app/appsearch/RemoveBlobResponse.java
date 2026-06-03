@@ -15,6 +15,7 @@
  */
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.app.appsearch.aidl.AppSearchBatchResultParcelV2;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
 import android.app.appsearch.safeparcel.SafeParcelable;
@@ -69,9 +70,8 @@ public final class RemoveBlobResponse extends AbstractSafeParcelable {
 
     /**
      * Retrieves the underlying parcel representation of the batch result.
-     *
-     * @hide
      */
+    @Hide
     public @NonNull AppSearchBatchResultParcelV2<AppSearchBlobHandle, Void> getResponseParcel() {
         return mResultParcel;
     }

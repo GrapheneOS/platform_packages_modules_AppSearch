@@ -17,6 +17,7 @@
 package com.android.server.appsearch.contactsindexer.appsearchtypes;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchSchema;
@@ -27,9 +28,8 @@ import com.android.internal.annotations.VisibleForTesting;
 
 /**
  * Represents a CONTACT_RELATION in AppSearch.
- *
- * @hide
  */
+@Hide
 @FlaggedApi(Flags.FLAG_ENABLE_CONTACTS_INDEXER_EXTENDED_PROPERTIES)
 public class ContactRelation extends GenericDocument {
     public static final String SCHEMA_TYPE = "builtin:ContactRelation";

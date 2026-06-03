@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.converter;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchAccount;
 
 import com.google.android.appsearch.proto.AccountProto;
@@ -24,9 +25,8 @@ import org.jspecify.annotations.NonNull;
 
 /**
  * Translates a {@link AppSearchAccount} into {@link AccountProto}.
- *
- * @hide
  */
+@Hide
 public class AccountToProtoConverter {
     private AccountToProtoConverter() {}
 

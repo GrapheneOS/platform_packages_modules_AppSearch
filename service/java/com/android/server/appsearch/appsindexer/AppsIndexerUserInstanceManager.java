@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchEnvironment;
@@ -36,9 +37,8 @@ import java.util.Objects;
 
 /**
  * Manages the lifecycle of {@link AppsIndexerUserInstance} instances.
- *
- * @hide
  */
+@Hide
 public final class AppsIndexerUserInstanceManager {
     private static final String TAG = "AppsIndexerUserInstMgr";
     private static final String APPS_DIR = "apps";

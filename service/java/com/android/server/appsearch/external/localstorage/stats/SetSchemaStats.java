@@ -19,6 +19,7 @@ package com.android.server.appsearch.external.localstorage.stats;
 import static android.app.appsearch.stats.SchemaMigrationStats.NO_MIGRATION;
 import static android.app.appsearch.stats.SchemaMigrationStats.SECOND_CALL_APPLY_NEW_SCHEMA;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
@@ -32,9 +33,8 @@ import java.util.Objects;
 
 /**
  * Class holds detailed stats for {@link android.app.appsearch.AppSearchSession#setSchema}.
- *
- * @hide
  */
+@Hide
 public final class SetSchemaStats extends BaseStats {
 
     private final @NonNull String mPackageName;

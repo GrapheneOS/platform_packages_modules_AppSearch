@@ -16,13 +16,14 @@
 package com.android.server.appsearch.external.localstorage.visibilitystore;
 
 
+import android.annotation.Hide;
+
 import org.jspecify.annotations.NonNull;
 
 /**
  * An interface for classes that validate document visibility data.
- *
- * @hide
  */
+@Hide
 public interface VisibilityChecker {
     /**
      * Checks whether the given caller has access to the given prefixed schemas.

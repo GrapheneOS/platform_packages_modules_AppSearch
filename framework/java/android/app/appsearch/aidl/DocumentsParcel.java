@@ -16,6 +16,7 @@
 
 package android.app.appsearch.aidl;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.GenericDocument;
 import android.app.appsearch.ParcelableUtil;
@@ -35,8 +36,8 @@ import java.util.Objects;
  * large for a transaction, they will be put to Android Shared Memory.
  *
  * @see Parcel#writeBlob(byte[])
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "DocumentsParcelCreator", creatorIsFinal = false)
 public final class DocumentsParcel extends AbstractSafeParcelable {
     public static final Parcelable.Creator<DocumentsParcel> CREATOR =

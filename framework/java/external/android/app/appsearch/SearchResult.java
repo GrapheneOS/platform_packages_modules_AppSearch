@@ -20,6 +20,7 @@ import static android.app.appsearch.SearchSpec.EMBEDDING_SEARCH_METRIC_TYPE_COSI
 import static android.app.appsearch.SearchSpec.EMBEDDING_SEARCH_METRIC_TYPE_EUCLIDEAN;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -108,7 +109,7 @@ public final class SearchResult extends AbstractSafeParcelable {
     /** Cache of the inflated {@link MatchInfo}. Comes from inflating mMatchInfos at first use. */
     private @NonNull List<MatchInfo> mMatchInfosCached;
 
-    /** @hide */
+    @Hide
     @Constructor
     SearchResult(
             @Param(id = 1) @NonNull GenericDocumentParcel document,
@@ -310,7 +311,7 @@ public final class SearchResult extends AbstractSafeParcelable {
             mDatabaseName = Objects.requireNonNull(databaseName);
         }
 
-        /** @hide */
+        @Hide
         public Builder(@NonNull SearchResult searchResult) {
             Objects.requireNonNull(searchResult);
             mPackageName = searchResult.getPackageName();
@@ -416,9 +417,8 @@ public final class SearchResult extends AbstractSafeParcelable {
 
         /**
          * Clears the {@link MatchInfo}s.
-         *
-         * @hide
          */
+        @Hide
         @CanIgnoreReturnValue
         public @NonNull Builder clearMatchInfos() {
             resetIfBuilt();
@@ -428,9 +428,8 @@ public final class SearchResult extends AbstractSafeParcelable {
 
         /**
          * Clears the {@link SearchResult}s that were joined.
-         *
-         * @hide
          */
+        @Hide
         @CanIgnoreReturnValue
         public @NonNull Builder clearJoinedResults() {
             resetIfBuilt();
@@ -730,7 +729,7 @@ public final class SearchResult extends AbstractSafeParcelable {
                 mPropertyPath = Objects.requireNonNull(propertyPath);
             }
 
-            /** @hide */
+            @Hide
             public Builder(@NonNull MatchInfo matchInfo) {
                 Objects.requireNonNull(matchInfo);
                 mPropertyPath = matchInfo.mPropertyPath;

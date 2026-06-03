@@ -16,6 +16,8 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
+
 import com.android.server.appsearch.external.localstorage.stats.CallStats;
 import com.android.server.appsearch.external.localstorage.stats.InitializeStats;
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityChecker;
@@ -33,9 +35,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>This class encapsulates optional dependencies and stateful builders (like stats collectors) to
  * keep the {@link AppSearchImpl#create} signature clean and extensible.
- *
- * @hide
  */
+@Hide
 public final class AppSearchUserPlugins {
     private final @Nullable VisibilityChecker mVisibilityChecker;
     private final @Nullable RevocableFileDescriptorStore mRevocableFileDescriptorStore;

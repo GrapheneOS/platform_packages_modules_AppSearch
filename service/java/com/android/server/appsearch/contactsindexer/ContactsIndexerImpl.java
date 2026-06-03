@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.contactsindexer;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchAccount;
@@ -46,9 +47,8 @@ import java.util.concurrent.CompletableFuture;
  * The class to sync the data from CP2 to AppSearch.
  *
  * <p>This class is NOT thread-safe.
- *
- * @hide
  */
+@Hide
 public final class ContactsIndexerImpl {
     static final String TAG = "ContactsIndexerImpl";
 

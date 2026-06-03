@@ -21,6 +21,7 @@ import static com.android.server.appsearch.indexer.IndexerJobHandler.CONTACTS_IN
 import static java.lang.Math.max;
 import static java.lang.Math.min;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.WorkerThread;
@@ -68,9 +69,8 @@ import java.util.concurrent.TimeUnit;
  * AppSearch.
  *
  * <p>This class is thread safe.
- *
- * @hide
  */
+@Hide
 public final class ContactsIndexerUserInstance {
 
     private static final String TAG = "ContactsIndexerUserInst";

@@ -22,6 +22,7 @@ import static android.app.appsearch.AppSearchResult.throwableToFailedResult;
 import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.accounts.OnAccountsUpdateListener;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.AlarmManager;
@@ -77,9 +78,8 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Manages the lifecycle of AppSearch classes that should only be initialized once per device-user
  * and make up the core of the AppSearch system.
- *
- * @hide
  */
+@Hide
 public final class AppSearchUserInstanceManager {
     private static final String TAG = "AppSearchUserInstanceMa";
 

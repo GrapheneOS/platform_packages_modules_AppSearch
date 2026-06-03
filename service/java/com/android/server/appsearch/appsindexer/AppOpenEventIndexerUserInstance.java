@@ -18,6 +18,7 @@ package com.android.server.appsearch.appsindexer;
 
 import static com.android.server.appsearch.indexer.IndexerJobHandler.APP_OPEN_EVENT_INDEXER;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.AppSearchEnvironmentFactory;
 import android.app.appsearch.exceptions.AppSearchException;
@@ -50,9 +51,8 @@ import java.util.concurrent.TimeUnit;
  * <p>It reads the updated opened apps from UsageStatsManager and syncs the changes into AppSearch
  *
  * <p>This class is thread safe.
- *
- * @hide
  */
+@Hide
 public final class AppOpenEventIndexerUserInstance {
 
     // Arbitrarily selected time to prevent indexer from running too frequently. It is scheduled to

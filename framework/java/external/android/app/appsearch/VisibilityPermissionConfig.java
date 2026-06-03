@@ -16,6 +16,7 @@
 
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
 import android.app.appsearch.safeparcel.SafeParcelable;
 import android.os.Parcel;
@@ -32,9 +33,8 @@ import java.util.Set;
 /**
  * The config class that holds all required permissions for a caller need to hold to access the
  * schema which the outer {@link SchemaVisibilityConfig} represents.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "VisibilityPermissionConfigCreator")
 public final class VisibilityPermissionConfig extends AbstractSafeParcelable {
     public static final Parcelable.@NonNull Creator<VisibilityPermissionConfig> CREATOR =

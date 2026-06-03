@@ -16,6 +16,7 @@
 
 package android.app.appsearch.util;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.PropertyPath;
 
@@ -28,9 +29,8 @@ import java.util.Set;
 
 /**
  * A util class with methods for working with {@link AppSearchSchema}s.
- *
- * @hide
  */
+@Hide
 public class SchemaUtil {
     private SchemaUtil() {}
 

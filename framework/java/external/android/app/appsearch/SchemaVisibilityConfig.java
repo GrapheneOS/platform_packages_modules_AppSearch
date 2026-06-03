@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -167,9 +168,8 @@ public final class SchemaVisibilityConfig extends AbstractSafeParcelable {
         /**
          * Creates a {@link Builder} copying the values from an existing {@link
          * SchemaVisibilityConfig}.
-         *
-         * @hide
          */
+        @Hide
         public Builder(@NonNull SchemaVisibilityConfig schemaVisibilityConfig) {
             Objects.requireNonNull(schemaVisibilityConfig);
             mAllowedPackages = new ArrayList<>(schemaVisibilityConfig.mAllowedPackages);

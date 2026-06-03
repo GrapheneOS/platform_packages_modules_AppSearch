@@ -17,6 +17,8 @@
 package com.android.server.appsearch.external.localstorage;
 
 
+import android.annotation.Hide;
+
 import com.google.android.icing.proto.GetOptimizeInfoResultProto;
 
 import org.jspecify.annotations.NonNull;
@@ -24,9 +26,8 @@ import org.jspecify.annotations.NonNull;
 /**
  * An interface class for implementing a strategy to determine when to trigger {@link
  * AppSearchImpl#optimize()}.
- *
- * @hide
  */
+@Hide
 public interface OptimizeStrategy {
 
     /**

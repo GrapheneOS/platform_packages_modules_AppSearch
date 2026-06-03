@@ -16,6 +16,7 @@
 
 package android.app.appsearch.util;
 
+import android.annotation.Hide;
 import android.os.Bundle;
 import android.os.Parcel;
 import android.util.SparseArray;
@@ -28,9 +29,8 @@ import java.util.Arrays;
 
 /**
  * Utilities for working with {@link android.os.Bundle}.
- *
- * @hide
  */
+@Hide
 public final class BundleUtil {
     private BundleUtil() {}
 

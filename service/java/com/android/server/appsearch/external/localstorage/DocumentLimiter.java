@@ -18,6 +18,7 @@ package com.android.server.appsearch.external.localstorage;
 
 import static com.android.server.appsearch.external.localstorage.util.PrefixUtil.getPackageName;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.exceptions.AppSearchException;
 import android.util.ArrayMap;
@@ -44,9 +45,8 @@ import java.util.concurrent.Callable;
  * #mPerPackageDocumentCountLimit} documents.
  *
  * <p>This class is not thread safe.
- *
- * @hide
  */
+@Hide
 public class DocumentLimiter {
     private final int mDocumentLimitStartThreshold;
     private final int mPerPackageDocumentCountLimit;

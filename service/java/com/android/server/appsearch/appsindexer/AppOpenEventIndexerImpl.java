@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.WorkerThread;
 import android.app.appsearch.AppSearchResult;
@@ -35,9 +36,8 @@ import java.util.concurrent.TimeUnit;
  * Interacts with UsageStatsManager and AppSearch to index app open events.
  *
  * <p>This class is NOT thread-safe.
- *
- * @hide
  */
+@Hide
 public final class AppOpenEventIndexerImpl implements Closeable {
     static final String TAG = "AppSearchAppOpenEventIndexerImpl";
     private static final long TWO_WEEKS_IN_MILLIS = TimeUnit.DAYS.toMillis(14);

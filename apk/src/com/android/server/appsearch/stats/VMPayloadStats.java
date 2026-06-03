@@ -26,8 +26,6 @@ import java.lang.annotation.RetentionPolicy;
  * Represents statistics related to a VM payload execution. This class captures information about
  * the lifecycle of a payload execution, including callback types, exit codes, error codes, and stop
  * reasons.
- *
- * @hide
  */
 public class VMPayloadStats {
     /** Call types for the VM payload execution. */

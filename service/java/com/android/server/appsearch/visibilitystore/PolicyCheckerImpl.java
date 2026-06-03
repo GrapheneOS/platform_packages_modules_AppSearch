@@ -16,6 +16,7 @@
 // @exportToGMSCore:skipFile()
 package com.android.server.appsearch.visibilitystore;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.admin.DevicePolicyManager;
 import android.content.Context;
@@ -23,9 +24,8 @@ import android.os.Build;
 
 /**
  * An implementation of {@link PolicyChecker} that uses {@link DevicePolicyManager}.
- *
- * @hide
  */
+@Hide
 public class PolicyCheckerImpl implements PolicyChecker {
     private final Context mUserContext;
     private final DevicePolicyManager mDevicePolicyManager;

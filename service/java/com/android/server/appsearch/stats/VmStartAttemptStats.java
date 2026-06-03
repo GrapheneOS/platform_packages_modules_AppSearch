@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 
 import org.jspecify.annotations.NonNull;
@@ -26,9 +27,8 @@ import java.lang.annotation.RetentionPolicy;
 /**
  * Represents statistics for a vm start attempt. Usually it is reported under {@link
  * VmInitializationStats}.
- *
- * @hide
  */
+@Hide
 public class VmStartAttemptStats {
     /**
      * Status codes for vm start result.

@@ -17,6 +17,7 @@
 package android.app.appsearch.ast.operators;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.app.appsearch.PropertyPath;
 import android.app.appsearch.ast.Node;
@@ -44,12 +45,12 @@ import java.util.Objects;
  */
 @FlaggedApi(Flags.FLAG_ENABLE_ABSTRACT_SYNTAX_TREES)
 public final class ComparatorNode implements Node {
+
     /**
      * Enums representing different comparators for numeric search expressions in the query
      * language.
-     *
-     * @hide
      */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(
             value = {

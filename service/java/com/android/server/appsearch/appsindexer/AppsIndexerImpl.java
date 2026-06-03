@@ -18,6 +18,7 @@ package com.android.server.appsearch.appsindexer;
 
 import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isHandlingMultipleAppFunctionXmlEnabled;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.WorkerThread;
@@ -54,9 +55,8 @@ import java.util.Set;
  * Interactions with PackageManager and AppSearch.
  *
  * <p>This class is NOT thread-safe.
- *
- * @hide
  */
+@Hide
 public final class AppsIndexerImpl implements Closeable {
     static final String TAG = "AppSearchAppIndxrImpl";
 

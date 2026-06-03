@@ -16,6 +16,7 @@
 
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.content.Context;
 import android.content.pm.PackageInfo;
@@ -34,9 +35,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * An interface which exposes environment specific methods for AppSearch.
- *
- * @hide
  */
+@Hide
 public interface AppSearchEnvironment {
 
     /** Returns the directory to initialize appsearch based on the environment. */

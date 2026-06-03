@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 
 import org.jspecify.annotations.NonNull;
@@ -29,9 +30,8 @@ import java.util.List;
  * Represents statistics for vm initialization. When initializing the vm, it is possible that there
  * are multiple vm start attempts (retries) due to some transient errors. Therefore, a single {@link
  * VmInitializationStats} may contain multiple {@link VmStartAttemptStats} objects.
- *
- * @hide
  */
+@Hide
 public class VmInitializationStats {
     /**
      * Vm initialization types.

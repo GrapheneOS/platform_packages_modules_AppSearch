@@ -17,6 +17,7 @@
 package com.android.server.appsearch.contactsindexer.appsearchtypes;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -37,9 +38,8 @@ import java.util.Objects;
 
 /**
  * Represents a Person in AppSearch.
- *
- * @hide
  */
+@Hide
 public class Person extends GenericDocument {
     public static final String SCHEMA_TYPE = "builtin:Person";
 
@@ -49,9 +49,8 @@ public class Person extends GenericDocument {
      *
      * <p>Having this type for each name stored in additionalNames, so clients can distinguish the
      * type of those names in the search result.
-     *
-     * @hide
      */
+    @Hide
     @IntDef(
             value = {
                 TYPE_UNKNOWN,

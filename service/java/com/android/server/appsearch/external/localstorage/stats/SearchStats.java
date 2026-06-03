@@ -15,6 +15,7 @@
  */
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.app.appsearch.SearchSpec;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 
@@ -27,9 +28,8 @@ import java.util.Locale;
  * SearchSpec)}.
  *
  * <p>Only valid for first page.
- *
- * @hide
  */
+@Hide
 public final class SearchStats {
 
     /** Length of the query string. */

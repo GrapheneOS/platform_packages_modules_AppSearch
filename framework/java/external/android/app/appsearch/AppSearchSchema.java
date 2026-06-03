@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -397,14 +398,14 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
      * property.
      */
     public abstract static class PropertyConfig {
+
         /**
          * Physical data-types of the contents of the property.
          *
          * <p>NOTE: The integer values of these constants must match the proto enum constants in
          * com.google.android.icing.proto.PropertyConfigProto.DataType.Code.
-         *
-         * @hide
          */
+        @Hide
         @IntDef(
                 value = {
                     DATA_TYPE_STRING,
@@ -421,60 +422,52 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
 
         /**
          * Constant value for String data type.
-         *
-         * @hide
          */
+        @Hide
         public static final int DATA_TYPE_STRING = 1;
 
         /**
          * Constant value for Long data type.
-         *
-         * @hide
          */
+        @Hide
         public static final int DATA_TYPE_LONG = 2;
 
         /**
          * Constant value for Double data type.
-         *
-         * @hide
          */
+        @Hide
         public static final int DATA_TYPE_DOUBLE = 3;
 
         /**
          * Constant value for Boolean data type.
-         *
-         * @hide
          */
+        @Hide
         public static final int DATA_TYPE_BOOLEAN = 4;
 
         /**
          * Unstructured BLOB.
-         *
-         * @hide
          */
+        @Hide
         public static final int DATA_TYPE_BYTES = 5;
 
         /**
          * Indicates that the property is itself a {@link GenericDocument}, making it part of a
          * hierarchical schema. Any property using this DataType MUST have a valid {@link
          * PropertyConfig#getSchemaType}.
-         *
-         * @hide
          */
+        @Hide
         public static final int DATA_TYPE_DOCUMENT = 6;
 
         /**
          * Indicates that the property is an {@link EmbeddingVector}.
-         *
-         * @hide
          */
+        @Hide
         public static final int DATA_TYPE_EMBEDDING = 7;
 
         /**
          * Indicates that the property is an {@link AppSearchBlobHandle}.
-         *
-         * @hide
          */
+        @Hide
         public static final int DATA_TYPE_BLOB_HANDLE = 8;
 
         /**
@@ -482,9 +475,8 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
          *
          * <p>NOTE: The integer values of these constants must match the proto enum constants in
          * com.google.android.icing.proto.PropertyConfigProto.Cardinality.Code.
-         *
-         * @hide
          */
+        @Hide
         @IntDef(
                 value = {
                     CARDINALITY_REPEATED,
@@ -607,9 +599,8 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
 
         /**
          * Returns the type of data the property contains (such as string, int, bytes, etc).
-         *
-         * @hide
          */
+        @Hide
         @DataType
         public int getDataType() {
             return mPropertyConfigParcel.getDataType();
@@ -648,8 +639,8 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
          *
          * @throws IllegalArgumentException if the bundle does no contain a recognized value in its
          *     {@code DATA_TYPE_FIELD}.
-         * @hide
          */
+        @Hide
         public static @NonNull PropertyConfig fromParcel(
                 @NonNull PropertyConfigParcel propertyConfigParcel) {
             Objects.requireNonNull(propertyConfigParcel);
@@ -682,11 +673,11 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
 
     /** Configuration for a property of type String in a Document. */
     public static final class StringPropertyConfig extends PropertyConfig {
+
         /**
          * Encapsulates the configurations on how AppSearch should query/index these terms.
-         *
-         * @hide
          */
+        @Hide
         @IntDef(
                 value = {
                     INDEXING_TYPE_NONE,
@@ -720,9 +711,8 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
          *
          * <p>NOTE: The integer values of these constants must match the proto enum constants in
          * com.google.android.icing.proto.IndexingConfig.TokenizerType.Code.
-         *
-         * @hide
          */
+        @Hide
         @IntDef(
                 value = {
                     TOKENIZER_TYPE_NONE,
@@ -784,9 +774,8 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
          * The joinable value type of the property. By setting the appropriate joinable value type
          * for a property, the client can use the property for joining documents from other schema
          * types using Search API (see {@link JoinSpec}).
-         *
-         * @hide
          */
+        @Hide
         // NOTE: The integer values of these constants must match the proto enum constants in
         // com.google.android.icing.proto.JoinableConfig.ValueType.Code.
         @IntDef(
@@ -818,9 +807,8 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
          * The delete propagation type of the property. By setting the delete propagation type for a
          * property, the client can propagate deletion between the document and the referenced
          * document. The propagation direction is determined by the delete propagation type.
-         *
-         * @hide
          */
+        @Hide
         // NOTE: The integer values of these constants must match the proto enum constants in
         // com.google.android.icing.proto.JoinableConfig.DeletePropagationType.Code.
         @IntDef(
@@ -1156,12 +1144,12 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
 
     /** Configuration for a property containing a 64-bit integer. */
     public static final class LongPropertyConfig extends PropertyConfig {
+
         /**
          * Encapsulates the configurations on how AppSearch should query/index these 64-bit
          * integers.
-         *
-         * @hide
          */
+        @Hide
         @IntDef(value = {INDEXING_TYPE_NONE, INDEXING_TYPE_RANGE})
         @Retention(RetentionPolicy.SOURCE)
         public @interface IndexingType {}
@@ -1783,12 +1771,12 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
 
     /** Configuration for a property of type {@link EmbeddingVector} in a Document. */
     public static final class EmbeddingPropertyConfig extends PropertyConfig {
+
         /**
          * Encapsulates the configurations on how AppSearch should query/index these embedding
          * vectors.
-         *
-         * @hide
          */
+        @Hide
         @IntDef(
                 value = {
                     INDEXING_TYPE_NONE,
@@ -1823,9 +1811,8 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
 
         /**
          * Indicates whether the vector contents of this property should be quantized.
-         *
-         * @hide
          */
+        @Hide
         @IntDef(
                 value = {
                     QUANTIZATION_TYPE_NONE,

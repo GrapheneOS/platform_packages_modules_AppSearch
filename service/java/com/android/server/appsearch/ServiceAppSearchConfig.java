@@ -19,6 +19,7 @@ package com.android.server.appsearch;
 import static android.text.format.DateUtils.DAY_IN_MILLIS;
 import static android.text.format.DateUtils.MINUTE_IN_MILLIS;
 
+import android.annotation.Hide;
 import android.os.Build;
 
 import com.android.appsearch.flags.Flags;
@@ -40,9 +41,8 @@ import java.util.concurrent.TimeUnit;
  * directly instead.
  *
  * <p>Implementations of this interface must be thread-safe.
- *
- * @hide
  */
+@Hide
 public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     /**
      * Default min time interval between samples in millis if there is no value set for {@link

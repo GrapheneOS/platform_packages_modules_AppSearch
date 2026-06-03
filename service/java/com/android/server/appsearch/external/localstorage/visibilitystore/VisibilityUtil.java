@@ -16,6 +16,8 @@
 
 package com.android.server.appsearch.external.localstorage.visibilitystore;
 
+import android.annotation.Hide;
+
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -23,9 +25,8 @@ import java.util.Objects;
 
 /**
  * Utilities for working with {@link VisibilityChecker} and {@link VisibilityStore}.
- *
- * @hide
  */
+@Hide
 public class VisibilityUtil {
     private VisibilityUtil() {}
 

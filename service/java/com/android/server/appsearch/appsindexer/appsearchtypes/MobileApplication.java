@@ -19,6 +19,7 @@ package com.android.server.appsearch.appsindexer.appsearchtypes;
 import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isHandlingMultipleAppFunctionXmlEnabled;
 
 import android.annotation.CurrentTimeMillisLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchSchema;
@@ -31,9 +32,8 @@ import java.util.Objects;
 
 /**
  * Represents a installed app to enable searching using name, nicknames, and package name>
- *
- * @hide
  */
+@Hide
 public class MobileApplication extends GenericDocument {
 
     private static final String TAG = "AppSearchMobileApplication";

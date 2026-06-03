@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.converter;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchBlobHandle;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.EmbeddingVector;
@@ -44,9 +45,8 @@ import java.util.Objects;
 
 /**
  * Translates a {@link GenericDocument} into a {@link DocumentProto}.
- *
- * @hide
  */
+@Hide
 public final class GenericDocumentToProtoConverter {
     private static final String[] EMPTY_STRING_ARRAY = new String[0];
     private static final long[] EMPTY_LONG_ARRAY = new long[0];

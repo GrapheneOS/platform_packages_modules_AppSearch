@@ -15,6 +15,7 @@
  */
 package com.android.server.appsearch.external.localstorage.visibilitystore;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.GenericDocument;
 import android.app.appsearch.PackageIdentifier;
@@ -29,9 +30,8 @@ import java.util.Set;
 
 /**
  * Holds the visibility settings in version 1 that apply to a schema type.
- *
- * @hide
  */
+@Hide
 class VisibilityDocumentV1 extends GenericDocument {
     /** The Schema type for documents that hold AppSearch's metadata, e.g. visibility settings. */
     static final String SCHEMA_TYPE = "VisibilityType";

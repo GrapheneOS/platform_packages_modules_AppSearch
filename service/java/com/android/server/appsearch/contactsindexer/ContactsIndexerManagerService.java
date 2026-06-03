@@ -19,6 +19,7 @@ package com.android.server.appsearch.contactsindexer;
 import static android.os.Process.INVALID_UID;
 
 import android.annotation.BinderThread;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.AppSearchEnvironment;
 import android.app.appsearch.AppSearchEnvironmentFactory;
@@ -52,9 +53,8 @@ import java.util.Objects;
  * Manages the per device-user ContactsIndexer instance to index CP2 contacts into AppSearch.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public final class ContactsIndexerManagerService extends SystemService {
     static final String TAG = "ContactsIndexerManagerS";
 

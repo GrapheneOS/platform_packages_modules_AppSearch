@@ -18,6 +18,7 @@ package android.app.appsearch;
 
 import android.annotation.CurrentTimeMillisLong;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntRange;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -65,16 +66,14 @@ public class GenericDocument {
 
     /**
      * Fixed constant synthetic property for parent types.
-     *
-     * @hide
      */
+    @Hide
     public static final String PARENT_TYPES_SYNTHETIC_PROPERTY = "$$__AppSearch__parentTypes";
 
     /**
      * An immutable empty {@link GenericDocument}.
-     *
-     * @hide
      */
+    @Hide
     public static final GenericDocument EMPTY = new GenericDocument.Builder<>("", "", "").build();
 
     /**
@@ -98,8 +97,8 @@ public class GenericDocument {
      *
      * @param documentParcel Packaged {@link GenericDocument} data, such as the result of {@link
      *     #getDocumentParcel()}.
-     * @hide
      */
+    @Hide
     @SuppressWarnings("deprecation")
     public GenericDocument(@NonNull GenericDocumentParcel documentParcel) {
         mDocumentParcel = Objects.requireNonNull(documentParcel);
@@ -164,9 +163,8 @@ public class GenericDocument {
     /**
      * Returns the {@link GenericDocumentParcel} holding the values for this {@link
      * GenericDocument}.
-     *
-     * @hide
      */
+    @Hide
     public @NonNull GenericDocumentParcel getDocumentParcel() {
         return mDocumentParcel;
     }
@@ -193,8 +191,8 @@ public class GenericDocument {
      *
      * @deprecated Parent types should no longer be set in {@link GenericDocument}. Use {@link
      *     SearchResult.Builder#getParentTypeMap()} instead.
-     * @hide
      */
+    @Hide
     @Deprecated
     public @Nullable List<String> getParentTypes() {
         List<String> result = mDocumentParcel.getParentTypes();
@@ -1212,8 +1210,8 @@ public class GenericDocument {
          *
          * @deprecated Parent types should no longer be set in {@link GenericDocument}. Use {@link
          *     SearchResult.Builder#setParentTypeMap(Map)} instead.
-         * @hide
          */
+        @Hide
         @CanIgnoreReturnValue
         @Deprecated
         public @NonNull BuilderType setParentTypes(@Nullable List<String> parentTypes) {

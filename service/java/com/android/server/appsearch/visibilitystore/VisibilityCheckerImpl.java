@@ -30,6 +30,7 @@ import static android.Manifest.permission.READ_SMS;
 import static android.app.privatecompute.flags.Flags.enablePccFrameworkSupport;
 import static android.permission.PermissionManager.PERMISSION_GRANTED;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresApi;
@@ -62,9 +63,8 @@ import java.util.Set;
 
 /**
  * A platform implementation of {@link VisibilityChecker}.
- *
- * @hide
  */
+@Hide
 public class VisibilityCheckerImpl implements VisibilityChecker {
     // Context of the user that the call is being made as.
     private final Context mUserContext;
@@ -506,9 +506,8 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
 
     /**
      * Checks whether permission for data delivery with {@link PermissionManager} is granted.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public boolean checkPermissionForDataDeliveryGranted(
             @NonNull String permission,

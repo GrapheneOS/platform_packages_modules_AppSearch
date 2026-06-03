@@ -66,8 +66,6 @@ import javax.tools.JavaFileObject;
 
 /**
  * Annotation Processor for {@link SafeParcelable}.
- *
- * @hide
  */
 // Include the SafeParcel source code directly in AppSearch until it gets officially open-sourced.
 @SupportedAnnotationTypes({SafeParcelProcessor.CLASS_ANNOTATION_NAME})

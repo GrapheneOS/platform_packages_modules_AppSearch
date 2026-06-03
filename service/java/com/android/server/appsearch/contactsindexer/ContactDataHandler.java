@@ -19,6 +19,7 @@ package com.android.server.appsearch.contactsindexer;
 import static com.android.server.appsearch.contactsindexer.appsearchtypes.SignificantDate.TYPE_CUSTOM;
 import static com.android.server.appsearch.contactsindexer.appsearchtypes.SignificantDate.TYPE_OTHER;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.res.Resources;
@@ -56,9 +57,8 @@ import java.util.Set;
  * them.
  *
  * <p>This class is not thread safe.
- *
- * @hide
  */
+@Hide
 public final class ContactDataHandler {
     private final Map<String, DataHandler> mHandlers;
     private final Set<String> mNeededColumns;

@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.indexer;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.content.Context;
 import android.os.UserHandle;
@@ -28,9 +29,8 @@ import java.lang.annotation.RetentionPolicy;
 /**
  * An interface that abstracts environment-specific logic and contains information for handling
  * maintenance jobs for the indexers.
- *
- * @hide
  */
+@Hide
 public interface IndexerJobHandler {
 
     int APPS_INDEXER = 0;

@@ -17,6 +17,7 @@
 package com.android.server.appsearch.contactsindexer.appsearchtypes;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.GenericDocument;
@@ -31,9 +32,8 @@ import java.util.Objects;
 
 /**
  * Represents a ContactPoint in AppSearch.
- *
- * @hide
  */
+@Hide
 public final class ContactPoint extends GenericDocument {
     public static final String SCHEMA_TYPE = "builtin:ContactPoint";
 

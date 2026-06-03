@@ -16,6 +16,7 @@
 
 package android.app.appsearch.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.SuppressLint;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -32,9 +33,8 @@ import java.util.Objects;
  *
  * <p>This class provides a convenient way to store and retrieve key statistics, such as the result
  * code and a bitmask of enabled features.
- *
- * @hide
  */
+@Hide
 public class BaseStats {
 
     /** Call types. */

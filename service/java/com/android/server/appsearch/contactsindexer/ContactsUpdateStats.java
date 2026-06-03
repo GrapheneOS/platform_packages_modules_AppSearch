@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.contactsindexer;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.util.ArraySet;
@@ -33,9 +34,8 @@ import java.util.Set;
  * AppSearchStatsLog#CONTACTS_INDEXER_UPDATE_STATS_REPORTED}.
  *
  * <p>This class is not thread-safe.
- *
- * @hide
  */
+@Hide
 public class ContactsUpdateStats {
     @IntDef(
             value = {

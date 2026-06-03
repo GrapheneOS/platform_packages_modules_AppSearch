@@ -17,6 +17,7 @@
 package android.app.appsearch.observer;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -56,7 +57,7 @@ public final class ObserverSpec extends AbstractSafeParcelable {
     /** Populated on first use */
     private volatile @Nullable Set<String> mFilterSchemasCached;
 
-    /** @hide */
+    @Hide
     @Constructor
     public ObserverSpec(@Param(id = 1) @NonNull List<String> filterSchemas) {
         mFilterSchemas = Objects.requireNonNull(filterSchemas);

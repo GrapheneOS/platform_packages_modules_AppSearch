@@ -16,6 +16,7 @@
 
 package android.app.appsearch.util;
 
+import android.annotation.Hide;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 
 import org.jspecify.annotations.NonNull;
@@ -28,9 +29,8 @@ import org.jspecify.annotations.NonNull;
  * calling {@link #decreaseIndentLevel()}.
  *
  * <p>Indentation is applied after each newline character for the given indent level.
- *
- * @hide
  */
+@Hide
 public class IndentingStringBuilder {
     private final StringBuilder mStringBuilder = new StringBuilder();
 

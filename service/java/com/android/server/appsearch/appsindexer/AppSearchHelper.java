@@ -23,6 +23,7 @@ import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.i
 import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isHandlingMultipleAppFunctionXmlEnabled;
 
 import android.annotation.CurrentTimeMillisLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.WorkerThread;
@@ -81,9 +82,8 @@ import java.util.concurrent.ExecutorService;
  * what needs to be done is left to {@link AppsIndexerImpl}.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class AppSearchHelper implements Closeable {
     private static final String TAG = "AppSearchAppIndxrHlp";
 

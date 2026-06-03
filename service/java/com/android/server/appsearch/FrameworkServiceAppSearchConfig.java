@@ -18,6 +18,7 @@ package com.android.server.appsearch;
 
 import static com.android.server.appsearch.isolated_storage_service.IsolatedStorageServiceManager.DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_ISOLATED_STORAGE;
 
+import android.annotation.Hide;
 import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
@@ -50,9 +51,8 @@ import java.util.concurrent.Executor;
  * <p>Listener is registered to DeviceConfig keep the cached value up to date.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchConfig {
     private static volatile FrameworkServiceAppSearchConfig sConfig;
 

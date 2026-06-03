@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
@@ -30,9 +31,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>This class captures various latency metrics and status codes related to the process of
  * persisting data from AppSearch's in-memory state to disk.
- *
- * @hide
  */
+@Hide
 public class PersistToDiskStats extends BaseStats {
     private final @Nullable String mPackageName;
     private final int mTriggerCallType;

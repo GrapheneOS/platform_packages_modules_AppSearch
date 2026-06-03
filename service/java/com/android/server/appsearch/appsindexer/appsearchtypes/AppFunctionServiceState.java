@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.appsindexer.appsearchtypes;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchSchema;
@@ -27,9 +28,8 @@ import java.util.Objects;
  * Represents the state of the AppFunctionService for a given {@link MobileApplication}.
  *
  * <p>The service is identified by the {@link #getId()} of the document.
- *
- * @hide
  */
+@Hide
 public class AppFunctionServiceState extends GenericDocument {
     private static final String TAG = "AppSearchAppFunctionServiceState";
 

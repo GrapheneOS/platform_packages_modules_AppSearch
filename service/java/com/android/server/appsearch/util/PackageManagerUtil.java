@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.util;
 
+import android.annotation.Hide;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -29,9 +30,8 @@ import java.util.Arrays;
 
 /**
  * Utility to verify if the package is signed with correct certificates.
- *
- * @hide
  */
+@Hide
 public final class PackageManagerUtil {
 
     /**

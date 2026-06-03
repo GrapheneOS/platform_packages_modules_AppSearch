@@ -16,15 +16,16 @@
 
 package com.android.server.appsearch.contactsindexer;
 
+import android.annotation.Hide;
+
 import java.util.concurrent.TimeUnit;
 
 /**
  * An interface which exposes config flags to Contacts Indexer.
  *
  * <p>Implementations of this interface must be thread-safe.
- *
- * @hide
  */
+@Hide
 public interface ContactsIndexerConfig {
     boolean DEFAULT_CONTACTS_INDEXER_ENABLED = true;
     int DEFAULT_CONTACTS_FIRST_RUN_INDEXING_LIMIT = 1000;

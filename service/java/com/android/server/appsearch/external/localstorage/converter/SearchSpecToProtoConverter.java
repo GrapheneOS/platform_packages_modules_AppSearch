@@ -21,6 +21,7 @@ import static com.android.server.appsearch.external.localstorage.util.PrefixUtil
 import static com.android.server.appsearch.external.localstorage.util.PrefixUtil.getPrefix;
 import static com.android.server.appsearch.external.localstorage.util.PrefixUtil.removePrefix;
 
+import android.annotation.Hide;
 import android.app.appsearch.EmbeddingVector;
 import android.app.appsearch.FeatureConstants;
 import android.app.appsearch.JoinSpec;
@@ -64,9 +65,8 @@ import java.util.Set;
 
 /**
  * Translates a {@link SearchSpec} into icing search protos.
- *
- * @hide
  */
+@Hide
 public final class SearchSpecToProtoConverter {
     private static final String TAG = "AppSearchSearchSpecConv";
     private final String mQueryExpression;

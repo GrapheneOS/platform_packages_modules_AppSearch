@@ -18,6 +18,7 @@ package com.android.server.appsearch.util;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import android.annotation.Hide;
 import android.annotation.Nullable;
 
 import java.io.UnsupportedEncodingException;
@@ -27,9 +28,8 @@ import java.util.Random;
 
 /**
  * This utility class to provide helper functions for AppSearch logging.
- *
- * @hide
  */
+@Hide
 public class StatsUtil {
 
     private static final Random sRng = new Random();

@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.RemoveByDocumentIdRequest;
@@ -33,9 +34,8 @@ import java.util.Objects;
  * Class holds detailed stats for {@link
  * android.app.appsearch.AppSearchSession#removeAsync(RemoveByDocumentIdRequest)} and {@link
  * android.app.appsearch.AppSearchSession#removeAsync(String, SearchSpec)}
- *
- * @hide
  */
+@Hide
 public final class RemoveStats extends BaseStats {
     /** Types of stats available for remove API. */
     @IntDef(

@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.visibilitystore;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.GenericDocument;
 import android.app.appsearch.InternalVisibilityConfig;
@@ -41,9 +42,8 @@ import java.util.Set;
 
 /**
  * Utilities for working with {@link VisibilityChecker} and {@link VisibilityStore}.
- *
- * @hide
  */
+@Hide
 public class VisibilityToDocumentConverter {
     private static final String TAG = "AppSearchVisibilityToDo";
 

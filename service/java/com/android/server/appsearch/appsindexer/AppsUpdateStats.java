@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.util.ArraySet;
 
@@ -27,9 +28,8 @@ import java.util.Set;
 
 /**
  * A class for holding detailed stats about an AppsIndexer update.
- *
- * @hide
  */
+@Hide
 public class AppsUpdateStats {
 
     /** The type of update that was performed. */

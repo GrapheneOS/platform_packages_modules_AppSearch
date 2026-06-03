@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchSession;
 
 import java.util.concurrent.TimeUnit;
@@ -24,9 +25,8 @@ import java.util.concurrent.TimeUnit;
  * An interface which exposes config flags to Apps Indexer.
  *
  * <p>Implementations of this interface must be thread-safe.
- *
- * @hide
  */
+@Hide
 public interface AppsIndexerConfig {
     boolean DEFAULT_APPS_INDEXER_ENABLED = true;
 

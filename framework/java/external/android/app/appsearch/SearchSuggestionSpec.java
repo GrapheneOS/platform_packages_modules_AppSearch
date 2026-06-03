@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.IntRange;
 import android.annotation.NonNull;
@@ -87,7 +88,7 @@ public final class SearchSuggestionSpec extends AbstractSafeParcelable {
     @Field(id = 7, getter = "getSearchStringParameters")
     private final @NonNull List<String> mSearchStringParameters;
 
-    /** @hide */
+    @Hide
     @Constructor
     public SearchSuggestionSpec(
             @Param(id = 1) @NonNull List<String> filterNamespaces,
@@ -113,9 +114,8 @@ public final class SearchSuggestionSpec extends AbstractSafeParcelable {
 
     /**
      * Ranking Strategy for {@link SearchSuggestionResult}.
-     *
-     * @hide
      */
+    @Hide
     @IntDef(
             value = {
                 SUGGESTION_RANKING_STRATEGY_NONE,

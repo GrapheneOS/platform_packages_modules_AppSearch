@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.IntRange;
 import android.annotation.NonNull;
@@ -94,13 +95,14 @@ import java.util.Set;
 //  Do not switch unless you've checked that no APIs are affected.
 @SuppressWarnings("JSpecifyNullness")
 public final class SetSchemaRequest {
+
     /**
      * List of Android Permission are supported in {@link
      * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}
      *
      * @see android.Manifest.permission
-     * @hide
      */
+    @Hide
     @IntDef(
             value = {
                 READ_SMS,
@@ -160,9 +162,8 @@ public final class SetSchemaRequest {
      * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility} to be visible to an
      * {@link EnterpriseGlobalSearchSession}. A call from a regular {@link GlobalSearchSession} will
      * not count as having this permission.
-     *
-     * @hide
      */
+    @Hide
     public static final int ENTERPRISE_ACCESS = 7;
 
     /**
@@ -171,9 +172,8 @@ public final class SetSchemaRequest {
      * to have managed profile contacts access from {@link android.app.admin.DevicePolicyManager} to
      * be visible. This permission indicates that the protected schema may expose managed profile
      * data for contacts search.
-     *
-     * @hide
      */
+    @Hide
     public static final int MANAGED_PROFILE_CONTACTS_ACCESS = 8;
 
     /**
@@ -185,24 +185,22 @@ public final class SetSchemaRequest {
      * <p>This is internally used by AppFunctions API to store app functions runtime metadata so it
      * is visible to packages holding {@link android.Manifest.permission#EXECUTE_APP_FUNCTIONS}
      * permission (currently associated with system assistant apps).
-     *
-     * @hide
      */
+    @Hide
     public static final int EXECUTE_APP_FUNCTIONS = 9;
 
     /**
      * @deprecated The corresponding permission is deprecated. Some documents are already persisted
      *     with this constant, therefore keeping the constant here for compatibility reasons.
-     * @hide
      */
+    @Hide
     @Deprecated public static final int EXECUTE_APP_FUNCTIONS_TRUSTED = 10;
 
     /**
      * The {@link android.Manifest.permission#PACKAGE_USAGE_STATS} AppSearch supported in {@link
      * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}
-     *
-     * @hide
      */
+    @Hide
     public static final int PACKAGE_USAGE_STATS = 11;
 
     /**
@@ -221,17 +219,15 @@ public final class SetSchemaRequest {
     /**
      * The {@link android.Manifest.permission#DISCOVER_APP_FUNCTIONS} AppSearch supported in {@link
      * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}.
-     *
-     * @hide
      */
+    @Hide
     public static final int DISCOVER_APP_FUNCTIONS = 13;
 
     /**
      * The {@link android.Manifest.permission#EXECUTE_APP_FUNCTIONS_SYSTEM} AppSearch supported in
      * {@link SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}.
-     *
-     * @hide
      */
+    @Hide
     public static final int EXECUTE_APP_FUNCTIONS_SYSTEM = 14;
 
     private final Set<AppSearchSchema> mSchemas;
@@ -394,9 +390,8 @@ public final class SetSchemaRequest {
      *
      * <p>A more efficient version of {@link #getSchemasVisibleToPackages}, but it returns a
      * modifiable map. This is not meant to be unhidden and should only be used by internal classes.
-     *
-     * @hide
      */
+    @Hide
     public @NonNull Map<String, Set<PackageIdentifier>> getSchemasVisibleToPackagesInternal() {
         return mSchemasVisibleToPackages;
     }

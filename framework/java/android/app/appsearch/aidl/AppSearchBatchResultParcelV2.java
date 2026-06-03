@@ -21,6 +21,7 @@ import static android.app.appsearch.ParcelableUtil.WRITE_PARCEL_MODE_DIRECTLY_WR
 import static android.app.appsearch.ParcelableUtil.WRITE_PARCEL_MODE_MARSHALL_WRITE_IN_BLOB;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchBatchResult;
@@ -56,8 +57,8 @@ import java.util.Objects;
  *     class name of the KeyType to parcelable. Do not rename the class of KeyType, since that may
  *     cause compatibility issue for GmsCore.
  * @param <ValueType> The type of result object for successful calls. Must be a parcelable type.
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "AppSearchBatchResultParcelV2Creator", creatorIsFinal = false)
 public final class AppSearchBatchResultParcelV2<KeyType, ValueType> extends AbstractSafeParcelable {
     private static final String TAG = "AppSearchBatchResultPar";
@@ -267,7 +268,7 @@ public final class AppSearchBatchResultParcelV2<KeyType, ValueType> extends Abst
         return mResultCached;
     }
 
-    /** @hide */
+    @Hide
     @Override
     @SuppressWarnings("unchecked")
     public void writeToParcel(@NonNull Parcel dest, int flags) {

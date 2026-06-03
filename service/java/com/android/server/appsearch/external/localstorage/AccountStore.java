@@ -17,6 +17,7 @@
 package com.android.server.appsearch.external.localstorage;
 
 import android.accounts.Account;
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchAccount;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.GenericDocument;
@@ -63,9 +64,8 @@ import java.util.Set;
  *
  * <p>This class is not thread-safe. External synchronization is required if methods are called from
  * multiple threads concurrently.
- *
- * @hide
  */
+@Hide
 public class AccountStore {
     private static final String TAG = "AppSearchAccountStore";
     private static final String ACCOUNT_FILE_NAME = "accounts_file";

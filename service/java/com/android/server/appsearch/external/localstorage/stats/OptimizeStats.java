@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -28,9 +29,8 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * Class holds detailed stats for Optimize.
- *
- * @hide
  */
+@Hide
 public final class OptimizeStats extends BaseStats {
 
     /**

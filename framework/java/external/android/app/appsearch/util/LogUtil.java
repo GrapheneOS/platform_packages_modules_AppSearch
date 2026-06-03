@@ -16,6 +16,7 @@
 
 package android.app.appsearch.util;
 
+import android.annotation.Hide;
 import android.annotation.Size;
 import android.app.appsearch.AppSearchEnvironment;
 import android.app.appsearch.AppSearchEnvironmentFactory;
@@ -28,9 +29,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Utilities for logging to logcat.
- *
- * @hide
  */
+@Hide
 public final class LogUtil {
     /**
      * Whether to log {@link Log#VERBOSE} and {@link Log#DEBUG} logs.

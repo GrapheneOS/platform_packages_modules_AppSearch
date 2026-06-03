@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.converter;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchSchema;
 import android.util.Log;
 
@@ -38,9 +39,8 @@ import java.util.Set;
 
 /**
  * Translates an {@link AppSearchSchema} into a {@link SchemaTypeConfigProto}.
- *
- * @hide
  */
+@Hide
 public final class SchemaToProtoConverter {
     private static final String TAG = "AppSearchSchemaToProtoC";
 

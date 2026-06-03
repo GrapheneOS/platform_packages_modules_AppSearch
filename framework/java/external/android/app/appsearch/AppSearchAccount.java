@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 
 import com.android.appsearch.flags.Flags;
@@ -43,23 +44,20 @@ public final class AppSearchAccount extends GenericDocument {
 
     /**
      * The property name of the type of an account.
-     *
-     * @hide
      */
+    @Hide
     public static final String PROPERTY_ACCOUNT_TYPE = "accountType";
 
     /**
      * The property name of the name of an account.
-     *
-     * @hide
      */
+    @Hide
     public static final String PROPERTY_ACCOUNT_NAME = "accountName";
 
     /**
      * The property name of the id of an account.
-     *
-     * @hide
      */
+    @Hide
     public static final String PROPERTY_ACCOUNT_ID = "accountId";
 
     public static final AppSearchSchema SCHEMA =

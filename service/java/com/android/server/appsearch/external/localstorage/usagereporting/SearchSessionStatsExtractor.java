@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.usagereporting;
 
+import android.annotation.Hide;
 import android.app.appsearch.GenericDocument;
 import android.app.appsearch.usagereporting.ActionConstants;
 
@@ -34,9 +35,8 @@ import java.util.Objects;
 /**
  * Extractor class for analyzing a list of taken action {@link GenericDocument} and creating a list
  * of {@link SearchSessionStats}.
- *
- * @hide
  */
+@Hide
 public final class SearchSessionStatsExtractor {
     // TODO(b/319285816): make thresholds configurable.
     /**

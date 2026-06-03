@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.contactsindexer;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.util.LogUtil;
@@ -35,9 +36,8 @@ import java.util.Objects;
 
 /**
  * Helper class to query Contacts Provider (CP2).
- *
- * @hide
  */
+@Hide
 public final class ContactsProviderUtil {
     private static final String TAG = "ContactsProviderHelper";
 

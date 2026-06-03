@@ -17,6 +17,7 @@
 package com.android.server.appsearch.contactsindexer;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.GenericDocument;
 import android.app.appsearch.util.IndentingStringBuilder;
@@ -49,9 +50,8 @@ import java.util.Set;
  * ContactPoint}s, and put them in the {@link Person} during the build.
  *
  * <p>This class is not thread safe.
- *
- * @hide
  */
+@Hide
 public final class PersonBuilderHelper {
     static final String TAG = "PersonBuilderHelper";
     static final byte[] EMPTY_BYTE_ARRAY = new byte[0];

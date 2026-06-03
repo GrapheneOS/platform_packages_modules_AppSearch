@@ -16,15 +16,15 @@
 
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 
 import com.android.internal.annotations.VisibleForTesting;
 
 /**
  * This is a factory class for implementations needed based on environment for framework code.
- *
- * @hide
  */
+@Hide
 public class AppSearchEnvironmentFactory {
     private static volatile AppSearchEnvironment mEnvironmentInstance;
 

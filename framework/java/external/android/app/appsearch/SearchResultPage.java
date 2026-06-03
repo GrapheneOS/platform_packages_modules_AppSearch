@@ -16,6 +16,7 @@
 
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
 import android.app.appsearch.safeparcel.SafeParcelable;
 import android.os.Parcel;
@@ -29,9 +30,8 @@ import java.util.List;
 
 /**
  * This class represents a page of {@link SearchResult}s
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "SearchResultPageCreator")
 public class SearchResultPage extends AbstractSafeParcelable {
     public static final Parcelable.@NonNull Creator<SearchResultPage> CREATOR =

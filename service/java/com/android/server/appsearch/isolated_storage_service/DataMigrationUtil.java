@@ -17,6 +17,7 @@ package com.android.server.appsearch.isolated_storage_service;
 
 import static android.app.appsearch.AppSearchResult.RESULT_OK;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -59,9 +60,8 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * Utils to migrate data from AppSearch to IsolatedStorage.
- *
- * @hide
  */
+@Hide
 public class DataMigrationUtil {
     private DataMigrationUtil() {}
 
@@ -81,9 +81,8 @@ public class DataMigrationUtil {
 
     /**
      * Enums representing current status of data migration between host and VMs.
-     *
-     * @hide
      */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(
             value = {

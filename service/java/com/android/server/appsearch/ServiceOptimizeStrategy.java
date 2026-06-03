@@ -15,6 +15,7 @@
  */
 package com.android.server.appsearch;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.util.LogUtil;
 import android.util.Log;
@@ -31,9 +32,8 @@ import java.util.Objects;
  * An implementation of {@link OptimizeStrategy} will determine when to trigger {@link
  * AppSearchImpl#optimize()} based on last time optimize ran and number of bytes to optimize. This
  * implementation is used by environments with AppSearch service running like Framework and GMSCore.
- *
- * @hide
  */
+@Hide
 public class ServiceOptimizeStrategy implements OptimizeStrategy {
     private static final String TAG = "AppSearchOptimize";
     private final ServiceAppSearchConfig mAppSearchConfig;

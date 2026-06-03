@@ -16,6 +16,7 @@
 package com.android.server.appsearch;
 
 import android.annotation.CurrentTimeMillisLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.AlarmManager;
 import android.app.appsearch.InternalPutDocumentResponse;
@@ -34,9 +35,8 @@ import java.util.Objects;
 
 /**
  * An AlarmListener for handle expired documents background task.
- *
- * @hide
  */
+@Hide
 public class HandleExpiredDocumentsAlarmListener implements AlarmManager.OnAlarmListener {
     private static final String TAG = "AppSearchHandleExpDocAL";
 

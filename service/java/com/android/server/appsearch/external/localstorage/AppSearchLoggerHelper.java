@@ -16,6 +16,8 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
+
 import com.android.server.appsearch.external.localstorage.stats.InitializeStats;
 import com.android.server.appsearch.external.localstorage.stats.OptimizeStats;
 import com.android.server.appsearch.external.localstorage.stats.PersistToDiskStats;
@@ -42,9 +44,8 @@ import java.util.Objects;
  * Class contains helper functions for logging.
  *
  * <p>E.g. we need to have helper functions to copy numbers from IcingLib to stats classes.
- *
- * @hide
  */
+@Hide
 public final class AppSearchLoggerHelper {
     private AppSearchLoggerHelper() {}
 

@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -143,16 +144,14 @@ public final class JoinSpec extends AbstractSafeParcelable {
      *
      * <p>For instance, if a document with an id of "id1" exists in the namespace "ns" within the
      * database "db" created by package "pkg", this would evaluate to "pkg$db/ns#id1".
-     *
-     * @hide
      */
+    @Hide
     public static final String QUALIFIED_ID = "this.qualifiedId()";
 
     /**
      * Aggregation scoring strategy for join spec.
-     *
-     * @hide
      */
+    @Hide
     // NOTE: The integer values of these constants must match the proto enum constants in
     // {@link JoinSpecProto.AggregationScoreStrategy.Code}
     @IntDef(

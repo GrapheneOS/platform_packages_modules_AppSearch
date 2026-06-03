@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -186,9 +187,8 @@ public final class SetSchemaResponse extends AbstractSafeParcelable {
 
         /**
          * Creates a new {@link SetSchemaResponse.Builder} from the given SetSchemaResponse.
-         *
-         * @hide
          */
+        @Hide
         public Builder(@NonNull SetSchemaResponse setSchemaResponse) {
             Objects.requireNonNull(setSchemaResponse);
             mDeletedTypes.addAll(setSchemaResponse.getDeletedTypes());

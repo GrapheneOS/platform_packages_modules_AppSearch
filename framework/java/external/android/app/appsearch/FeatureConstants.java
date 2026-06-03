@@ -16,6 +16,7 @@
 
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.util.ArraySet;
 
 import java.util.Arrays;
@@ -29,8 +30,8 @@ import java.util.Set;
  * class, you should also change {@link Features}.
  *
  * @see Features
- * @hide
  */
+@Hide
 public final class FeatureConstants {
     /** Feature constants for {@link Features#NUMERIC_SEARCH}. */
     public static final String NUMERIC_SEARCH = "NUMERIC_SEARCH";

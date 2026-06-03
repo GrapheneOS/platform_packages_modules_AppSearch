@@ -17,6 +17,7 @@
 package android.app.appsearch.safeparcel;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.SuppressLint;
 import android.app.appsearch.PackageIdentifier;
 import android.os.Parcel;
@@ -37,9 +38,8 @@ import java.util.Objects;
  * therefore needs to implement Parcelable directly. Reassess if this is still needed once
  * VisibilityConfig becomes available, and if not we should switch to a SafeParcelable
  * implementation instead.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "PackageIdentifierParcelCreator")
 @SuppressLint("BanParcelableUsage")
 public final class PackageIdentifierParcel extends AbstractSafeParcelable implements Parcelable {

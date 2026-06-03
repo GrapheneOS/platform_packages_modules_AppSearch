@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.visibilitystore;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.GenericDocument;
@@ -42,9 +43,8 @@ import java.util.Set;
 /**
  * The helper class to store Visibility Document information of version 0 and handle the upgrade to
  * version 1.
- *
- * @hide
  */
+@Hide
 public class VisibilityStoreMigrationHelperFromV0 {
     private VisibilityStoreMigrationHelperFromV0() {}
 

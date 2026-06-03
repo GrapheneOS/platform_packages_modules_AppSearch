@@ -16,6 +16,8 @@
 
 package com.android.server.appsearch.external.localstorage.visibilitystore;
 
+import android.annotation.Hide;
+
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -23,9 +25,8 @@ import java.util.Objects;
 
 /**
  * Contains attributes of an API caller relevant to its access via visibility store.
- *
- * @hide
  */
+@Hide
 public class CallerAccess {
     private final String mCallingPackageName;
 

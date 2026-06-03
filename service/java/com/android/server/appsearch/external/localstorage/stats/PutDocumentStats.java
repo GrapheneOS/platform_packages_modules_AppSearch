@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
@@ -27,9 +28,8 @@ import java.util.Objects;
 /**
  * A class for holding detailed stats to log for each individual document put by a {@link
  * android.app.appsearch.AppSearchSession#put} call.
- *
- * @hide
  */
+@Hide
 public final class PutDocumentStats extends BaseStats {
     private final @NonNull String mPackageName;
     private final @NonNull String mDatabase;

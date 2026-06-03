@@ -16,6 +16,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.util.ArrayMap;
 
@@ -100,9 +101,8 @@ public final class AppSearchBatchResult<KeyType, ValueType> {
 
     /**
      * Asserts that this {@link AppSearchBatchResult} has no failures.
-     *
-     * @hide
      */
+    @Hide
     public void checkSuccess() {
         if (!isSuccess()) {
             throw new IllegalStateException("AppSearchBatchResult has failures: " + this);
@@ -114,9 +114,8 @@ public final class AppSearchBatchResult<KeyType, ValueType> {
      *
      * <p>It is used to convert {@link ValueType} to {@link Void} for safe parcelable if the {@link
      * ValueType} is an internal only type and won't be returned to the client.
-     *
-     * @hide
      */
+    @Hide
     public @NonNull AppSearchBatchResult<KeyType, Void> toVoidBatchResult() {
         Builder<KeyType, Void> builder = new Builder<>();
         for (Map.Entry<KeyType, @Nullable ValueType> entry : mSuccesses.entrySet()) {

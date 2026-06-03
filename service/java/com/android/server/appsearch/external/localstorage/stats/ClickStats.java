@@ -16,18 +16,19 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
 
 import org.jspecify.annotations.NonNull;
 
 // TODO(b/319285816): link converter here.
+
 /**
  * Class holds detailed stats of a click action, converted from {@link
  * android.app.appsearch.PutDocumentsRequest#getTakenActionGenericDocuments}.
- *
- * @hide
  */
+@Hide
 public class ClickStats extends BaseStats {
     private final long mTimestampMillis;
 

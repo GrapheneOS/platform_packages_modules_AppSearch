@@ -17,6 +17,7 @@
 package android.app.appsearch.aidl;
 
 import android.annotation.ElapsedRealtimeLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.SearchSpec;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
@@ -31,9 +32,8 @@ import java.util.Objects;
 /**
  * Encapsulates a request to make a binder call to search for documents based on the given
  * specifications and save the results to the given {@link ParcelFileDescriptor}.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "WriteSearchResultsToFileAidlRequestCreator")
 public class WriteSearchResultsToFileAidlRequest extends AbstractSafeParcelable {
     @NonNull

@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntRange;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -695,8 +696,8 @@ public final class GetSchemaResponse extends AbstractSafeParcelable {
          *
          * @param visibilitySettingSupported whether supported {@link
          *     Features#ADD_PERMISSIONS_AND_GET_VISIBILITY} by this backend/Android API level.
-         * @hide
          */
+        @Hide
         // Visibility setting is determined by SDK version, so it won't be needed in framework
         @SuppressLint("MissingGetterMatchingBuilder")
         @CanIgnoreReturnValue

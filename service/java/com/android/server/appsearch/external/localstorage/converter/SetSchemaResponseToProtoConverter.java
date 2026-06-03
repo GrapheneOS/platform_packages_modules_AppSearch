@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.converter;
 
+import android.annotation.Hide;
 import android.app.appsearch.SetSchemaResponse;
 
 import com.google.android.icing.proto.SetSchemaResultProto;
@@ -26,9 +27,8 @@ import java.util.Objects;
 
 /**
  * Translates a {@link SetSchemaResultProto} into {@link SetSchemaResponse}.
- *
- * @hide
  */
+@Hide
 public class SetSchemaResponseToProtoConverter {
 
     private SetSchemaResponseToProtoConverter() {}

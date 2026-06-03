@@ -20,6 +20,7 @@ import static android.app.appsearch.AppSearchResult.RESULT_NOT_FOUND;
 import static com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityToDocumentConverter.ANDROID_V_OVERLAY_NAMESPACE;
 import static com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityToDocumentConverter.VISIBILITY_DOCUMENT_NAMESPACE;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchBatchResult;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.AppSearchSchema;
@@ -70,9 +71,8 @@ import java.util.Set;
  *
  * <p>These visibility settings won't be used in AppSearch Jetpack, we only store them for clients
  * to look up.
- *
- * @hide
  */
+@Hide
 public class VisibilityStore {
     private static final String TAG = "AppSearchVisibilityStor";
 

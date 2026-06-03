@@ -16,6 +16,8 @@
 
 package com.android.server.appsearch.external.localstorage.converter;
 
+import android.annotation.Hide;
+
 import com.google.android.icing.proto.TypePropertyMask;
 
 import org.jspecify.annotations.NonNull;
@@ -27,9 +29,8 @@ import java.util.Objects;
 
 /**
  * Translates a <code>Map<String, List<String>></code> into <code>List<TypePropertyMask></code>.
- *
- * @hide
  */
+@Hide
 public final class TypePropertyPathToProtoConverter {
     private TypePropertyPathToProtoConverter() {}
 

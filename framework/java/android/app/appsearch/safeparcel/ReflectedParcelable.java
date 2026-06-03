@@ -16,6 +16,7 @@
 
 package android.app.appsearch.safeparcel;
 
+import android.annotation.Hide;
 import android.os.Parcelable;
 
 /**
@@ -24,8 +25,7 @@ import android.os.Parcelable;
  *
  * <p>This interface is needed because the errorprone checker has some limitations on detecting
  * annotations (like {@code @KeepName}), where detecting inheritance is easier.
- *
- * @hide
  */
+@Hide
 // Include the SafeParcel source code directly in AppSearch until it gets officially open-sourced.
 public interface ReflectedParcelable extends Parcelable {}

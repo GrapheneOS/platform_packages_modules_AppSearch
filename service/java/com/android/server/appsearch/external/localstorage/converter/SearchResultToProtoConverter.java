@@ -20,6 +20,7 @@ import static com.android.server.appsearch.external.localstorage.util.PrefixUtil
 import static com.android.server.appsearch.external.localstorage.util.PrefixUtil.getPackageName;
 import static com.android.server.appsearch.external.localstorage.util.PrefixUtil.removePrefixesFromDocument;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.GenericDocument;
 import android.app.appsearch.SearchResult;
@@ -48,9 +49,8 @@ import java.util.Set;
 
 /**
  * Translates a {@link SearchResultProto} into {@link SearchResult}s.
- *
- * @hide
  */
+@Hide
 public class SearchResultToProtoConverter {
     private SearchResultToProtoConverter() {}
 

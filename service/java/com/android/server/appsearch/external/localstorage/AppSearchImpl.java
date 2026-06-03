@@ -31,6 +31,7 @@ import static com.android.server.appsearch.external.localstorage.util.PrefixUtil
 import static com.android.server.appsearch.external.localstorage.util.PrefixUtil.removePrefixesFromSchemaType;
 
 import android.accounts.Account;
+import android.annotation.Hide;
 import android.annotation.WorkerThread;
 import android.app.appsearch.AppSearchBatchResult;
 import android.app.appsearch.AppSearchBlobHandle;
@@ -200,9 +201,8 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * </ul>
  *
  * <p>This class is thread safe.
- *
- * @hide
  */
+@Hide
 @WorkerThread
 public final class AppSearchImpl implements Closeable {
     private static final String TAG = "AppSearchImpl";

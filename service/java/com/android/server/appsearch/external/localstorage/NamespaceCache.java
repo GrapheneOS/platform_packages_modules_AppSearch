@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.util.ArrayMap;
 import android.util.ArraySet;
@@ -33,9 +34,8 @@ import java.util.Set;
  * Caches and manages namespace information for AppSearch.
  *
  * <p>This class is NOT thread safety.
- *
- * @hide
  */
+@Hide
 public class NamespaceCache {
 
     // This map contains namespaces for all package-database prefixes. All values in the map are

@@ -19,8 +19,6 @@ package android.app.appsearch.safeparcel;
 /**
  * This is here for the SafeParcelProcessor to link against and is intentionally not implementing a
  * Parcelable, so that it is not necessary to link in the Android framework to compile this.
- *
- * @hide
  */
 // Include the SafeParcel source code directly in AppSearch until it gets officially open-sourced.
 public interface SafeParcelable {

@@ -16,6 +16,7 @@
 // @exportToGMSCore:skipFile()
 package com.android.server.appsearch.stats;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -67,9 +68,8 @@ import java.util.Objects;
  * Logger Implementation for pushed atoms.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class PlatformLogger implements InternalAppSearchLogger {
     private static final String TAG = "AppSearchPlatformLogger";
 

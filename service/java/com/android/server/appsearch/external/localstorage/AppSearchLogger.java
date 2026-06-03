@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
 import android.app.appsearch.stats.SchemaMigrationStats;
 
 import com.android.server.appsearch.external.localstorage.stats.CallStats;
@@ -39,9 +40,8 @@ import java.util.List;
  * (for example {@link CallStats})
  *
  * <p>All implementations of this interface must be thread safe.
- *
- * @hide
  */
+@Hide
 public interface AppSearchLogger {
     /** Logs {@link CallStats} */
     default void logStats(@NonNull CallStats stats) {

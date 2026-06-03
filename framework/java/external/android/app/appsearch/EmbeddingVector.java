@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
@@ -128,7 +129,7 @@ public final class EmbeddingVector extends AbstractSafeParcelable {
             return mQuantizedValues;
         }
 
-        /** @hide */
+        @Hide
         public @NonNull byte[] getPackedBytes() {
             ByteBuffer buffer =
                     ByteBuffer.allocate(8 + mQuantizedValues.length).order(ByteOrder.LITTLE_ENDIAN);
@@ -224,8 +225,8 @@ public final class EmbeddingVector extends AbstractSafeParcelable {
      * @param quantizedData The pre-quantized data containing the quantizer header and vector data,
      *     if available.
      * @throws IllegalArgumentException if neither values nor quantized data are provided.
-     * @hide
      */
+    @Hide
     @Constructor
     public EmbeddingVector(
             @Param(id = 1) @Nullable float[] values,

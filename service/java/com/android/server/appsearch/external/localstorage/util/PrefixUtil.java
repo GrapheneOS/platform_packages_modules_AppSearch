@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.util;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.exceptions.AppSearchException;
 import android.util.Log;
@@ -31,9 +32,8 @@ import org.jspecify.annotations.NonNull;
 
 /**
  * Provides utility functions for working with package + database prefixes.
- *
- * @hide
  */
+@Hide
 public class PrefixUtil {
     private static final String TAG = "AppSearchPrefixUtil";
 

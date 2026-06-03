@@ -20,6 +20,7 @@ import static android.app.appsearch.SearchSessionUtil.safeExecute;
 
 import android.annotation.CallbackExecutor;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.aidl.AppSearchAttributionSource;
 import android.app.appsearch.aidl.AppSearchResultCallback;
@@ -46,9 +47,8 @@ import java.util.function.Consumer;
  * Holds the shared implementation for the query methods of {@link GlobalSearchSession} and
  * EnterpriseGlobalSearchSession. Enterprise calls direct queries to the user's work profile
  * AppSearch instance.
- *
- * @hide
  */
+@Hide
 public abstract class ReadOnlyGlobalSearchSession {
     protected final IAppSearchManager mService;
     protected final UserHandle mUserHandle;
@@ -275,9 +275,8 @@ public abstract class ReadOnlyGlobalSearchSession {
 
     /**
      * Returns the service instance to make IPC calls.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public IAppSearchManager getService() {
         return mService;
@@ -285,9 +284,8 @@ public abstract class ReadOnlyGlobalSearchSession {
 
     /**
      * Returns if session supports Enterprise flow.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public boolean isForEnterprise() {
         return mIsForEnterprise;

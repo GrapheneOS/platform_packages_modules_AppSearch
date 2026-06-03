@@ -35,8 +35,6 @@ import java.util.Random;
  * Logger Implementation for pushed atoms.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
 public class IsolateStorageServiceLogger {
 

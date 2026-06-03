@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.contactsindexer;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.res.Resources;
@@ -33,9 +34,8 @@ import java.util.Set;
 
 /**
  * Class to provide utilities to handle phone numbers.
- *
- * @hide
  */
+@Hide
 public class ContactsIndexerPhoneNumberUtils {
     // 3 digits international calling code and the leading "+". E.g. "+354" for Iceland.
     // So maximum 4 characters total.

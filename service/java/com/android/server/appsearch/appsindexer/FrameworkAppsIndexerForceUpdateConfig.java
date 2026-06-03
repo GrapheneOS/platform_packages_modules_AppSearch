@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
 import android.provider.DeviceConfig;
 
 import com.android.internal.annotations.VisibleForTesting;
@@ -27,9 +28,8 @@ import com.android.server.appsearch.indexer.IndexerForceUpdateConfig;
  * <p>It contains all the keys for flags related to Apps Indexer Force Update Configuration.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class FrameworkAppsIndexerForceUpdateConfig implements IndexerForceUpdateConfig {
 
     @VisibleForTesting static final boolean DEFAULT_APPS_INDEXER_FORCE_UPDATE_ENABLED = false;

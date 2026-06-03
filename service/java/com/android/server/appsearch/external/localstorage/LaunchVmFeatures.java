@@ -16,14 +16,15 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
+
 
 /**
  * Handles the configuration of Virtual Machine features for system launches.
  *
  * <p>This class acts as a data holder and applier for VM enablement states.
- *
- * @hide
  */
+@Hide
 public class LaunchVmFeatures {
     /*** Indicates if the primary Virtual Machine feature is enabled.*/
     private boolean mIsVmEnabled;

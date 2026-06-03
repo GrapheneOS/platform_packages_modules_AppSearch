@@ -16,6 +16,7 @@
 
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -35,9 +36,8 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * Wrapper class to provide implementation for readBlob/writeBlob for all API levels.
- *
- * @hide
  */
+@Hide
 public class ParcelableUtil {
     private static final String TAG = "AppSearchParcel";
     private static final String TEMP_FILE_PREFIX = "AppSearchSerializedBytes";

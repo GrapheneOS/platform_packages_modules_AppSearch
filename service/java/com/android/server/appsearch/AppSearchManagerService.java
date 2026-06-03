@@ -30,6 +30,7 @@ import static com.android.server.appsearch.util.ServiceImplHelper.invokeCallback
 import static com.android.server.appsearch.util.ServiceImplHelper.invokeCallbackOnResult;
 
 import android.annotation.BinderThread;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SuppressLint;
@@ -179,9 +180,8 @@ import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * The main service implementation which contains AppSearch's platform functionality.
- *
- * @hide
  */
+@Hide
 public class AppSearchManagerService extends SystemService {
     private static final String TAG = "AppSearchManagerService";
     @VisibleForTesting

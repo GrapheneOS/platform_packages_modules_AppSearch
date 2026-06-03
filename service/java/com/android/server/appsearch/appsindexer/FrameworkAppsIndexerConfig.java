@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
 import android.provider.DeviceConfig;
 
 /**
@@ -24,9 +25,8 @@ import android.provider.DeviceConfig;
  * <p>It contains all the keys for flags related to Apps Indexer.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class FrameworkAppsIndexerConfig implements AppsIndexerConfig {
     static final String KEY_APPS_INDEXER_ENABLED = "apps_indexer_enabled";
     static final String KEY_APPS_UPDATE_INTERVAL_MILLIS = "apps_update_interval_millis";

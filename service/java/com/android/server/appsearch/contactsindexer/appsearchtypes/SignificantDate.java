@@ -17,6 +17,7 @@
 package com.android.server.appsearch.contactsindexer.appsearchtypes;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -32,9 +33,8 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * Represents a SIGNIFICANT_DATE in AppSearch.
- *
- * @hide
  */
+@Hide
 @FlaggedApi(Flags.FLAG_ENABLE_CONTACTS_INDEXER_EXTENDED_PROPERTIES)
 public class SignificantDate extends GenericDocument {
     public static final String SCHEMA_TYPE = "builtin:SignificantDate";

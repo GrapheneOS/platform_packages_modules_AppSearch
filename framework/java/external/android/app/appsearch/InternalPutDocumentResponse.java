@@ -17,12 +17,12 @@
 package android.app.appsearch;
 
 import android.annotation.CurrentTimeMillisLong;
+import android.annotation.Hide;
 
 /**
  * An internal class for put document response.
- *
- * @hide
  */
+@Hide
 public final class InternalPutDocumentResponse {
     private final @CurrentTimeMillisLong long mDocumentExpirationTimestampMillis;
 

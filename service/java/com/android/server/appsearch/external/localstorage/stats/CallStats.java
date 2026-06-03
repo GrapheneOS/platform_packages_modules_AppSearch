@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
@@ -38,9 +39,8 @@ import java.util.Set;
  * <p>Some function calls may have their own detailed stats class like {@link PutDocumentStats}.
  * However, {@link CallStats} can still be used along with the detailed stats class for easy
  * aggregation/analysis with other function calls.
- *
- * @hide
  */
+@Hide
 public class CallStats extends BaseStats {
 
     private final @Nullable String mPackageName;

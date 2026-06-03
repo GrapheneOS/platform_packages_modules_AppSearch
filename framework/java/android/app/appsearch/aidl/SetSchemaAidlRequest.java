@@ -17,6 +17,7 @@
 package android.app.appsearch.aidl;
 
 import android.annotation.ElapsedRealtimeLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchSchema;
@@ -35,9 +36,8 @@ import java.util.Objects;
 /**
  * Encapsulates a request to make a binder call to update the schema of an {@link AppSearchSession}
  * database.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "SetSchemaAidlRequestCreator")
 public final class SetSchemaAidlRequest extends AbstractSafeParcelable {
     @NonNull

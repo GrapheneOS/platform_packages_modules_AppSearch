@@ -16,6 +16,8 @@
 
 package com.android.server.appsearch.util;
 
+import android.annotation.Hide;
+
 import java.io.BufferedReader;
 import java.io.FileNotFoundException;
 import java.io.FileReader;
@@ -23,9 +25,8 @@ import java.io.IOException;
 
 /**
  * Utility class to read memory info from /proc/meminfo.
- *
- * @hide
  */
+@Hide
 public final class MemInfoReader {
     private static final String MEM_INFO_FILE_PATH = "/proc/meminfo";
 

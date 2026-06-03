@@ -16,6 +16,7 @@
 // @exportToGMSCore:skipFile()
 package com.android.server.appsearch.indexer;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.content.Context;
 import android.os.UserHandle;
@@ -23,9 +24,8 @@ import android.os.UserHandle;
 /**
  * The framework-specific implementation of {@link IndexerJobHandler} for handling indexer
  * maintenance jobs.
- *
- * @hide
  */
+@Hide
 public class FrameworkIndexerJobHandler implements IndexerJobHandler {
 
     @Override

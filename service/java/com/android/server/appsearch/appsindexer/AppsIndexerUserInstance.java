@@ -21,6 +21,7 @@ import static com.android.server.appsearch.indexer.IndexerJobHandler.APPS_INDEXE
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.WorkerThread;
 import android.app.appsearch.AppSearchEnvironmentFactory;
@@ -70,9 +71,8 @@ import java.util.concurrent.Semaphore;
  * into AppSearch.
  *
  * <p>This class is thread safe.
- *
- * @hide
  */
+@Hide
 public final class AppsIndexerUserInstance {
 
     private static final String TAG = "AppSearchAppIndxrUsrInst";

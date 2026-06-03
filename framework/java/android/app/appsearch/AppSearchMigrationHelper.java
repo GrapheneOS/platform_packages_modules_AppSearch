@@ -21,6 +21,7 @@ import static android.os.ParcelFileDescriptor.MODE_READ_ONLY;
 import static android.os.ParcelFileDescriptor.MODE_TRUNCATE;
 import static android.os.ParcelFileDescriptor.MODE_WRITE_ONLY;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.WorkerThread;
@@ -62,9 +63,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>It will query and migrate {@link GenericDocument} in given type to a new version.
  * Application-specific cache directory is used to store the temporary files created during
  * migration.
- *
- * @hide
  */
+@Hide
 public class AppSearchMigrationHelper implements Closeable {
     private final IAppSearchManager mService;
     private final AppSearchAttributionSource mCallerAttributionSource;

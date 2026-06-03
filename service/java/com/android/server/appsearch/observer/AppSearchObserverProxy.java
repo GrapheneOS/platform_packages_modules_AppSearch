@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.observer;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.aidl.IAppSearchObserverProxy;
@@ -35,9 +36,8 @@ import java.util.Objects;
  * <p>When using this class, you must register for {@link android.os.IBinder#linkToDeath}
  * notifications on the stub you provide to the constructor, to unregister this class from {@link
  * com.android.server.appsearch.external.localstorage.AppSearchImpl} when binder dies.
- *
- * @hide
  */
+@Hide
 public class AppSearchObserverProxy implements ObserverCallback {
     private static final String TAG = "AppSearchObserverProxy";
 

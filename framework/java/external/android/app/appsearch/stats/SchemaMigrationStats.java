@@ -16,6 +16,7 @@
 
 package android.app.appsearch.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.SetSchemaRequest;
@@ -33,9 +34,8 @@ import java.util.Objects;
 
 /**
  * Class holds detailed stats for Schema migration.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "SchemaMigrationStatsCreator")
 public final class SchemaMigrationStats extends AbstractSafeParcelable {
     public static final Parcelable.@NonNull Creator<SchemaMigrationStats> CREATOR =

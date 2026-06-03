@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
 
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Objects;
 
 // TODO(b/319285816): link converter here.
+
 /**
  * Class holds detailed stats of a search session, converted from {@link
  * android.app.appsearch.PutDocumentsRequest#getTakenActionGenericDocuments}. It contains a list of
@@ -36,9 +38,8 @@ import java.util.Objects;
  *
  * <p>A search session is consist of a sequence of related search intents. See {@link
  * SearchIntentStats} for more details.
- *
- * @hide
  */
+@Hide
 public final class SearchSessionStats extends BaseStats {
     private final @NonNull String mPackageName;
 

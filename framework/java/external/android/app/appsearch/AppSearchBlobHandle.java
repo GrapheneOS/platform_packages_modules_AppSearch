@@ -16,6 +16,7 @@
 
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
@@ -77,9 +78,8 @@ public final class AppSearchBlobHandle extends AbstractSafeParcelable {
 
     /**
      * Build an {@link AppSearchBlobHandle}.
-     *
-     * @hide
      */
+    @Hide
     @Constructor
     AppSearchBlobHandle(
             @Param(id = 1) @NonNull byte[] sha256Digest,

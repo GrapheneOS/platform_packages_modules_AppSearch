@@ -20,6 +20,7 @@ import static android.app.privatecompute.flags.Flags.enablePccFrameworkSupport;
 
 import android.Manifest;
 import android.annotation.BinderThread;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.admin.DevicePolicyManager;
@@ -51,9 +52,8 @@ import java.util.Set;
 
 /**
  * Utilities to help with implementing AppSearch's services.
- *
- * @hide
  */
+@Hide
 public class ServiceImplHelper {
     private static final String TAG = "AppSearchServiceUtil";
 

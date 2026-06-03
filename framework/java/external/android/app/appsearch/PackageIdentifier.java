@@ -16,6 +16,7 @@
 
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.safeparcel.PackageIdentifierParcel;
@@ -51,7 +52,7 @@ public class PackageIdentifier {
         mPackageIdentifierParcel = new PackageIdentifierParcel(packageName, sha256Certificate);
     }
 
-    /** @hide */
+    @Hide
     public PackageIdentifier(@NonNull PackageIdentifierParcel packageIdentifierParcel) {
         mPackageIdentifierParcel = Objects.requireNonNull(packageIdentifierParcel);
     }
@@ -59,9 +60,8 @@ public class PackageIdentifier {
     /**
      * Returns the {@link PackageIdentifierParcel} holding the values for this {@link
      * PackageIdentifier}.
-     *
-     * @hide
      */
+    @Hide
     public @NonNull PackageIdentifierParcel getPackageIdentifierParcel() {
         return mPackageIdentifierParcel;
     }

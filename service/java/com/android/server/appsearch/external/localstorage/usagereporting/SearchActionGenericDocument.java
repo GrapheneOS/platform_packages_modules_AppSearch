@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.usagereporting;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.AppSearchSession;
@@ -36,9 +37,8 @@ import java.util.Objects;
  * <p>search action
  *
  * <p>{@link GenericDocument}, which contains getters for search action properties.
- *
- * @hide
  */
+@Hide
 public class SearchActionGenericDocument extends TakenActionGenericDocument {
     private static final String PROPERTY_PATH_QUERY = "query";
     private static final String PROPERTY_PATH_FETCHED_RESULT_COUNT = "fetchedResultCount";

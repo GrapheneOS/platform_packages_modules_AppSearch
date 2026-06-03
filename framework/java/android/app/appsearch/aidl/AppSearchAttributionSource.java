@@ -16,6 +16,7 @@
 
 package android.app.appsearch.aidl;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresApi;
@@ -42,9 +43,8 @@ import java.util.Objects;
  * the original implementation of AttributionSource methods. However, for Android R-, this class
  * creates a new implementation. Replace calls to AttributionSource with AppSearchAttributionSource.
  * For a given Context, replace calls to getAttributionSource with createAttributionSource.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "AppSearchAttributionSourceCreator")
 public final class AppSearchAttributionSource extends AbstractSafeParcelable {
     @NonNull

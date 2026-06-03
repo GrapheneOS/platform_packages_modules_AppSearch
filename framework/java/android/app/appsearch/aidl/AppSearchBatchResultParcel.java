@@ -16,6 +16,7 @@
 
 package android.app.appsearch.aidl;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchBatchResult;
@@ -41,8 +42,8 @@ import java.util.Objects;
  *
  * @deprecated This class is deprecated, you should use {@link AppSearchBatchResultParcelV2}.
  * @param <ValueType> The type of result object for successful calls. Must be a parcelable type.
- * @hide
  */
+@Hide
 @Deprecated
 @SafeParcelable.Class(creator = "AppSearchBatchResultParcelCreator", creatorIsFinal = false)
 public final class AppSearchBatchResultParcel<ValueType> extends AbstractSafeParcelable {
@@ -149,7 +150,7 @@ public final class AppSearchBatchResultParcel<ValueType> extends AbstractSafePar
         return mResultCached;
     }
 
-    /** @hide */
+    @Hide
     @Override
     @SuppressWarnings("unchecked")
     public void writeToParcel(@NonNull Parcel dest, int flags) {

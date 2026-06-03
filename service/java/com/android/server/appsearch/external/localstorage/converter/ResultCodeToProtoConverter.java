@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.converter;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.util.Log;
 
@@ -25,9 +26,8 @@ import org.jspecify.annotations.NonNull;
 
 /**
  * Translates an {@link StatusProto.Code} into a {@link AppSearchResult.ResultCode}
- *
- * @hide
  */
+@Hide
 public final class ResultCodeToProtoConverter {
 
     private static final String TAG = "AppSearchResultCodeToPr";

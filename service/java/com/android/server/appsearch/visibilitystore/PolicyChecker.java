@@ -16,13 +16,13 @@
 
 package com.android.server.appsearch.visibilitystore;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 
 /**
  * An interface for classes that checks whether the caller has certain permissions or access.
- *
- * @hide
  */
+@Hide
 public interface PolicyChecker {
     /** Returns whether the calling package has managed profile contacts access. */
     boolean doesCallerHaveManagedProfileContactsAccess(@NonNull String callingPackageName);

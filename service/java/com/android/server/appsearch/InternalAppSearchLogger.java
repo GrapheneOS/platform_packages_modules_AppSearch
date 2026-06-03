@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 
 import com.android.server.appsearch.appsindexer.AppOpenEventStats;
@@ -28,9 +29,8 @@ import java.util.List;
 
 /**
  * A non-public interface for implementing AppSearch logging based operations stats.
- *
- * @hide
  */
+@Hide
 public interface InternalAppSearchLogger extends AppSearchLogger {
 
     /** Removes any cached data for the package when the app gets uninstalled. */

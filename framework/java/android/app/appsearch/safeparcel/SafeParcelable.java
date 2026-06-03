@@ -16,6 +16,7 @@
 
 package android.app.appsearch.safeparcel;
 
+import android.annotation.Hide;
 import android.os.Parcel;
 import android.os.Parcelable;
 
@@ -120,12 +121,12 @@ import android.os.Parcelable;
  *       }
  *   }
  * </pre>
- *
- * @hide
  */
+@Hide
 // Include the SafeParcel source code directly in AppSearch until it gets officially open-sourced.
 public interface SafeParcelable extends Parcelable {
-    /** @hide */
+
+    @Hide
     // Note: the field name and value are accessed using reflection for backwards compatibility, and
     // must not be changed.
     String NULL = "SAFE_PARCELABLE_NULL_STRING";

@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.contactsindexer;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.WorkerThread;
@@ -70,9 +71,8 @@ import java.util.concurrent.Executor;
  * CompletableFuture that's returned to be completed.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class AppSearchHelper {
     static final String TAG = "ContactsIndexerAppSearc";
 

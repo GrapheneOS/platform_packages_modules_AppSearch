@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
 import android.app.appsearch.PropertyPath;
 import android.app.appsearch.checker.initialization.qual.UnknownInitialization;
 import android.app.appsearch.exceptions.AppSearchException;
@@ -41,9 +42,8 @@ import java.util.Set;
 
 /**
  * Caches and manages schema information for AppSearch.
- *
- * @hide
  */
+@Hide
 public class SchemaCache {
     /**
      * A map that contains schema types and SchemaTypeConfigProtos for all package-database

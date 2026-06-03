@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Objects;
 
 // TODO(b/319285816): link converter here.
+
 /**
  * Class holds detailed stats of a search intent, converted from {@link
  * android.app.appsearch.PutDocumentsRequest#getTakenActionGenericDocuments}.
@@ -40,9 +42,8 @@ import java.util.Objects;
  * user click actions (see {@link ClickStats}) on fetched result documents. Related information of a
  * search intent will be extracted from {@link
  * android.app.appsearch.PutDocumentsRequest#getTakenActionGenericDocuments}.
- *
- * @hide
  */
+@Hide
 public final class SearchIntentStats extends BaseStats {
     /** AppSearch query correction type compared with the previous query. */
     @IntDef(

@@ -17,6 +17,7 @@
 package android.app.appsearch.aidl;
 
 import android.annotation.ElapsedRealtimeLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchSchema;
@@ -31,9 +32,8 @@ import java.util.Objects;
 /**
  * Encapsulates a request to make a binder call to fetch the next page of results of a previously
  * executed search.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "GetNextPageAidlRequestCreator")
 public class GetNextPageAidlRequest extends AbstractSafeParcelable {
     @NonNull
