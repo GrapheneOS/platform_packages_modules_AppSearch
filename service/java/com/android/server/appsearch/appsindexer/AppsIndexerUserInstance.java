@@ -260,20 +260,9 @@ public final class AppsIndexerUserInstance {
 
     /** Dumps the internal state of this {@link AppsIndexerUserInstance}. */
     public void dump(@NonNull PrintWriter pw) {
-        executeOnSingleThreadedExecutor(() -> dumpInternal(pw));
-    }
-
-    /**
-     * Dumps the internal state of this {@link AppsIndexerUserInstance}. This will be ran on the
-     * single threaded executor.
-     */
-    private void dumpInternal(@NonNull PrintWriter pw) {
-        // Those timestamps are not protected by any lock since in
-        // AppsIndexerUserInstance
-        // we only have one thread to handle all the updates. It is possible we might
-        // run into
-        // race condition if there is an update running while those numbers are being
-        // printed.
+        // Those timestamps are not protected by any lock since in AppsIndexerUserInstance
+        // we only have one thread to handle all the updates. It is possible we might run into
+        // race condition if there is an update running while those numbers are being printed.
         // This is acceptable though for debug purpose, so still no lock here.
         pw.println(
                 "last_update_timestamp_millis: "
