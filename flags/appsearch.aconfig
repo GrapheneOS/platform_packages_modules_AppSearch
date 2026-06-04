@@ -744,13 +744,6 @@ flag {
 }
 
 flag {
-    name: "enable_repeated_field_joins"
-    namespace: "appsearch"
-    description: " Enables repeated field for join API."
-    bug: "457496944"
-}
-
-flag {
     name: "enable_private_compute_core_uid_access"
     namespace: "appsearch"
     description: "Enables visibility access for Private Compute Core UIDs."
