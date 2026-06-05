@@ -36,9 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * Translates a {@link SearchSuggestionSpec} into icing search protos.
- */
+/** Translates a {@link SearchSuggestionSpec} into icing search protos. */
 @Hide
 public final class SearchSuggestionSpecToProtoConverter {
     private final String mSuggestionQueryExpression;

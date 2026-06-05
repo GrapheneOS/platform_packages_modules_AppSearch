@@ -112,9 +112,7 @@ public final class SearchSuggestionSpec extends AbstractSafeParcelable {
                         : Collections.emptyList();
     }
 
-    /**
-     * Ranking Strategy for {@link SearchSuggestionResult}.
-     */
+    /** Ranking Strategy for {@link SearchSuggestionResult}. */
     @Hide
     @IntDef(
             value = {

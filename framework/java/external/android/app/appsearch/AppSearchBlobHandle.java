@@ -76,9 +76,7 @@ public final class AppSearchBlobHandle extends AbstractSafeParcelable {
 
     private @Nullable Integer mHashCode;
 
-    /**
-     * Build an {@link AppSearchBlobHandle}.
-     */
+    /** Build an {@link AppSearchBlobHandle}. */
     @Hide
     @Constructor
     AppSearchBlobHandle(

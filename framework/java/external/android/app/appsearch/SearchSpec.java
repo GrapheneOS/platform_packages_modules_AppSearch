@@ -169,17 +169,11 @@ public final class SearchSpec extends AbstractSafeParcelable {
     @Field(id = 26, getter = "getEmbeddingQueryProbeCount")
     private final int mEmbeddingQueryProbeCount;
 
-    /**
-     * Default number of documents per page.
-     */
-    @Hide
-    public static final int DEFAULT_NUM_PER_PAGE = 10;
+    /** Default number of documents per page. */
+    @Hide public static final int DEFAULT_NUM_PER_PAGE = 10;
 
-    /**
-     * Default number of clusters to search for Approximate Nearest Neighbor (ANN) search.
-     */
-    @Hide
-    public static final int DEFAULT_EMBEDDING_QUERY_PROBE_COUNT = 10;
+    /** Default number of clusters to search for Approximate Nearest Neighbor (ANN) search. */
+    @Hide public static final int DEFAULT_EMBEDDING_QUERY_PROBE_COUNT = 10;
 
     // TODO(b/170371356): In framework, we may want these limits to be flag controlled.
     //  If that happens, the @IntRange() directives in this class may have to change.
@@ -188,9 +182,7 @@ public final class SearchSpec extends AbstractSafeParcelable {
     private static final int MAX_SNIPPET_PER_PROPERTY_COUNT = 10_000;
     private static final int MAX_SNIPPET_SIZE_LIMIT = 10_000;
 
-    /**
-     * Term Match Type for the query.
-     */
+    /** Term Match Type for the query. */
     @Hide
     // NOTE: The integer values of these constants must match the proto enum constants in
     // {@link com.google.android.icing.proto.SearchSpecProto.termMatchType}
@@ -215,9 +207,7 @@ public final class SearchSpec extends AbstractSafeParcelable {
      */
     public static final int TERM_MATCH_PREFIX = 2;
 
-    /**
-     * Ranking Strategy for query result.
-     */
+    /** Ranking Strategy for query result. */
     @Hide
     // NOTE: The integer values of these constants must match the proto enum constants in
     // {@link ScoringSpecProto.RankingStrategy.Code}
@@ -276,9 +266,7 @@ public final class SearchSpec extends AbstractSafeParcelable {
     /** Ranked by the advanced ranking expression provided. */
     public static final int RANKING_STRATEGY_ADVANCED_RANKING_EXPRESSION = 9;
 
-    /**
-     * Order for query result.
-     */
+    /** Order for query result. */
     @Hide
     // NOTE: The integer values of these constants must match the proto enum constants in
     // {@link ScoringSpecProto.Order.Code}
@@ -293,9 +281,7 @@ public final class SearchSpec extends AbstractSafeParcelable {
     /** Search results will be returned in an ascending order. */
     public static final int ORDER_ASCENDING = 1;
 
-    /**
-     * Grouping type for result limits.
-     */
+    /** Grouping type for result limits. */
     @Hide
     @IntDef(
             flag = true,

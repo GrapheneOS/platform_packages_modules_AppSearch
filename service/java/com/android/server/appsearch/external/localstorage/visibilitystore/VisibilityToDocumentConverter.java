@@ -40,9 +40,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * Utilities for working with {@link VisibilityChecker} and {@link VisibilityStore}.
- */
+/** Utilities for working with {@link VisibilityChecker} and {@link VisibilityStore}. */
 @Hide
 public class VisibilityToDocumentConverter {
     private static final String TAG = "AppSearchVisibilityToDo";

@@ -14705,7 +14705,7 @@ public class AppSearchImplTest {
         GenericDocument person2 =
                 new GenericDocument.Builder<>("namespace", "Bob", "Person")
                         .setCreationTimestampMillis(docCreationTimeMillis)
-                        .setTtlMillis(50) // Expires in 50 ms.
+                        .setTtlMillis(20) // Expires in 20 ms.
                         .build();
         GenericDocument person3 =
                 new GenericDocument.Builder<>("namespace", "Eve", "Person")
@@ -14741,16 +14741,16 @@ public class AppSearchImplTest {
         assertThat(batchResult.getSuccesses().keySet())
                 .containsExactly("Alice", "Bob", "Eve", "email1", "email2", "email3");
 
-        // Document "Bob" expires at t = docCreationTimeMillis + 50. We chose 50ms as the TTL
+        // Document "Bob" expires at t = docCreationTimeMillis + 20. We chose 20ms as the TTL
         // because:
         // - In the unit test, the waiting time (via sleep) should be as short as possible.
         // - However, put API rejects an already expired document, so the TTL should also consider
         //   the delay before the batch put request is sent to Icing and proceeded.
-        // - Therefore, pick 50ms as the TTL.
+        // - Therefore, pick 20ms as the TTL.
         //
         // Sleep until document "Bob" expires and call handleExpiredDocuments to purge it and
         // propagate deletion to its child document "email3".
-        SystemClock.sleep(Long.max(docCreationTimeMillis + 50 - System.currentTimeMillis(), 0));
+        SystemClock.sleep(Long.max(docCreationTimeMillis + 20 - System.currentTimeMillis(), 0));
         HandleExpiredDocumentsResultProto resultProto = mAppSearchImpl.handleExpiredDocuments();
 
         // Both "Bob" and "email3" should be purged. Although email3 was not expired, the parent

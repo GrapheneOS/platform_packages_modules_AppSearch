@@ -23,9 +23,7 @@ import com.google.android.appsearch.proto.AccountProto;
 
 import org.jspecify.annotations.NonNull;
 
-/**
- * Translates a {@link AppSearchAccount} into {@link AccountProto}.
- */
+/** Translates a {@link AppSearchAccount} into {@link AccountProto}. */
 @Hide
 public class AccountToProtoConverter {
     private AccountToProtoConverter() {}

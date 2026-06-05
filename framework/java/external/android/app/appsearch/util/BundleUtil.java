@@ -27,9 +27,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-/**
- * Utilities for working with {@link android.os.Bundle}.
- */
+/** Utilities for working with {@link android.os.Bundle}. */
 @Hide
 public final class BundleUtil {
     private BundleUtil() {}

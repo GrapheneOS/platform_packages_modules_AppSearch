@@ -18,10 +18,7 @@ package com.android.server.appsearch.external.localstorage;
 
 import android.annotation.Hide;
 
-
-/**
- * Defines limits placed on users of AppSearch and enforced by {@link AppSearchImpl}.
- */
+/** Defines limits placed on users of AppSearch and enforced by {@link AppSearchImpl}. */
 @Hide
 public interface LimitConfig {
     /**

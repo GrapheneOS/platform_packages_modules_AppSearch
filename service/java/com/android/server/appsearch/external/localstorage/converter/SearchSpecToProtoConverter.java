@@ -63,9 +63,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * Translates a {@link SearchSpec} into icing search protos.
- */
+/** Translates a {@link SearchSpec} into icing search protos. */
 @Hide
 public final class SearchSpecToProtoConverter {
     private static final String TAG = "AppSearchSearchSpecConv";

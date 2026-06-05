@@ -185,9 +185,7 @@ public final class SetSchemaResponse extends AbstractSafeParcelable {
         private ArrayList<String> mIncompatibleTypes = new ArrayList<>();
         private boolean mBuilt = false;
 
-        /**
-         * Creates a new {@link SetSchemaResponse.Builder} from the given SetSchemaResponse.
-         */
+        /** Creates a new {@link SetSchemaResponse.Builder} from the given SetSchemaResponse. */
         @Hide
         public Builder(@NonNull SetSchemaResponse setSchemaResponse) {
             Objects.requireNonNull(setSchemaResponse);

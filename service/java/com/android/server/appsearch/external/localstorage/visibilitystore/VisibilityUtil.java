@@ -23,9 +23,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 
-/**
- * Utilities for working with {@link VisibilityChecker} and {@link VisibilityStore}.
- */
+/** Utilities for working with {@link VisibilityChecker} and {@link VisibilityStore}. */
 @Hide
 public class VisibilityUtil {
     private VisibilityUtil() {}

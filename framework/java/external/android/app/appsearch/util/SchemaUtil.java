@@ -27,9 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * A util class with methods for working with {@link AppSearchSchema}s.
- */
+/** A util class with methods for working with {@link AppSearchSchema}s. */
 @Hide
 public class SchemaUtil {
     private SchemaUtil() {}

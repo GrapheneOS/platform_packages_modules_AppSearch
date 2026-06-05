@@ -398,7 +398,6 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
      * property.
      */
     public abstract static class PropertyConfig {
-
         /**
          * Physical data-types of the contents of the property.
          *
@@ -420,55 +419,33 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
         @Retention(RetentionPolicy.SOURCE)
         public @interface DataType {}
 
-        /**
-         * Constant value for String data type.
-         */
-        @Hide
-        public static final int DATA_TYPE_STRING = 1;
+        /** Constant value for String data type. */
+        @Hide public static final int DATA_TYPE_STRING = 1;
 
-        /**
-         * Constant value for Long data type.
-         */
-        @Hide
-        public static final int DATA_TYPE_LONG = 2;
+        /** Constant value for Long data type. */
+        @Hide public static final int DATA_TYPE_LONG = 2;
 
-        /**
-         * Constant value for Double data type.
-         */
-        @Hide
-        public static final int DATA_TYPE_DOUBLE = 3;
+        /** Constant value for Double data type. */
+        @Hide public static final int DATA_TYPE_DOUBLE = 3;
 
-        /**
-         * Constant value for Boolean data type.
-         */
-        @Hide
-        public static final int DATA_TYPE_BOOLEAN = 4;
+        /** Constant value for Boolean data type. */
+        @Hide public static final int DATA_TYPE_BOOLEAN = 4;
 
-        /**
-         * Unstructured BLOB.
-         */
-        @Hide
-        public static final int DATA_TYPE_BYTES = 5;
+        /** Unstructured BLOB. */
+        @Hide public static final int DATA_TYPE_BYTES = 5;
 
         /**
          * Indicates that the property is itself a {@link GenericDocument}, making it part of a
          * hierarchical schema. Any property using this DataType MUST have a valid {@link
          * PropertyConfig#getSchemaType}.
          */
-        @Hide
-        public static final int DATA_TYPE_DOCUMENT = 6;
+        @Hide public static final int DATA_TYPE_DOCUMENT = 6;
 
-        /**
-         * Indicates that the property is an {@link EmbeddingVector}.
-         */
-        @Hide
-        public static final int DATA_TYPE_EMBEDDING = 7;
+        /** Indicates that the property is an {@link EmbeddingVector}. */
+        @Hide public static final int DATA_TYPE_EMBEDDING = 7;
 
-        /**
-         * Indicates that the property is an {@link AppSearchBlobHandle}.
-         */
-        @Hide
-        public static final int DATA_TYPE_BLOB_HANDLE = 8;
+        /** Indicates that the property is an {@link AppSearchBlobHandle}. */
+        @Hide public static final int DATA_TYPE_BLOB_HANDLE = 8;
 
         /**
          * The cardinality of the property (whether it is required, optional or repeated).
@@ -597,9 +574,7 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
             return mPropertyConfigParcel.getDescription();
         }
 
-        /**
-         * Returns the type of data the property contains (such as string, int, bytes, etc).
-         */
+        /** Returns the type of data the property contains (such as string, int, bytes, etc). */
         @Hide
         @DataType
         public int getDataType() {
@@ -673,10 +648,7 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
 
     /** Configuration for a property of type String in a Document. */
     public static final class StringPropertyConfig extends PropertyConfig {
-
-        /**
-         * Encapsulates the configurations on how AppSearch should query/index these terms.
-         */
+        /** Encapsulates the configurations on how AppSearch should query/index these terms. */
         @Hide
         @IntDef(
                 value = {
@@ -1144,7 +1116,6 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
 
     /** Configuration for a property containing a 64-bit integer. */
     public static final class LongPropertyConfig extends PropertyConfig {
-
         /**
          * Encapsulates the configurations on how AppSearch should query/index these 64-bit
          * integers.
@@ -1771,7 +1742,6 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
 
     /** Configuration for a property of type {@link EmbeddingVector} in a Document. */
     public static final class EmbeddingPropertyConfig extends PropertyConfig {
-
         /**
          * Encapsulates the configurations on how AppSearch should query/index these embedding
          * vectors.
@@ -1809,9 +1779,7 @@ public final class AppSearchSchema extends AbstractSafeParcelable {
         @FlaggedApi(Flags.FLAG_ENABLE_EMBEDDING_APPROXIMATE_NEAREST_NEIGHBOR)
         public static final int INDEXING_TYPE_APPROXIMATE_NEAREST_NEIGHBOR = 2;
 
-        /**
-         * Indicates whether the vector contents of this property should be quantized.
-         */
+        /** Indicates whether the vector contents of this property should be quantized. */
         @Hide
         @IntDef(
                 value = {

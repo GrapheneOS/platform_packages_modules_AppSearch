@@ -99,9 +99,7 @@ public final class AppSearchBatchResult<KeyType, ValueType> {
         return Collections.unmodifiableMap(mAll);
     }
 
-    /**
-     * Asserts that this {@link AppSearchBatchResult} has no failures.
-     */
+    /** Asserts that this {@link AppSearchBatchResult} has no failures. */
     @Hide
     public void checkSuccess() {
         if (!isSuccess()) {

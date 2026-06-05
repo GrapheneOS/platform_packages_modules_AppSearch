@@ -28,9 +28,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * Holds the visibility settings in version 1 that apply to a schema type.
- */
+/** Holds the visibility settings in version 1 that apply to a schema type. */
 @Hide
 class VisibilityDocumentV1 extends GenericDocument {
     /** The Schema type for documents that hold AppSearch's metadata, e.g. visibility settings. */

@@ -28,9 +28,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * This class represents a page of {@link SearchResult}s
- */
+/** This class represents a page of {@link SearchResult}s */
 @Hide
 @SafeParcelable.Class(creator = "SearchResultPageCreator")
 public class SearchResultPage extends AbstractSafeParcelable {

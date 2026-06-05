@@ -33,9 +33,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Utilities for schema migration.
- */
+/** Utilities for schema migration. */
 @Hide
 public final class SchemaMigrationUtil {
     private SchemaMigrationUtil() {}

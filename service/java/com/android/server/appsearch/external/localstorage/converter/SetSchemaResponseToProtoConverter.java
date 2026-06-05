@@ -25,9 +25,7 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.Objects;
 
-/**
- * Translates a {@link SetSchemaResultProto} into {@link SetSchemaResponse}.
- */
+/** Translates a {@link SetSchemaResultProto} into {@link SetSchemaResponse}. */
 @Hide
 public class SetSchemaResponseToProtoConverter {
 

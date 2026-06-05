@@ -45,7 +45,6 @@ import java.util.Objects;
  */
 @FlaggedApi(Flags.FLAG_ENABLE_ABSTRACT_SYNTAX_TREES)
 public final class ComparatorNode implements Node {
-
     /**
      * Enums representing different comparators for numeric search expressions in the query
      * language.
