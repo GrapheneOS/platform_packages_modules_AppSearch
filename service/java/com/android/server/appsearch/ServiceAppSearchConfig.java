@@ -104,7 +104,9 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     boolean DEFAULT_USE_FIXED_EXECUTOR_SERVICE = false;
     long DEFAULT_APP_FUNCTION_CALL_TIMEOUT_MILLIS = 30_000;
     long DEFAULT_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS = TimeUnit.HOURS.toMillis(24);
-    long DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER = 1L;
+    // See b/518820594 for analysis and tuning details of these backoff parameters.
+    long DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER = 10L;
+    int DEFAULT_USER_INSTANCE_CREATION_BACKOFF_BASE = 5;
 
     /** This flag value is true by default because the flag is intended as a kill-switch. */
     boolean DEFAULT_SHOULD_RETRIEVE_PARENT_INFO = true;
@@ -283,6 +285,11 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     /** Returns the backoff multiplier for user instance creation. */
     default long getUserInstanceCreationBackoffMultiplier() {
         return DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER;
+    }
+
+    /** Returns the backoff base for user instance creation. */
+    default int getUserInstanceCreationBackoffBase() {
+        return DEFAULT_USER_INSTANCE_CREATION_BACKOFF_BASE;
     }
 
     /**

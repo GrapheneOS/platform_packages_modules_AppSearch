@@ -122,6 +122,8 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             "user_instance_creation_max_backoff_millis";
     public static final String KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER =
             "user_instance_creation_backoff_multiplier";
+    public static final String KEY_USER_INSTANCE_CREATION_BACKOFF_BASE =
+            "user_instance_creation_backoff_base";
     public static final String KEY_FULLY_PERSIST_JOB_INTERVAL = "fully_persist_job_interval";
     public static final String KEY_PERSIST_DELAY = "persist_delay";
     public static final String KEY_MAX_OPEN_BLOB_COUNT = "max_open_blob_count";
@@ -197,6 +199,7 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
         KEY_APP_FUNCTION_CALL_TIMEOUT_MILLIS,
         KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS,
         KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER,
+        KEY_USER_INSTANCE_CREATION_BACKOFF_BASE,
         KEY_FULLY_PERSIST_JOB_INTERVAL,
         KEY_PERSIST_DELAY,
         KEY_MAX_OPEN_BLOB_COUNT,
@@ -682,6 +685,16 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             return mBundleLocked.getLong(
                     KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER,
                     DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER);
+        }
+    }
+
+    @Override
+    public int getUserInstanceCreationBackoffBase() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getInt(
+                    KEY_USER_INSTANCE_CREATION_BACKOFF_BASE,
+                    DEFAULT_USER_INSTANCE_CREATION_BACKOFF_BASE);
         }
     }
 
@@ -1174,6 +1187,13 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                             key,
                             properties.getLong(
                                     key, DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER));
+                }
+                break;
+            case KEY_USER_INSTANCE_CREATION_BACKOFF_BASE:
+                synchronized (mLock) {
+                    mBundleLocked.putInt(
+                            key,
+                            properties.getInt(key, DEFAULT_USER_INSTANCE_CREATION_BACKOFF_BASE));
                 }
                 break;
             case KEY_FULLY_PERSIST_JOB_INTERVAL:

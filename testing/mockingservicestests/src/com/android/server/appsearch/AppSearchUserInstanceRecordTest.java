@@ -45,6 +45,7 @@ public class AppSearchUserInstanceRecordTest {
         when(mMockConfig.getUserInstanceCreationMaxBackoffMillis())
                 .thenReturn(TimeUnit.HOURS.toMillis(24));
         when(mMockConfig.getUserInstanceCreationBackoffMultiplier()).thenReturn(1L);
+        when(mMockConfig.getUserInstanceCreationBackoffBase()).thenReturn(2);
     }
 
     @Test

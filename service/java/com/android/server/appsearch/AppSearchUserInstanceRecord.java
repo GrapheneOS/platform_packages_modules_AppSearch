@@ -143,7 +143,11 @@ public final class AppSearchUserInstanceRecord {
         long maxBackoffMillis = config.getUserInstanceCreationMaxBackoffMillis();
         long backoffMillis =
                 Math.min(
-                        ((long) (Math.pow(2, mConsecutiveFailureCount) - 1))
+                        ((long)
+                                        (Math.pow(
+                                                        config.getUserInstanceCreationBackoffBase(),
+                                                        mConsecutiveFailureCount)
+                                                - 1))
                                 * config.getUserInstanceCreationBackoffMultiplier(),
                         maxBackoffMillis);
         return currentTimeMillis > mLastAttemptTimestampMillis + backoffMillis;
