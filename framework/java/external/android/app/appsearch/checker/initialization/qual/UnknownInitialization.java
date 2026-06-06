@@ -17,6 +17,8 @@
 package android.app.appsearch.checker.initialization.qual;
 
 
+import android.annotation.Hide;
+
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -25,7 +27,7 @@ import java.lang.annotation.Target;
 // This is an annotation stub to avoid dependencies on annotations that aren't
 // in the Android platform source tree.
 
-/** @hide */
+@Hide
 @Target({
     ElementType.ANNOTATION_TYPE,
     ElementType.CONSTRUCTOR,

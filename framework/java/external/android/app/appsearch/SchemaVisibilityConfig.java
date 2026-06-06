@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -28,6 +29,7 @@ import android.os.Parcelable;
 import android.util.ArraySet;
 
 import com.android.appsearch.flags.Flags;
+import com.android.internal.util.Preconditions;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,7 +45,8 @@ import java.util.Set;
  */
 @FlaggedApi(Flags.FLAG_ENABLE_SET_SCHEMA_VISIBLE_TO_CONFIGS)
 @SafeParcelable.Class(creator = "VisibilityConfigCreator")
-// TODO(b/384721898): Switch to JSpecify annotations
+// TODO(b/384721898): Switching to JSpecify annotations changes APIs once synced to platform.
+//  Do not switch unless you've checked that no APIs are affected.
 @SuppressWarnings({"HiddenSuperclass", "JSpecifyNullness"})
 public final class SchemaVisibilityConfig extends AbstractSafeParcelable {
 
@@ -165,9 +168,8 @@ public final class SchemaVisibilityConfig extends AbstractSafeParcelable {
         /**
          * Creates a {@link Builder} copying the values from an existing {@link
          * SchemaVisibilityConfig}.
-         *
-         * @hide
          */
+        @Hide
         public Builder(@NonNull SchemaVisibilityConfig schemaVisibilityConfig) {
             Objects.requireNonNull(schemaVisibilityConfig);
             mAllowedPackages = new ArrayList<>(schemaVisibilityConfig.mAllowedPackages);
@@ -211,6 +213,12 @@ public final class SchemaVisibilityConfig extends AbstractSafeParcelable {
         @CanIgnoreReturnValue
         public @NonNull Builder addRequiredPermissions(@NonNull Set<Integer> visibleToPermissions) {
             Objects.requireNonNull(visibleToPermissions);
+            if (AppSearchEnvironmentFactory.getEnvironmentInstance().getEnvironment()
+                    != AppSearchEnvironment.FRAMEWORK_ENVIRONMENT) {
+                Preconditions.checkArgument(
+                        !visibleToPermissions.isEmpty(),
+                        "The set of required permissions cannot be empty");
+            }
             resetIfBuilt();
             mRequiredPermissions.add(new VisibilityPermissionConfig(visibleToPermissions));
             return this;

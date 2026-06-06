@@ -16,7 +16,9 @@
 // @exportToGMSCore:skipFile()
 package com.android.server.appsearch.visibilitystore;
 
+import static android.Manifest.permission.DISCOVER_APP_FUNCTIONS;
 import static android.Manifest.permission.EXECUTE_APP_FUNCTIONS;
+import static android.Manifest.permission.EXECUTE_APP_FUNCTIONS_SYSTEM;
 import static android.Manifest.permission.PACKAGE_USAGE_STATS;
 import static android.Manifest.permission.READ_ASSISTANT_APP_SEARCH_DATA;
 import static android.Manifest.permission.READ_CALENDAR;
@@ -25,20 +27,25 @@ import static android.Manifest.permission.READ_EXTERNAL_STORAGE;
 import static android.Manifest.permission.READ_GLOBAL_APP_SEARCH_DATA;
 import static android.Manifest.permission.READ_HOME_APP_SEARCH_DATA;
 import static android.Manifest.permission.READ_SMS;
+import static android.app.privatecompute.flags.Flags.enablePccFrameworkSupport;
 import static android.permission.PermissionManager.PERMISSION_GRANTED;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
-import android.app.appfunctions.AppFunctionManager;
+import android.annotation.RequiresApi;
+import android.annotation.SuppressLint;
 import android.app.appsearch.InternalVisibilityConfig;
 import android.app.appsearch.PackageIdentifier;
 import android.app.appsearch.SchemaVisibilityConfig;
 import android.app.appsearch.SetSchemaRequest;
 import android.app.appsearch.aidl.AppSearchAttributionSource;
+import android.app.privatecompute.PccSandboxManager;
 import android.content.AttributionSource;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Process;
 import android.os.UserHandle;
 import android.permission.PermissionManager;
 
@@ -56,16 +63,23 @@ import java.util.Set;
 
 /**
  * A platform implementation of {@link VisibilityChecker}.
- *
- * @hide
  */
+@Hide
 public class VisibilityCheckerImpl implements VisibilityChecker {
     // Context of the user that the call is being made as.
     private final Context mUserContext;
     private final PermissionManager mPermissionManager;
     private final PolicyChecker mPolicyChecker;
 
-    @Nullable private final AppFunctionManager mAppFunctionManager;
+    private final AppFunctionCompat mAppFunctionCompat;
+
+    @SuppressLint("NewApi")
+    private static final String DISCOVER_APP_FUNCTIONS_PERMISSION =
+            DISCOVER_APP_FUNCTIONS;
+
+    @SuppressLint("NewApi")
+    private static final String EXECUTE_APP_FUNCTIONS_SYSTEM_PERMISSION =
+            EXECUTE_APP_FUNCTIONS_SYSTEM;
 
     public VisibilityCheckerImpl(@NonNull Context userContext) {
         this(userContext, new PolicyCheckerImpl(userContext));
@@ -76,10 +90,10 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
         mUserContext = Objects.requireNonNull(userContext);
         mPermissionManager = userContext.getSystemService(PermissionManager.class);
         mPolicyChecker = policyChecker;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-            mAppFunctionManager = userContext.getSystemService(AppFunctionManager.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            mAppFunctionCompat = new Api33Impl();
         } else {
-            mAppFunctionManager = null;
+            mAppFunctionCompat = new NoOpApiImpl();
         }
     }
 
@@ -113,14 +127,14 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
                     /* checkEnterpriseAccess= */ true)) {
                 return true;
             }
-            if (Flags.enableEnterpriseVisibleToConfig()) {
-                Set<SchemaVisibilityConfig> visibleToConfigs =
-                        internalVisibilityConfig.getVisibleToConfigs();
-                for (SchemaVisibilityConfig visibleToConfig : visibleToConfigs) {
-                    if (checkMatchAllVisibilityConfig(frameworkCallerAccess,
-                            visibleToConfig, /* checkEnterpriseAccess= */ true)) {
-                        return true;
-                    }
+            Set<SchemaVisibilityConfig> visibleToConfigs =
+                    internalVisibilityConfig.getVisibleToConfigs();
+            for (SchemaVisibilityConfig visibleToConfig : visibleToConfigs) {
+                if (checkMatchAllVisibilityConfig(
+                        frameworkCallerAccess,
+                        visibleToConfig,
+                        /* checkEnterpriseAccess= */ true)) {
+                    return true;
                 }
             }
             return false;
@@ -151,8 +165,8 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
         Set<SchemaVisibilityConfig> visibleToConfigs =
                 internalVisibilityConfig.getVisibleToConfigs();
         for (SchemaVisibilityConfig visibleToConfig : visibleToConfigs) {
-            if (checkMatchAllVisibilityConfig(frameworkCallerAccess,
-                    visibleToConfig, /* checkEnterpriseAccess= */ false)) {
+            if (checkMatchAllVisibilityConfig(
+                    frameworkCallerAccess, visibleToConfig, /* checkEnterpriseAccess= */ false)) {
                 return true;
             }
         }
@@ -274,6 +288,18 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
      */
     private boolean isSchemaVisibleToPackages(
             @NonNull SchemaVisibilityConfig visibilityConfig, int callerUid) {
+        // If the caller is a PCC process, its defining app's UID is the one that should be checked
+        // against the package's UID.
+        int effectiveCallerUid = callerUid;
+        if (enablePccFrameworkSupport() && isPrivateComputeCoreUid(callerUid)) {
+            effectiveCallerUid =
+                    PackageUtil.getAppUidForPrivateComputeCoreUid(mUserContext, callerUid);
+            if (effectiveCallerUid < 0) {
+                // Fallback to original UID if mapping fails.
+                effectiveCallerUid = callerUid;
+            }
+        }
+
         List<PackageIdentifier> visibleToPackages = visibilityConfig.getAllowedPackages();
         for (int i = 0; i < visibleToPackages.size(); i++) {
             PackageIdentifier visibleToPackage = visibleToPackages.get(i);
@@ -286,7 +312,7 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
             // the callerUid since clients can createContextAsUser with some other user, and then
             // make calls to us. So just check if the appId portion of the uid is the same. This is
             // essentially UserHandle.isSameApp, but that's not a system API for us to use.
-            int callerAppId = UserHandle.getAppId(callerUid);
+            int callerAppId = UserHandle.getAppId(effectiveCallerUid);
             int packageUid =
                     PackageUtil.getPackageUid(mUserContext, visibleToPackage.getPackageName());
             int userAppId = UserHandle.getAppId(packageUid);
@@ -321,6 +347,7 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
         for (Set<Integer> allRequiredPermissions : visibleToPermissions) {
             // User may set multiple required permission sets. Provider need to hold ALL required
             // permission of ANY of the individual value sets.
+
             if (doesCallerHoldsAllRequiredPermissions(
                     allRequiredPermissions, callerAttributionSource, checkEnterpriseAccess)) {
                 // The calling package has all required permissions in this set, return true.
@@ -336,6 +363,12 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
             @NonNull Set<Integer> allRequiredPermissions,
             @NonNull AppSearchAttributionSource callerAttributionSource,
             boolean checkEnterpriseAccess) {
+        if (Flags.enableRestrictVisibilityOnEmptyPermissions()
+                && allRequiredPermissions.isEmpty()) {
+            // An empty set of required permissions does not grant access.
+            return false;
+        }
+
         // A permissions set with ENTERPRISE_ACCESS should only be checked by enterprise calls,
         // and enterprise calls should only check permission sets with ENTERPRISE_ACCESS
         boolean isEnterprisePermissionsSet =
@@ -353,6 +386,8 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
                 case SetSchemaRequest.READ_HOME_APP_SEARCH_DATA:
                 case SetSchemaRequest.READ_ASSISTANT_APP_SEARCH_DATA:
                 case SetSchemaRequest.PACKAGE_USAGE_STATS:
+                case SetSchemaRequest.DISCOVER_APP_FUNCTIONS:
+                case SetSchemaRequest.EXECUTE_APP_FUNCTIONS_SYSTEM:
                     if (!doesCallerHavePermissionForDataDelivery(
                             requiredPermission, callerAttributionSource)) {
                         // The calling package doesn't have this required permission, return false.
@@ -387,6 +422,12 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
                 case SetSchemaRequest.ENTERPRISE_ACCESS:
                     // This permission is not an actual permission; it marks the permission set as
                     // enterprise and is checked at the top of this method so just skip it here
+                    break;
+                case SetSchemaRequest.PRIVATE_COMPUTE_CORE_UID_ACCESS:
+                    if (!isPrivateComputeCoreUid(callerAttributionSource.getUid())
+                            && !isPccTrustedSystemComponent(callerAttributionSource)) {
+                        return false;
+                    }
                     break;
                 default:
                     throw new UnsupportedOperationException(
@@ -435,6 +476,20 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
             case SetSchemaRequest.PACKAGE_USAGE_STATS:
                 permission = PACKAGE_USAGE_STATS;
                 break;
+            case SetSchemaRequest.DISCOVER_APP_FUNCTIONS:
+                if (!android.app.appfunctions.flags.Flags.enableAppFunctionPermissionV2()) {
+                    // Returning false as is this permission does not exist.
+                    return false;
+                }
+                permission = DISCOVER_APP_FUNCTIONS_PERMISSION;
+                break;
+            case SetSchemaRequest.EXECUTE_APP_FUNCTIONS_SYSTEM:
+                if (!android.app.appfunctions.flags.Flags.enableAppFunctionPermissionV2()) {
+                    // Returning false as is this permission does not exist.
+                    return false;
+                }
+                permission = EXECUTE_APP_FUNCTIONS_SYSTEM_PERMISSION;
+                break;
             case SetSchemaRequest.EXECUTE_APP_FUNCTIONS_TRUSTED:
                 // Deprecated. Returning false as is this permission does not exist.
                 return false;
@@ -451,9 +506,8 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
 
     /**
      * Checks whether permission for data delivery with {@link PermissionManager} is granted.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public boolean checkPermissionForDataDeliveryGranted(
             @NonNull String permission,
@@ -478,6 +532,32 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
+    @Override
+    public boolean isPrivateComputeCoreUid(int uid) {
+        // TODO(b/463863587): Add isAtLeastC() check after C SDK finalization
+        if (Flags.enablePrivateComputeCoreUidAccess()
+                && android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()) {
+            return Process.isPrivateComputeCoreUid(uid);
+        }
+        return false;
+    }
+
+    @VisibleForTesting
+    protected boolean isPccTrustedSystemComponent(
+            @NonNull AppSearchAttributionSource callerAttributionSource) {
+        // TODO(b/463863587): Add isAtLeastC() check after C SDK finalization
+        if (Flags.enablePrivateComputeCoreUidAccess()
+                && android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()) {
+            PccSandboxManager pccSandboxManager =
+                    mUserContext.getSystemService(PccSandboxManager.class);
+            if (pccSandboxManager != null) {
+                return pccSandboxManager.isPccTrustedSystemComponent(
+                        callerAttributionSource.getUid(), callerAttributionSource.getPackageName());
+            }
+        }
+        return false;
+    }
+
     /**
      * Checks whether the given package is a valid agent.
      *
@@ -485,14 +565,38 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
      */
     @VisibleForTesting
     public boolean isValidAppFunctionAgent(@NonNull String callerPackageName) {
-        if (mAppFunctionManager == null
-                || !android.permission.flags.Flags.appFunctionAccessApiEnabled()) {
-            // Running on SDK without AppFunction access service, no access check required.
+        return mAppFunctionCompat.isValidAppFunctionAgent(callerPackageName);
+    }
+
+    private interface AppFunctionCompat {
+        /**
+         * Checks whether the given package is a valid agent.
+         *
+         * @param callerPackageName Package name of the caller.
+         */
+        boolean isValidAppFunctionAgent(@NonNull String callerPackageName);
+    }
+
+    private static class NoOpApiImpl implements AppFunctionCompat {
+        /**
+         * For SDK < 33, backporting AppFunction feature is not supported. All agents should be
+         * considered as invalid.
+         */
+        @Override
+        public boolean isValidAppFunctionAgent(@NonNull String callerPackageName) {
+            return false;
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private static class Api33Impl implements AppFunctionCompat {
+        /**
+         * For SDK between 35 and 33, backporting AppFunction feature is supported and there is no
+         * concept of valid agent yet. Therefore, all agent are considered as valid.
+         */
+        @Override
+        public boolean isValidAppFunctionAgent(@NonNull String callerPackageName) {
             return true;
         }
-
-        Objects.requireNonNull(callerPackageName);
-        final List<String> validAgents = mAppFunctionManager.getValidAgents();
-        return validAgents.contains(callerPackageName);
     }
 }

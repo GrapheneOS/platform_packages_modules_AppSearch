@@ -16,6 +16,7 @@
 
 package android.app.appsearch.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.SuppressLint;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -32,9 +33,8 @@ import java.util.Objects;
  *
  * <p>This class provides a convenient way to store and retrieve key statistics, such as the result
  * code and a bitmask of enabled features.
- *
- * @hide
  */
+@Hide
 public class BaseStats {
 
     /** Call types. */
@@ -83,6 +83,16 @@ public class BaseStats {
                 INTERNAL_CALL_TYPE_PRUNE_PACKAGE_DATA,
                 INTERNAL_CALL_TYPE_CLOSE,
                 INTERNAL_CALL_TYPE_PERSIST_TO_DISK_JOB,
+                INTERNAL_CALL_TYPE_ON_USER_UNLOCKING,
+                INTERNAL_CALL_TYPE_HANDLE_PACKAGE_REMOVED,
+                INTERNAL_CALL_TYPE_SCHEDULED_FLUSH,
+                CALL_TYPE_MANUALLY_SCHEDULE_FLUSH,
+                INTERNAL_CALL_TYPE_APPS_INDEXER,
+                INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION_HOST_TO_AISEAL,
+                INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION_AEGIS_TO_AISEAL,
+                INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION_AISEAL_TO_AEGIS,
+                INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION_VM_TO_HOST,
+                INTERNAL_CALL_TYPE_MAINTAIN_ANN_INDEX_JOB,
             })
     @Retention(RetentionPolicy.SOURCE)
     public @interface CallType {}
@@ -132,6 +142,24 @@ public class BaseStats {
     public static final int INTERNAL_CALL_TYPE_PRUNE_PACKAGE_DATA = 40;
     public static final int INTERNAL_CALL_TYPE_CLOSE = 41;
     public static final int INTERNAL_CALL_TYPE_PERSIST_TO_DISK_JOB = 42;
+    public static final int INTERNAL_CALL_TYPE_ON_USER_UNLOCKING = 43;
+    public static final int INTERNAL_CALL_TYPE_HANDLE_PACKAGE_REMOVED = 44;
+    // The flush API (i.e. {@link #CALL_TYPE_FLUSH}) was usually invoked manually by the client and
+    // the original behavior was flushing AppSearch data immediately, but we changed the behavior to
+    // schedule a delay job for it so we could somehow dedupe the heavy flushing operations and
+    // improve the performance. In order to avoid stats from old and new behaviors being mixed
+    // together, we add the following 2 new call types and report them for the new scheduled flush.
+    // - INTERNAL_CALL_TYPE_SCHEDULED_FLUSH: call type for the scheduled flushing job when it fires.
+    // - CALL_TYPE_MANUALLY_SCHEDULE_FLUSH: call type for the public flush API when the client
+    //   manually requests and schedules a flushing job.
+    public static final int INTERNAL_CALL_TYPE_SCHEDULED_FLUSH = 45;
+    public static final int CALL_TYPE_MANUALLY_SCHEDULE_FLUSH = 46;
+    public static final int INTERNAL_CALL_TYPE_APPS_INDEXER = 47;
+    public static final int INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION_HOST_TO_AISEAL = 48;
+    public static final int INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION_AEGIS_TO_AISEAL = 49;
+    public static final int INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION_AISEAL_TO_AEGIS = 50;
+    public static final int INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION_VM_TO_HOST = 51;
+    public static final int INTERNAL_CALL_TYPE_MAINTAIN_ANN_INDEX_JOB = 52;
 
     // These strings are for the subset of call types that correspond to an AppSearchManager API
     public static final String CALL_TYPE_STRING_INITIALIZE = "initialize";
@@ -177,11 +205,24 @@ public class BaseStats {
     public static final String INTERNAL_CALL_TYPE_STRING_PRUNE_PACKAGE_DATA = "prunePackageData";
     public static final String INTERNAL_CALL_TYPE_STRING_CLOSE = "close";
     public static final String INTERNAL_CALL_TYPE_STRING_PERSIST_TO_DISK_JOB = "persistToDiskJob";
+    public static final String INTERNAL_CALL_TYPE_STRING_ON_USER_UNLOCKING = "onUserUnlocking";
+    public static final String INTERNAL_CALL_TYPE_STRING_HANDLE_PACKAGE_REMOVED =
+            "handlePackageRemoved";
+    public static final String INTERNAL_CALL_TYPE_STRING_SCHEDULED_FLUSH = "scheduledFlush";
+    public static final String INTERNAL_CALL_TYPE_STRING_MANUALLY_SCHEDULE_FLUSH =
+            "manuallyScheduleFlush";
+    public static final String INTERNAL_CALL_TYPE_STRING_APPS_INDEXER = "appsIndexer";
+    public static final String INTERNAL_CALL_TYPE_STRING_MAINTAIN_ANN_INDEX_JOB =
+            "maintainAnnIndexJob";
 
     // Enabled features bitmask with all features disabled.
     public static final long NO_FEATURES_ENABLED_BITMASK = 0;
-    // Bit representing whether icing is running in a VM or not within the enabled features bitmask.
+    // Bit representing whether icing is running in a VM or not within the enabled features'
+    // bitmask.
     public static final int LAUNCH_VM = 0;
+    // Bit representing whether the Ai seal is enabled or not within the enabled features'
+    // bitmask.
+    public static final int LAUNCH_AI_SEAL = 1;
     private final long mEnabledFeatures;
 
     /** Time passed while waiting to acquire the lock during Java function calls. */
@@ -252,6 +293,26 @@ public class BaseStats {
         return mNumIcingCalls;
     }
 
+    @NonNull
+    @Override
+    public String toString() {
+        return String.format(
+                "  enabledFeatures=%s,\n"
+                        + "  javaLockAcquisitionLatencyMillis=%d,\n"
+                        + "  lastBlockingOperation=%d,\n"
+                        + "  lastBlockingOperationLatencyMillis=%d,\n"
+                        + "  getVmLatencyMillis=%d,\n"
+                        + "  unblockedAppSearchLatencyMillis=%d,\n"
+                        + "  numIcingCalls=%d\n",
+                Long.toBinaryString(mEnabledFeatures),
+                mJavaLockAcquisitionLatencyMillis,
+                mLastBlockingOperation,
+                mLastBlockingOperationLatencyMillis,
+                mGetVmLatencyMillis,
+                mUnblockedAppSearchLatencyMillis,
+                mNumIcingCalls);
+    }
+
     /**
      * Builder for {@link BaseStats}.
      *
@@ -291,10 +352,17 @@ public class BaseStats {
             mBuilderTypeInstance = (BuilderType) this;
         }
 
-        /** Sets bitmask for all enabled features . */
+        /** Sets bitmask for enable the vm features . */
         @CanIgnoreReturnValue
-        public @NonNull BuilderType setLaunchVMEnabled(boolean enabled) {
+        public @NonNull BuilderType setLaunchVmEnabled(boolean enabled) {
             modifyEnabledFeature(LAUNCH_VM, enabled);
+            return mBuilderTypeInstance;
+        }
+
+        /** Sets bitmask for enable the Ai seal features . */
+        @CanIgnoreReturnValue
+        public @NonNull BuilderType setLaunchAiSealEnabled(boolean enabled) {
+            modifyEnabledFeature(LAUNCH_AI_SEAL, enabled);
             return mBuilderTypeInstance;
         }
 

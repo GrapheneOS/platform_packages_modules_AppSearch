@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
 import android.app.appsearch.safeparcel.SafeParcelable;
 import android.os.Parcel;
@@ -36,9 +37,8 @@ import java.util.Objects;
  * will directly throw an Exception. But AppSearch internal need to divert the incompatible changes
  * form other call flows. This class adds a {@link #isSuccess()} to indicate if the call fails
  * because of incompatible change.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "InternalSetSchemaResponseCreator")
 public class InternalSetSchemaResponse extends AbstractSafeParcelable {
 

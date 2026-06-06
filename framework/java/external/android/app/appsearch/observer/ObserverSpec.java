@@ -17,6 +17,7 @@
 package android.app.appsearch.observer;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -41,7 +42,8 @@ import java.util.Set;
  * match against.
  */
 @SafeParcelable.Class(creator = "ObserverSpecCreator")
-// TODO(b/384721898): Switch to JSpecify annotations
+// TODO(b/384721898): Switching to JSpecify annotations changes APIs once synced to platform.
+//  Do not switch unless you've checked that no APIs are affected.
 @SuppressWarnings({"HiddenSuperclass", "JSpecifyNullness"})
 public final class ObserverSpec extends AbstractSafeParcelable {
 
@@ -55,7 +57,7 @@ public final class ObserverSpec extends AbstractSafeParcelable {
     /** Populated on first use */
     private volatile @Nullable Set<String> mFilterSchemasCached;
 
-    /** @hide */
+    @Hide
     @Constructor
     public ObserverSpec(@Param(id = 1) @NonNull List<String> filterSchemas) {
         mFilterSchemas = Objects.requireNonNull(filterSchemas);

@@ -16,15 +16,16 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
+
 import java.util.concurrent.TimeUnit;
 
 /**
  * An interface which exposes config flags to App Open Event Indexer.
  *
  * <p>Implementations of this interface must be thread-safe.
- *
- * @hide
  */
+@Hide
 public interface AppOpenEventIndexerConfig {
     boolean DEFAULT_APP_OPEN_EVENT_INDEXER_ENABLED = true;
 

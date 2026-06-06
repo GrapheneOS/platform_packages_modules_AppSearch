@@ -23,6 +23,7 @@ import static com.android.server.appsearch.util.ServiceImplHelper.invokeCallback
 import static com.android.server.appsearch.util.ServiceImplHelper.invokeCallbackOnResult;
 
 import android.annotation.BinderThread;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.AppSearchEnvironmentFactory;
 import android.app.appsearch.AppSearchResult;
@@ -58,9 +59,8 @@ import java.util.function.Supplier;
  * Manages executors within AppSearch.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class ExecutorManager {
     private static final long AWAIT_DURATION_MS = 30 * 1000;
 

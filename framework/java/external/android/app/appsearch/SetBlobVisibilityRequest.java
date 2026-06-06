@@ -16,13 +16,10 @@
 
 package android.app.appsearch;
 
-import android.annotation.FlaggedApi;
 import android.annotation.SuppressLint;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.util.ArrayMap;
 import android.util.ArraySet;
-
-import com.android.appsearch.flags.Flags;
 
 import org.jspecify.annotations.NonNull;
 
@@ -39,10 +36,8 @@ import java.util.Set;
  * surfaces and which are accessible based on specific visibility configurations.
  *
  * @see AppSearchSession#openBlobForWrite
+ * @see GlobalSearchSession#openBlobForRead
  */
-// TODO(b/273591938) linked to GlobalSearchSession when openBlobRead is added there.
-
-@FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
 public class SetBlobVisibilityRequest {
 
     private final Set<String> mNamespacesNotDisplayedBySystem;

@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Objects;
 
 // TODO(b/319285816): link converter here.
+
 /**
  * Class holds detailed stats of a search intent, converted from {@link
  * android.app.appsearch.PutDocumentsRequest#getTakenActionGenericDocuments}.
@@ -40,9 +42,8 @@ import java.util.Objects;
  * user click actions (see {@link ClickStats}) on fetched result documents. Related information of a
  * search intent will be extracted from {@link
  * android.app.appsearch.PutDocumentsRequest#getTakenActionGenericDocuments}.
- *
- * @hide
  */
+@Hide
 public final class SearchIntentStats extends BaseStats {
     /** AppSearch query correction type compared with the previous query. */
     @IntDef(
@@ -142,6 +143,31 @@ public final class SearchIntentStats extends BaseStats {
     /** Returns the list of {@link ClickStats} in this search intent. */
     public @NonNull List<ClickStats> getClicksStats() {
         return mClicksStats;
+    }
+
+    @NonNull
+    @Override
+    public String toString() {
+        StringBuilder sb =
+                new StringBuilder("SearchIntentStats {\n")
+                        .append(String.format("  packageName=%s,\n", mPackageName))
+                        .append(String.format("  database=%s,\n", mDatabase))
+                        .append(String.format("  prevQuery=%s,\n", mPrevQuery))
+                        .append(String.format("  currQuery=%s,\n", mCurrQuery))
+                        .append(String.format("  timestampMillis=%d,\n", mTimestampMillis))
+                        .append(String.format("  numResultsFetched=%d,\n", mNumResultsFetched))
+                        .append(String.format("  queryCorrectionType=%d,\n", mQueryCorrectionType))
+                        .append("  clicksStats=[\n");
+        for (int i = 0; i < mClicksStats.size(); i++) {
+            sb.append("    ")
+                    .append(String.valueOf(mClicksStats.get(i)).replace("\n", "\n    "))
+                    .append(",\n");
+        }
+        sb.append("  ],\n")
+                // Include BaseStats fields
+                .append(super.toString())
+                .append("}");
+        return sb.toString();
     }
 
     /** Builder for {@link SearchIntentStats} */

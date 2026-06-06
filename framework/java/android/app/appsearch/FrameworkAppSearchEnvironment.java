@@ -16,6 +16,7 @@
 // @exportToGMSCore:skipFile()
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.Context;
@@ -34,9 +35,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Contains utility methods for Framework implementation of AppSearch.
- *
- * @hide
  */
+@Hide
 public class FrameworkAppSearchEnvironment implements AppSearchEnvironment {
 
     /**
@@ -110,9 +110,8 @@ public class FrameworkAppSearchEnvironment implements AppSearchEnvironment {
     }
 
     @Override
-    public File getStorageInfoFile(
-            @NonNull File fileParentPath, @NonNull String storageInfoFileName) {
-        return new File(fileParentPath, storageInfoFileName);
+    public File getFile(@NonNull File fileParentPath, @NonNull String fileName) {
+        return new File(fileParentPath, fileName);
     }
 
     @Override

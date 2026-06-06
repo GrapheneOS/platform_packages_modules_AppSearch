@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
@@ -30,9 +31,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>This class captures various latency metrics and status codes related to the process of
  * persisting data from AppSearch's in-memory state to disk.
- *
- * @hide
  */
+@Hide
 public class PersistToDiskStats extends BaseStats {
     private final @Nullable String mPackageName;
     private final int mTriggerCallType;
@@ -165,6 +165,50 @@ public class PersistToDiskStats extends BaseStats {
     /** Returns the latency of persisting the embedding index in milliseconds. */
     public int getEmbeddingIndexPersistLatencyMillis() {
         return mEmbeddingIndexPersistLatencyMillis;
+    }
+
+    @NonNull
+    @Override
+    public String toString() {
+        return String.format(
+                "PersistToDiskStats {\n"
+                        + "  packageName=%s,\n"
+                        + "  triggerCallType=%d,\n"
+                        + "  statusCode=%d,\n"
+                        + "  totalLatencyMillis=%d,\n"
+                        + "  persistType=%s,\n"
+                        + "  nativeLatencyMillis=%d,\n"
+                        + "  blobStorePersistLatencyMillis=%d,\n"
+                        + "  documentStoreTotalPersistLatencyMillis=%d,\n"
+                        + "  documentStoreComponentsPersistLatencyMillis=%d,\n"
+                        + "  documentStoreChecksumUpdateLatencyMillis=%d,\n"
+                        + "  documentLogChecksumUpdateLatencyMillis=%d,\n"
+                        + "  documentLogDataSyncLatencyMillis=%d,\n"
+                        + "  schemaStorePersistLatencyMillis=%d,\n"
+                        + "  indexPersistLatencyMillis=%d,\n"
+                        + "  integerIndexPersistLatencyMillis=%d,\n"
+                        + "  qualifiedIdJoinIndexPersistLatencyMillis=%d,\n"
+                        + "  embeddingIndexPersistLatencyMillis=%d,\n"
+                        // Include BaseStats fields
+                        + super.toString()
+                        + "}",
+                mPackageName,
+                mTriggerCallType,
+                mStatusCode,
+                mTotalLatencyMillis,
+                mPersistType.name(),
+                mNativeLatencyMillis,
+                mBlobStorePersistLatencyMillis,
+                mDocumentStoreTotalPersistLatencyMillis,
+                mDocumentStoreComponentsPersistLatencyMillis,
+                mDocumentStoreChecksumUpdateLatencyMillis,
+                mDocumentLogChecksumUpdateLatencyMillis,
+                mDocumentLogDataSyncLatencyMillis,
+                mSchemaStorePersistLatencyMillis,
+                mIndexPersistLatencyMillis,
+                mIntegerIndexPersistLatencyMillis,
+                mQualifiedIdJoinIndexPersistLatencyMillis,
+                mEmbeddingIndexPersistLatencyMillis);
     }
 
     /** Builder for {@link PersistToDiskStats}. */

@@ -16,6 +16,7 @@
 
 package android.app.appsearch.aidl;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
 import android.app.appsearch.safeparcel.SafeParcelable;
@@ -27,9 +28,8 @@ import java.util.Objects;
 
 /**
  * Encapsulates a request to make a binder call to retrieve all namespaces in given database.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "GetNamespacesAidlRequestCreator")
 public class GetNamespacesAidlRequest extends AbstractSafeParcelable {
     @NonNull

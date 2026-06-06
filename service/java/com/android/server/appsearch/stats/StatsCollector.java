@@ -16,6 +16,7 @@
 // @exportToGMSCore:skipFile()
 package com.android.server.appsearch.stats;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.UserIdInt;
@@ -47,9 +48,8 @@ import java.util.concurrent.Executor;
  *
  * <p>This class registers pullers to statsd, which will be called once a day to obtain AppSearch
  * statistics that cannot be sent to statsd in real time by {@link PlatformLogger}.
- *
- * @hide
  */
+@Hide
 public final class StatsCollector implements StatsManager.StatsPullAtomCallback {
     private static final String TAG = "AppSearchStatsCollector";
 
@@ -118,7 +118,7 @@ public final class StatsCollector implements StatsManager.StatsPullAtomCallback 
                         userInstanceManager.getUserInstance(userHandle);
                 long enabledFeatures =
                         new BaseStats.Builder<>()
-                                .setLaunchVMEnabled(userInstance.isVMEnabled())
+                                .setLaunchVmEnabled(userInstance.isVmEnabled())
                                 .build()
                                 .getEnabledFeatures();
                 StorageInfoProto storageInfoProto =

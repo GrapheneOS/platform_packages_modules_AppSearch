@@ -17,6 +17,7 @@
 package android.app.appsearch.safeparcel;
 
 import android.annotation.CurrentTimeMillisLong;
+import android.annotation.Hide;
 import android.annotation.SuppressLint;
 import android.app.appsearch.AppSearchBlobHandle;
 import android.app.appsearch.AppSearchSchema;
@@ -39,9 +40,8 @@ import java.util.Set;
 
 /**
  * Holds data for a {@link GenericDocument}.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "GenericDocumentParcelCreator")
 // This won't be used to send data over binder, and we have to use Parcelable for code sync purpose.
 @SuppressLint("BanParcelableUsage")

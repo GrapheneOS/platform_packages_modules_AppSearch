@@ -30,6 +30,7 @@ import static com.android.server.appsearch.util.ServiceImplHelper.invokeCallback
 import static com.android.server.appsearch.util.ServiceImplHelper.invokeCallbackOnResult;
 
 import android.annotation.BinderThread;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SuppressLint;
@@ -46,6 +47,7 @@ import android.app.appsearch.CommitBlobResponse;
 import android.app.appsearch.GenericDocument;
 import android.app.appsearch.GetByDocumentIdRequest;
 import android.app.appsearch.GetSchemaResponse;
+import android.app.appsearch.InternalPutDocumentResponse;
 import android.app.appsearch.InternalSetSchemaResponse;
 import android.app.appsearch.InternalVisibilityConfig;
 import android.app.appsearch.OpenBlobForReadResponse;
@@ -108,6 +110,7 @@ import android.content.pm.PackageStats;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.PersistableBundle;
 import android.os.Process;
@@ -130,7 +133,7 @@ import com.android.server.appsearch.external.localstorage.stats.SetSchemaStats;
 import com.android.server.appsearch.external.localstorage.usagereporting.SearchSessionStatsExtractor;
 import com.android.server.appsearch.external.localstorage.visibilitystore.CallerAccess;
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityStore;
-import com.android.server.appsearch.indexer.IndexerSettings;
+import com.android.server.appsearch.indexer.PersistableBundleSettingsStore;
 import com.android.server.appsearch.isolated_storage_service.DataMigrationStats;
 import com.android.server.appsearch.isolated_storage_service.DataMigrationUtil;
 import com.android.server.appsearch.isolated_storage_service.IsolatedStorageServiceManager;
@@ -162,7 +165,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -170,15 +172,16 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * The main service implementation which contains AppSearch's platform functionality.
- *
- * @hide
  */
+@Hide
 public class AppSearchManagerService extends SystemService {
     private static final String TAG = "AppSearchManagerService";
     @VisibleForTesting
@@ -201,6 +204,8 @@ public class AppSearchManagerService extends SystemService {
     private final ExecutorManager mExecutorManager;
     private final AppSearchEnvironment mAppSearchEnvironment;
     private final ServiceAppSearchConfig mAppSearchConfig;
+    private final boolean mEnableIsolatedStorageReverseMigration;
+    private final boolean mIsIsolatedStorageAvailable;
 
     private PackageManager mPackageManager;
     private RoleManager mRoleManager;
@@ -213,12 +218,23 @@ public class AppSearchManagerService extends SystemService {
     private final AppSearchModule.Lifecycle mLifecycle;
     private final SearchSessionStatsExtractor mSearchSessionStatsExtractor;
 
+    // Not using lock here as this is being used to throttle checkForOptimize and it doesn't need to
+    // be accurate.
+    private AtomicInteger mMutateBatchSize = new AtomicInteger(0);
+    private static final int CHECK_OPTIMIZE_INTERVAL = 100;
+
     // Tracks the scheduled persistToDisk task, ensuring only one persistToDisk task is scheduled
     // at a time.
     //TODO(b/405169836) Consider moving the ScheduledFutures to a better place, e.g.,
     // AppSearchUserInstance.
     @GuardedBy("mPerUserPersistToDiskFutureLocked")
     private final Map<UserHandle, ScheduledFuture<?>> mPerUserPersistToDiskFutureLocked =
+            new ArrayMap<>();
+
+    // TODO(b/435251329): As we might want to do the same things for other API calls, consider using
+    // Map<UserHandle, Map<CallType, ScheduledFuture>>
+    @GuardedBy("mPerUserCheckOptimizeFutureLocked")
+    private final Map<UserHandle, ScheduledFuture<?>> mPerUserCheckOptimizeFutureLocked =
             new ArrayMap<>();
 
     public AppSearchManagerService(Context context, AppSearchModule.Lifecycle lifecycle) {
@@ -228,11 +244,11 @@ public class AppSearchManagerService extends SystemService {
         mAppSearchEnvironment = AppSearchEnvironmentFactory.getEnvironmentInstance();
         mAppSearchConfig = AppSearchComponentFactory.getConfigInstance(SHARED_EXECUTOR, mContext);
         mSearchSessionStatsExtractor = new SearchSessionStatsExtractor();
-        boolean isIsolatedStorageAvailable =
+        mIsIsolatedStorageAvailable =
                 IsolatedStorageServiceManager.isIsolatedStorageAvailable(
                         mContext, mAppSearchConfig);
-        mExecutorManager = new ExecutorManager(mAppSearchConfig, isIsolatedStorageAvailable);
-        if (isIsolatedStorageAvailable) {
+        mExecutorManager = new ExecutorManager(mAppSearchConfig, mIsIsolatedStorageAvailable);
+        if (mIsIsolatedStorageAvailable) {
             Log.i(TAG, "Isolated storage is enabled.");
             mIsolatedStorageServiceManager =
                     new IsolatedStorageServiceManager(
@@ -242,6 +258,8 @@ public class AppSearchManagerService extends SystemService {
         } else {
             Log.i(TAG, "Isolated storage is not enabled.");
         }
+        mEnableIsolatedStorageReverseMigration =
+                mAppSearchConfig.getIsolatedStorageEnableReverseMigration();
     }
 
     @VisibleForTesting
@@ -271,7 +289,7 @@ public class AppSearchManagerService extends SystemService {
         UserHandle userHandle = UserHandle.SYSTEM;
         mExecutorManager.executeLambdaForUserNoCallbackAsync(
                 userHandle,
-                /* isReadOnly= */ true,
+                /* isReadOnly= */ !Flags.enableIsolatedStorageConnectionFix(),
                 () -> {
                     Log.i(TAG, "Initializing isolated storage service");
                     try {
@@ -299,6 +317,9 @@ public class AppSearchManagerService extends SystemService {
         //TODO(b/145759910) Add a direct callback when user clears the data instead of relying on
         // broadcasts
         IntentFilter packageChangedFilter = new IntentFilter();
+        if (!Flags.disableActionPackageRemovedPruning()) {
+            packageChangedFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        }
         packageChangedFilter.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
         packageChangedFilter.addAction(Intent.ACTION_PACKAGE_DATA_CLEARED);
         packageChangedFilter.addDataScheme("package");
@@ -341,6 +362,37 @@ public class AppSearchManagerService extends SystemService {
             }
 
             switch (action) {
+                case Intent.ACTION_PACKAGE_REMOVED:
+                    // This action is sent on package upgrades and downgrades. Upgrades are fine,
+                    // but we need to detect downgrades to clear AppSearch data.
+                    // Per PackageIntentParser.java:
+                    // EXTRA_REPLACING == false: UNINSTALLED
+                    // EXTRA_REPLACING == true AND EXTRA_DATA_REMOVED == false: UPGRADED
+                    // EXTRA_REPLACING == true AND EXTRA_DATA_REMOVED == true: DOWNGRADED
+                    if (Flags.disableActionPackageRemovedPruning()) {
+                        return; // Handling of ACTION_PACKAGE_REMOVED disabled.
+                    }
+                    if (!intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                        // Package is not being replaced -- if being uninstalled, will be handled by
+                        // the PACKAGE_FULLY_REMOVED broadcast.
+                        if (LogUtil.DEBUG) {
+                            Log.d(TAG, "Received ACTION_PACKAGE_REMOVED without REPLACING");
+                        }
+                        return;
+                    }
+                    if (!intent.getBooleanExtra(Intent.EXTRA_DATA_REMOVED, false)) {
+                        // Package being replaced but data is left intact -- probably an upgrade.
+                        if (LogUtil.DEBUG) {
+                            Log.d(
+                                    TAG,
+                                    "Received ACTION_PACKAGE_REMOVED with REPLACING but without "
+                                            + "EXTRA_DATA_REMOVED -- app being upgraded");
+                        }
+                        return;
+                    }
+                // Else package is being replaced and its data is being removed (downgraded
+                // system app). Fall through.
+
                 case Intent.ACTION_PACKAGE_FULLY_REMOVED:
                 case Intent.ACTION_PACKAGE_DATA_CLEARED:
                     Uri data = intent.getData();
@@ -355,17 +407,30 @@ public class AppSearchManagerService extends SystemService {
                         return;
                     }
 
-                    if (LogUtil.DEBUG) {
-                        Log.d(TAG, "Received " + action + " broadcast on package: " + packageName);
-                    }
-
                     int uid = intent.getIntExtra(Intent.EXTRA_UID, INVALID_UID);
                     if (uid == INVALID_UID) {
                         Log.e(TAG, "uid is missing in the intent: " + intent);
                         return;
                     }
 
-                    handlePackageRemoved(packageName, uid);
+                    if (LogUtil.INFO) {
+                        Log.i(TAG, "Handling " + action + " broadcast on package: " + packageName);
+                    }
+
+                    try {
+                        handlePackageRemoved(packageName, uid);
+                    } catch (RejectedExecutionException e) {
+                        // If the user stops before the package removal is handled, then it is
+                        // possible to get RejectedExecutionException here. Functionally this is not
+                        // a problem as data will be pruned when user is stopped, so catch the
+                        // exception and log it without crashing.
+                        // TODO(b/444300895): Review all executor usages to ensure
+                        //   RejectedExecutionException is safe throughout our codebase.
+                        Log.w(
+                                TAG,
+                                "Failed to remove package. It is likely that the user stops before"
+                                        + " removing the package.");
+                    }
                     break;
                 default:
                     Log.e(TAG, "Received unknown intent: " + intent);
@@ -395,8 +460,21 @@ public class AppSearchManagerService extends SystemService {
                                             userHandle,
                                             mAppSearchConfig,
                                             mExecutorManager,
-                                            mIsolatedStorageServiceManager);
+                                            mIsolatedStorageServiceManager,
+                                            mEnableIsolatedStorageReverseMigration,
+                                            mIsIsolatedStorageAvailable);
                             instance.getAppSearchImpl().clearPackageData(packageName);
+
+                            if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                                maybeSchedulePersistToDisk(
+                                        /* callingPackageName= */ null,
+                                        BaseStats.INTERNAL_CALL_TYPE_HANDLE_PACKAGE_REMOVED,
+                                        userHandle,
+                                        mAppSearchConfig.getLightweightPersistType(),
+                                        mAppSearchConfig.getCachedPersistDelayMillis(),
+                                        /* forceSchedule= */ false);
+                            }
+
                             dispatchChangeNotifications(instance);
                             instance.getLogger().removeCacheForPackage(packageName);
                         } catch (AppSearchException | RuntimeException | IOException e) {
@@ -413,11 +491,42 @@ public class AppSearchManagerService extends SystemService {
         UserHandle userHandle = user.getUserHandle();
         mServiceImplHelper.setUserIsLocked(userHandle, false);
 
+        if (mEnableIsolatedStorageReverseMigration) {
+            File appSearchDir = mAppSearchEnvironment.getAppSearchDir(mContext, userHandle);
+            if (mIsolatedStorageServiceManager == null
+                    && (DataMigrationUtil.migrationStatusFileExists(
+                                    IsolatedStorageServiceManager.ISOLATED_STORAGE_USER,
+                                    appSearchDir,
+                                    DataMigrationUtil.AEGIS_MIGRATION_FILE)
+                            || DataMigrationUtil.migrationStatusFileExists(
+                                    IsolatedStorageServiceManager.ISOLATED_STORAGE_USER,
+                                    appSearchDir,
+                                    DataMigrationUtil.AISEAL_MIGRATION_FILE))) {
+                // If mIsolatedStorageServiceManager is disabled and data migration file exists
+                // that means VM was running before and migration happened but is not running
+                // anymore
+                // so we need to migrate data back from VM and hence initialize VM again.
+                mIsolatedStorageServiceManager =
+                        new IsolatedStorageServiceManager(
+                                mContext,
+                                mAppSearchConfig,
+                                ExecutorManager.createDefaultScheduledExecutorService());
+            }
+        }
         if (mIsolatedStorageServiceManager != null) {
-            SHARED_EXECUTOR.execute(
-                    () ->
-                            mIsolatedStorageServiceManager.onUserUnlocking(
-                                    mAppSearchConfig, userHandle));
+            if (Flags.enableIsolatedStorageConnectionFix()) {
+                mExecutorManager.executeLambdaForUserNoCallbackAsync(
+                        userHandle,
+                        /* isReadOnly= */ false,
+                        () ->
+                                mIsolatedStorageServiceManager.onUserUnlocking(
+                                        mAppSearchConfig, userHandle));
+            } else {
+                SHARED_EXECUTOR.execute(
+                        () ->
+                                mIsolatedStorageServiceManager.onUserUnlocking(
+                                        mAppSearchConfig, userHandle));
+            }
         }
 
         // Only schedule task if AppSearch exists for this user.
@@ -429,18 +538,21 @@ public class AppSearchManagerService extends SystemService {
                         // Try to prune garbage package data, this is to recover if user remove a
                         // package and reboot the device before we prune the package data.
                         try {
-                            Context userContext = mAppSearchEnvironment
-                                    .createContextAsUser(mContext, userHandle);
+                            Context userContext =
+                                    mAppSearchEnvironment.createContextAsUser(mContext, userHandle);
                             AppSearchUserInstance instance =
                                     mAppSearchUserInstanceManager.getOrCreateUserInstance(
                                             userContext,
                                             userHandle,
                                             mAppSearchConfig,
                                             mExecutorManager,
-                                            mIsolatedStorageServiceManager);
-                            List<PackageInfo> installedPackageInfos = userContext
-                                    .getPackageManager()
-                                    .getInstalledPackages(/* flags= */ 0);
+                                            mIsolatedStorageServiceManager,
+                                            mEnableIsolatedStorageReverseMigration,
+                                            mIsIsolatedStorageAvailable);
+                            List<PackageInfo> installedPackageInfos =
+                                    userContext
+                                            .getPackageManager()
+                                            .getInstalledPackages(/* flags= */ 0);
                             Set<String> packagesToKeep =
                                     new ArraySet<>(installedPackageInfos.size());
                             for (int i = 0; i < installedPackageInfos.size(); i++) {
@@ -448,14 +560,27 @@ public class AppSearchManagerService extends SystemService {
                             }
                             packagesToKeep.add(VisibilityStore.VISIBILITY_PACKAGE_NAME);
                             instance.getAppSearchImpl().prunePackageData(packagesToKeep);
+
+                            // Note: this is different from the "daily fully persist job" scheduled
+                            //   in the next section.
+                            if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                                maybeSchedulePersistToDisk(
+                                        /* callingPackageName= */ null,
+                                        BaseStats.INTERNAL_CALL_TYPE_ON_USER_UNLOCKING,
+                                        userHandle,
+                                        mAppSearchConfig.getLightweightPersistType(),
+                                        mAppSearchConfig.getCachedPersistDelayMillis(),
+                                        /* forceSchedule= */ false);
+                            }
                         } catch (AppSearchException | RuntimeException e) {
                             Log.e(TAG, "Unable to prune packages for " + user, e);
                             ExceptionUtil.handleException(e);
                         }
 
-                        // Try to schedule fully persist job.
+                        // Try to schedule (daily) fully persist job.
                         try {
-                            AppSearchMaintenanceService.scheduleFullyPersistJob(mContext,
+                            AppSearchMaintenanceService.scheduleFullyPersistJob(
+                                    mContext,
                                     userHandle.getIdentifier(),
                                     mAppSearchConfig.getCachedFullyPersistJobIntervalMillis());
                         } catch (RuntimeException e) {
@@ -491,13 +616,20 @@ public class AppSearchManagerService extends SystemService {
                 persistToDiskFuture.cancel(/* mayInterruptIfRunning= */ false);
             }
 
-            if (Flags.enableUserInstanceFutures()) {
-                // Cancel any ongoing user instance creation.
-                mAppSearchUserInstanceManager.cancelUserCreation(userHandle);
+            ScheduledFuture<?> checkOptimizeFuture;
+            synchronized (mPerUserCheckOptimizeFutureLocked) {
+                checkOptimizeFuture = mPerUserCheckOptimizeFutureLocked.remove(userHandle);
+            }
+            if (checkOptimizeFuture != null) {
+                // Cancel the checkOptimize task if it is scheduled but has not yet started.
+                checkOptimizeFuture.cancel(/* mayInterruptIfRunning= */ false);
             }
 
-            boolean isVMEnabledForUser = isVmEnabledForUser(userHandle);
-            if (!isVMEnabledForUser || requiresShutdown) {
+            // Cancel any ongoing user instance creation.
+            mAppSearchUserInstanceManager.cancelUserCreation(userHandle);
+
+            boolean isVmEnabledForUser = isVmEnabledForUser(userHandle);
+            if (!isVmEnabledForUser || requiresShutdown) {
                 if (LogUtil.INFO) {
                     Log.i(TAG,
                             "Shutting down executor and closing AppSearch for user " + userHandle);
@@ -562,22 +694,85 @@ public class AppSearchManagerService extends SystemService {
     }
 
     class LocalService {
-        /** Persist all pending mutation operation to disk for the given user. */
-        public void doFullyPersistForUser(@UserIdInt int userId)
-                throws AppSearchException,
-                        CancellationException,
-                        ExecutionException,
-                        InterruptedException {
+        /**
+         * Check and schedule to persist all pending mutation operation to disk for the given user.
+         */
+        public void doFullyPersistForUser(@UserIdInt int userId) throws CancellationException {
             UserHandle targetUser = UserHandle.getUserHandleForUid(userId);
-            AppSearchUserInstance instance =
-                    mAppSearchUserInstanceManager.getUserInstance(targetUser);
-            instance.getAppSearchImpl().persistToDisk(
-                    /*callingPackageName=*/ null,
-                    BaseStats.INTERNAL_CALL_TYPE_PERSIST_TO_DISK_JOB,
-                    PersistType.Code.FULL,
-                    instance.getLogger(),
-                    /*callStatsBuilder=*/null
-            );
+            // Due to b/408269409, the job wasn't scheduled correctly before, so we don't need the
+            // else here.
+            if (Flags.enableDelayedPersistToDisk() && Flags.enableScheduleMaintenanceJob()) {
+                maybeSchedulePersistToDisk(
+                        /* callingPackageName= */ null,
+                        BaseStats.INTERNAL_CALL_TYPE_PERSIST_TO_DISK_JOB,
+                        targetUser,
+                        PersistType.Code.FULL,
+                        mAppSearchConfig.getCachedPersistDelayMillis(),
+                        /* forceSchedule= */ true);
+            }
+        }
+
+        /**
+         * Maintain the approximate nearest neighbor index for the given user.
+         *
+         * @return false if the user is locked and the job should be rescheduled.
+         */
+        public boolean doMaintainAnnIndexForUser(@UserIdInt int userId) {
+            UserHandle targetUser = UserHandle.getUserHandleForUid(userId);
+            if (mServiceImplHelper.isUserLocked(targetUser)) {
+                return false;
+            }
+            mExecutorManager.executeLambdaForUserNoCallbackAsync(
+                    targetUser,
+                    /*isReadOnly=*/ false,
+                    () -> {
+                        long totalLatencyStartTimeMillis = SystemClock.elapsedRealtime();
+                        long callReceivedTimestampMillis = System.currentTimeMillis();
+                        CallStats.Builder callStatsBuilder = new CallStats.Builder();
+                        @AppSearchResult.ResultCode int statusCode = AppSearchResult.RESULT_OK;
+                        long getUserInstanceStartTimeMillis = 0;
+                        long getUserInstanceEndTimeMillis = 0;
+                        AppSearchUserInstance instance = null;
+                        try {
+                            getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
+                            instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                            getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
+                            if (instance == null) {
+                                return;
+                            }
+                            instance.getAppSearchImpl().maintainAnnIndex(
+                                    com.google.android.icing.proto.MaintainAnnIndexOptions
+                                            .getDefaultInstance());
+                        } catch (Throwable t) {
+                            statusCode = throwableToFailedResult(t).getResultCode();
+                            Log.e(TAG, "Unable to maintain ANN index for user " + userId, t);
+                        } finally {
+                            if (instance != null) {
+                                long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
+                                int totalLatencyMillis =
+                                        (int) (totalLatencyEndTimeMillis
+                                                - totalLatencyStartTimeMillis);
+
+                                instance.getLogger()
+                                        .logStats(
+                                                callStatsBuilder
+                                                        .setStatusCode(statusCode)
+                                                        .setTotalLatencyMillis(totalLatencyMillis)
+                                                        .setCallReceivedTimestampMillis(
+                                                                callReceivedTimestampMillis)
+                                                        .setCallType(BaseStats
+                                                                .INTERNAL_CALL_TYPE_MAINTAIN_ANN_INDEX_JOB)
+                                                        .setLaunchVmEnabled(instance.isVmEnabled())
+                                                        .setLaunchAiSealEnabled(
+                                                                instance.isAiSealEnabled())
+                                                        .setGetUserInstanceLatency(
+                                                                (int) (getUserInstanceEndTimeMillis
+                                                                        - getUserInstanceStartTimeMillis))
+                                                        .build());
+                            }
+                        }
+                    });
+            return true;
         }
     }
 
@@ -608,6 +803,7 @@ public class AppSearchManagerService extends SystemService {
             }
             long verifyIncomingCallLatencyEndTimeMillis = SystemClock.elapsedRealtime();
 
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(
                     targetUser, callback, callingPackageName, BaseStats.CALL_TYPE_SET_SCHEMA,
@@ -620,21 +816,44 @@ public class AppSearchManagerService extends SystemService {
                         callingPackageName, request.getDatabaseName());
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
+                    Bundle accountPropertyBundle = request.getSchemasWipeoutAccountPropertyPaths();
+                    Map<String, Set<String>> accountPropertyPaths = new ArrayMap<>();
+                    if (accountPropertyBundle != null) {
+                        for (String key : accountPropertyBundle.keySet()) {
+                            accountPropertyPaths.put(key,
+                                    new ArraySet<>(accountPropertyBundle.getStringArrayList(key)));
+                        }
+                    }
                     InternalSetSchemaResponse internalSetSchemaResponse =
                             instance.getAppSearchImpl().setSchema(
                                     callingPackageName,
                                     request.getDatabaseName(),
                                     request.getSchemas(),
                                     request.getVisibilityConfigs(),
+                                    accountPropertyPaths,
                                     request.isForceOverride(),
                                     request.getSchemaVersion(),
                                     setSchemaStatsBuilder,
-                                    /*callStatsBuilder=*/null);
+                                    callStatsBuilder);
                     ++operationSuccessCount;
                     invokeCallbackOnResult(callback, AppSearchResultParcel
                             .fromInternalSetSchemaResponse(internalSetSchemaResponse));
+
+                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                        maybeSchedulePersistToDisk(
+                                callingPackageName,
+                                BaseStats.CALL_TYPE_SET_SCHEMA,
+                                targetUser,
+                                mAppSearchConfig.getLightweightPersistType(),
+                                mAppSearchConfig.getCachedPersistDelayMillis(),
+                                /* forceSchedule= */ false);
+                    }
 
                     // Schedule a task to dispatch change notifications. See requirements for where
                     // the method is called documented in the method description.
@@ -648,24 +867,12 @@ public class AppSearchManagerService extends SystemService {
                     // deleted as well. We should checkForOptimize for these deletion.
                     SetSchemaResponse setSchemaResponse =
                             internalSetSchemaResponse.getSetSchemaResponse();
-                    if (Flags.enableReduceCheckOptimizeForSetSchema() || instance.isVMEnabled()) {
-                        if (request.isForceOverride() &&
-                                (!setSchemaResponse.getDeletedTypes().isEmpty()
-                                        || !setSchemaResponse.getIncompatibleTypes().isEmpty())) {
-                            // We have deleted and/or incompatible schemas with forceOverride true.
-                            // So we might have documents deleted in this setSchema call, and we
-                            // need to check optimize here.
-                            long checkForOptimizeLatencyStartTimeMillis =
-                                    SystemClock.elapsedRealtime();
-                            checkForOptimize(targetUser, instance);
-                            long checkForOptimizeLatencyEndTimeMillis =
-                                    SystemClock.elapsedRealtime();
-                            setSchemaStatsBuilder
-                                    .setOptimizeLatencyMillis(
-                                            (int) (checkForOptimizeLatencyEndTimeMillis
-                                                    - checkForOptimizeLatencyStartTimeMillis));
-                        }
-                    } else {
+                    if (request.isForceOverride() &&
+                            (!setSchemaResponse.getDeletedTypes().isEmpty()
+                                    || !setSchemaResponse.getIncompatibleTypes().isEmpty())) {
+                        // We have deleted and/or incompatible schemas with forceOverride true.
+                        // So we might have documents deleted in this setSchema call, and we
+                        // need to check optimize here.
                         long checkForOptimizeLatencyStartTimeMillis = SystemClock.elapsedRealtime();
                         checkForOptimize(targetUser, instance);
                         long checkForOptimizeLatencyEndTimeMillis = SystemClock.elapsedRealtime();
@@ -673,6 +880,21 @@ public class AppSearchManagerService extends SystemService {
                                 .setOptimizeLatencyMillis(
                                         (int) (checkForOptimizeLatencyEndTimeMillis
                                                 - checkForOptimizeLatencyStartTimeMillis));
+                    }
+
+                    // Schedule maintainAnnIndex task job.
+                    // TODO(b/448886757): Let Icing indicate whether the embedding index requires
+                    // running K-means in the response. If not required, do not schedule this job.
+                    if (Flags.enableEmbeddingApproximateNearestNeighbor()) {
+                        try {
+                            long delayMillis =
+                                    mAppSearchConfig.getCachedMaintainAnnIndexDelayMillis();
+                            AppSearchMaintenanceService.scheduleMaintainAnnIndexJob(
+                                    mContext, targetUser.getIdentifier(), delayMillis);
+                        } catch (RuntimeException e) {
+                            Log.e(TAG, "Unable to schedule maintainAnnIndex job for user "
+                                    + targetUser.getIdentifier(), e);
+                        }
                     }
 
                     setSchemaStatsBuilder
@@ -706,7 +928,7 @@ public class AppSearchManagerService extends SystemService {
                         int estimatedBinderLatencyMillis =
                                 2 * (int) (totalLatencyStartTimeMillis -
                                         request.getBinderCallStartTimeMillis());
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -723,13 +945,18 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                         instance.getLogger().logStats(setSchemaStatsBuilder
                                 .setStatusCode(statusCode)
                                 .setSchemaMigrationCallType(request.getSchemaMigrationCallType())
                                 .setTotalLatencyMillis(totalLatencyMillis)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                 .build());
 
                         SetSchemaStats setSchemaStats =
@@ -738,7 +965,8 @@ public class AppSearchManagerService extends SystemService {
                                     .setSchemaMigrationCallType(request
                                         .getSchemaMigrationCallType())
                                     .setTotalLatencyMillis(totalLatencyMillis)
-                                    .setLaunchVMEnabled(instance.isVMEnabled())
+                                    .setLaunchVmEnabled(instance.isVmEnabled())
+                                    .setLaunchAiSealEnabled(instance.isAiSealEnabled())
                                     .build();
                         if (setSchemaStats.getNewTypeCount() > 0
                                 || setSchemaStats.getDeletedTypeCount() > 0
@@ -799,6 +1027,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, callType,
@@ -808,8 +1037,12 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(userToQuery);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
 
                     boolean callerHasSystemAccess = instance.getVisibilityChecker()
                             .doesCallerHaveSystemAccess(callingPackageName);
@@ -819,7 +1052,7 @@ public class AppSearchManagerService extends SystemService {
                                     request.getDatabaseName(),
                                     new FrameworkCallerAccess(request.getCallerAttributionSource(),
                                             callerHasSystemAccess, request.isForEnterprise()),
-                                    /*callStatsBuilder=*/null);
+                                    callStatsBuilder);
                     ++operationSuccessCount;
                     invokeCallbackOnResult(callback, AppSearchResultParcel
                             .fromGetSchemaResponse(response)
@@ -843,7 +1076,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -860,7 +1093,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -897,6 +1134,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, BaseStats.CALL_TYPE_GET_NAMESPACES,
@@ -906,13 +1144,17 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     List<String> namespaces =
                             instance.getAppSearchImpl().getNamespaces(
                                     callingPackageName,
                                     request.getDatabaseName(),
-                                    /*callStatsBuilder=*/null);
+                                    callStatsBuilder);
                     ++operationSuccessCount;
                     invokeCallbackOnResult(callback, AppSearchResultParcel
                             .fromStringList(namespaces)
@@ -936,7 +1178,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -953,7 +1195,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -990,6 +1236,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ request.getDocumentsParcel().getTotalDocumentCount())) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, BaseStats.CALL_TYPE_PUT_DOCUMENTS,
@@ -1002,11 +1249,16 @@ public class AppSearchManagerService extends SystemService {
                 // initialize later.
                 // This is only used for logging stats.
                 List<GenericDocument> takenActionGenericDocuments = null;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
 
                 try {
-                    AppSearchBatchResult.Builder<String, Void> resultBuilder =
-                            new AppSearchBatchResult.Builder<>();
+                    AppSearchBatchResult.Builder<
+                            String, InternalPutDocumentResponse> resultBuilder =
+                                    new AppSearchBatchResult.Builder<>();
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     List<GenericDocumentParcel> documentParcels =
                             request.getDocumentsParcel().getDocumentParcels();
                     List<GenericDocumentParcel> takenActionDocumentParcels =
@@ -1022,19 +1274,21 @@ public class AppSearchManagerService extends SystemService {
                         for (int i = 0; i < documentParcels.size(); i++) {
                             GenericDocument document = new GenericDocument(documentParcels.get(i));
                             try {
-                                instance.getAppSearchImpl().putDocument(
-                                        callingPackageName,
-                                        request.getDatabaseName(),
-                                        document,
-                                        /* sendChangeNotifications= */ true,
-                                        instance.getLogger(),
-                                        /*callStatsBuilder=*/null);
-                                resultBuilder.setSuccess(document.getId(), /* value= */ null);
+                                InternalPutDocumentResponse putDocumentResponse =
+                                        instance.getAppSearchImpl().putDocument(
+                                                callingPackageName,
+                                                request.getDatabaseName(),
+                                                document,
+                                                /* sendChangeNotifications= */ true,
+                                                instance.getLogger(),
+                                                callStatsBuilder);
+                                resultBuilder.setSuccess(document.getId(), putDocumentResponse);
                                 ++operationSuccessCount;
                             } catch (AppSearchException | RuntimeException e) {
                                 // We don't rethrow here, so we can keep trying with the
                                 // following documents.
-                                AppSearchResult<Void> result = throwableToFailedResult(e);
+                                AppSearchResult<InternalPutDocumentResponse> result =
+                                        throwableToFailedResult(e);
                                 resultBuilder.setResult(document.getId(), result);
                                 // Since we can only include one status code in the atom,
                                 // for failures, we would just save the one for the last failure
@@ -1048,19 +1302,21 @@ public class AppSearchManagerService extends SystemService {
                                     new GenericDocument(takenActionDocumentParcels.get(i));
                             takenActionGenericDocuments.add(document);
                             try {
-                                instance.getAppSearchImpl().putDocument(
-                                        callingPackageName,
-                                        request.getDatabaseName(),
-                                        document,
-                                        /* sendChangeNotifications= */ true,
-                                        instance.getLogger(),
-                                        /*callStatsBuilder=*/null);
-                                resultBuilder.setSuccess(document.getId(), /* value= */ null);
+                                InternalPutDocumentResponse putDocumentResponse =
+                                        instance.getAppSearchImpl().putDocument(
+                                                callingPackageName,
+                                                request.getDatabaseName(),
+                                                document,
+                                                /* sendChangeNotifications= */ true,
+                                                instance.getLogger(),
+                                                callStatsBuilder);
+                                resultBuilder.setSuccess(document.getId(), putDocumentResponse);
                                 ++operationSuccessCount;
                             } catch (AppSearchException | RuntimeException e) {
                                 // We don't rethrow here, so we can keep trying with the
                                 // following documents.
-                                AppSearchResult<Void> result = throwableToFailedResult(e);
+                                AppSearchResult<InternalPutDocumentResponse> result =
+                                        throwableToFailedResult(e);
                                 resultBuilder.setResult(document.getId(), result);
                                 // Since we can only include one status code in the atom,
                                 // for failures, we would just save the one for the last failure
@@ -1070,118 +1326,70 @@ public class AppSearchManagerService extends SystemService {
                         }
 
                         // Now that the batch has been written, persist the newly written data.
-                        if (Flags.enableDelayedPersistToDisk()) {
-                            schedulePersistToDisk(
+                        if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                            maybeSchedulePersistToDisk(
                                     callingPackageName,
                                     BaseStats.CALL_TYPE_PUT_DOCUMENTS,
                                     targetUser,
                                     mAppSearchConfig.getLightweightPersistType(),
-                                    mAppSearchConfig.getCachedPersistDelayMillis());
+                                    mAppSearchConfig.getCachedPersistDelayMillis(),
+                                    /* forceSchedule= */ false);
                         } else {
                             instance.getAppSearchImpl().persistToDisk(
                                     callingPackageName,
                                     BaseStats.CALL_TYPE_PUT_DOCUMENTS,
                                     mAppSearchConfig.getLightweightPersistType(),
                                     instance.getLogger(),
-                                    /*callStatsBuilder=*/null);
+                                    callStatsBuilder);
                         }
                     } else {
                         if (!documentParcels.isEmpty() || !takenActionDocumentParcels.isEmpty()) {
-                            if (Flags.enableRemoveDocCountBatchingForBatchPut()
-                                    || instance.isVMEnabled()) {
-                                List<GenericDocument> docs = new ArrayList<>();
-                                for (int i = 0; i < documentParcels.size(); i++) {
-                                    docs.add(new GenericDocument(documentParcels.get(i)));
-                                }
-                                for (int i = 0; i < takenActionDocumentParcels.size(); i++) {
-                                    docs.add(
-                                            new GenericDocument(takenActionDocumentParcels.get(i)));
-                                }
-                                instance.getAppSearchImpl().batchPutDocuments(
-                                        callingPackageName,
-                                        request.getDatabaseName(),
-                                        docs,
-                                        resultBuilder,
-                                        /* sendChangeNotifications=*/ true,
-                                        instance.getLogger(),
-                                        PersistType.Code.UNKNOWN,
-                                        /*callStatsBuilder=*/null);
-                            } else {
-                                // List to hold the current batch.
-                                List<GenericDocument> currentBatch = new ArrayList<>();
-                                // The lock is held in AppSearchImpl.batchPutDocuments. To
-                                // avoid holding it for too long, we divide the documents
-                                // into smaller batches. We flush whenever we
-                                // reach MAX_NUMBER_OF_DOCS_BUFFERED.
-                                // We also need to limit the # of bytes we send to the
-                                // isolated_storage_service, and it is currently done in
-                                // AppSearchImpl as it is easier to get the byte size
-                                // from the proto directly.
-                                for (int i = 0; i < documentParcels.size(); i++) {
-                                    if (currentBatch.size() >= MAX_NUMBER_OF_DOCS_BUFFERED) {
-                                        instance.getAppSearchImpl().batchPutDocuments(
-                                                callingPackageName,
-                                                request.getDatabaseName(),
-                                                currentBatch,
-                                                resultBuilder,
-                                                /* sendChangeNotifications=*/ true,
-                                                instance.getLogger(),
-                                                PersistType.Code.UNKNOWN,
-                                                /*callStatsBuilder=*/null);
-                                        currentBatch.clear();
-                                    }
-                                    currentBatch.add(new GenericDocument(documentParcels.get(i)));
-                                }
-                                for (int i = 0; i < takenActionDocumentParcels.size(); i++) {
-                                    if (currentBatch.size() >= MAX_NUMBER_OF_DOCS_BUFFERED) {
-                                        instance.getAppSearchImpl().batchPutDocuments(
-                                                callingPackageName,
-                                                request.getDatabaseName(),
-                                                currentBatch,
-                                                resultBuilder,
-                                                /* sendChangeNotifications=*/ true,
-                                                instance.getLogger(),
-                                                PersistType.Code.UNKNOWN,
-                                                /*callStatsBuilder=*/null);
-                                        currentBatch.clear();
-                                    }
-                                    GenericDocument document = new GenericDocument(
-                                            takenActionDocumentParcels.get(i));
-                                    takenActionGenericDocuments.add(document);
-                                    currentBatch.add(document);
-                                }
-                                // flush the last batch with
-                                // mAppSearchConfig.getLightweightPersistType().
-                                instance.getAppSearchImpl().batchPutDocuments(
-                                        callingPackageName,
-                                        request.getDatabaseName(),
-                                        currentBatch,
-                                        resultBuilder,
-                                        /* sendChangeNotifications=*/ true,
-                                        instance.getLogger(),
-                                        PersistType.Code.UNKNOWN,
-                                        /*callStatsBuilder=*/null);
+                            List<GenericDocument> docs = new ArrayList<>();
+                            for (int i = 0; i < documentParcels.size(); i++) {
+                                docs.add(new GenericDocument(documentParcels.get(i)));
                             }
+                            for (int i = 0; i < takenActionDocumentParcels.size(); i++) {
+                                GenericDocument document =
+                                        new GenericDocument(takenActionDocumentParcels.get(i));
+                                docs.add(document);
+                                takenActionGenericDocuments.add(document);
+                            }
+                            instance.getAppSearchImpl()
+                                    .batchPutDocuments(
+                                            callingPackageName,
+                                            request.getDatabaseName(),
+                                            docs,
+                                            resultBuilder,
+                                            /* sendChangeNotifications=*/ true,
+                                            instance.getLogger(),
+                                            PersistType.Code.UNKNOWN,
+                                            callStatsBuilder);
 
-                            schedulePersistToDisk(
+                            // BatchPut + schedule persistToDisk were ramped together by
+                            // Flags.enableBatchPut(), so no need to check
+                            // Flags.enableDelayedPersistToDisk().
+                            maybeSchedulePersistToDisk(
                                     callingPackageName,
                                     BaseStats.CALL_TYPE_PUT_DOCUMENTS,
                                     targetUser,
                                     mAppSearchConfig.getLightweightPersistType(),
-                                    mAppSearchConfig.getCachedPersistDelayMillis());
+                                    mAppSearchConfig.getCachedPersistDelayMillis(),
+                                    /* forceSchedule= */ false);
                         }
                     }
 
                     // For batch put, we need to set the right operations metrics from
                     // the batchResult.
-                    AppSearchBatchResult<String, Void> batchResult = resultBuilder.build();
+                    AppSearchBatchResult<String, InternalPutDocumentResponse> batchResult =
+                            resultBuilder.build();
                     if (Flags.enableBatchPut()) {
                         // reports the success/failure count. For batchPut, those two are not set
                         // at this point.
                         operationSuccessCount += batchResult.getSuccesses().size();
 
                         // Handle failures.
-                        Map<String, AppSearchResult<Void>> failures = batchResult.getFailures();
+                        Map<String, AppSearchResult<InternalPutDocumentResponse>> failures =
+                                batchResult.getFailures();
                         operationFailureCount += failures.size();
                         // Previously we use the last failure to set the status code,
                         // now we use the first id we get from the map.
@@ -1191,8 +1399,32 @@ public class AppSearchManagerService extends SystemService {
                         }
                     }
 
-                    invokeCallbackOnResult(callback, AppSearchBatchResultParcel
-                            .fromStringToVoid(batchResult));
+                    // Reset handleExpiredDocuments task alarm.
+                    if (Flags.enableDeletePropagationRw()
+                            && instance.getHandleExpiredDocumentsAlarmListener() != null) {
+                        instance.getHandleExpiredDocumentsAlarmListener()
+                                .maybeReset(batchResult.getSuccesses().values());
+                    }
+
+                    // Schedule maintainAnnIndex task job.
+                    // TODO(b/448886757): Let Icing indicate whether the embedding index requires
+                    // running K-means in the response. If not required, do not schedule this job.
+                    if (Flags.enableEmbeddingApproximateNearestNeighbor()) {
+                        try {
+                            long delayMillis =
+                                    mAppSearchConfig.getCachedMaintainAnnIndexDelayMillis();
+                            AppSearchMaintenanceService.scheduleMaintainAnnIndexJob(
+                                    mContext, targetUser.getIdentifier(), delayMillis);
+                        } catch (RuntimeException e) {
+                            Log.e(TAG, "Unable to schedule maintainAnnIndex job for user "
+                                    + targetUser.getIdentifier(), e);
+                        }
+                    }
+
+                    invokeCallbackOnResult(
+                            callback,
+                            AppSearchBatchResultParcel.fromStringToVoid(
+                                    batchResult.toVoidBatchResult()));
 
                     // Schedule a task to dispatch change notifications. See requirements for where
                     // the method is called documented in the method description.
@@ -1200,11 +1432,17 @@ public class AppSearchManagerService extends SystemService {
 
                     // The existing documents with same ID will be deleted, so there may be some
                     // resources that could be released after optimize().
-                    checkForOptimize(
+                    if ((Flags.enableThrottlingCheckOptimizeInfo()
+                            || isVmEnabledForUser(targetUser))
+                            && statusCode == AppSearchResult.RESULT_OUT_OF_SPACE) {
+                        checkForOptimize(targetUser, instance, /*scheduleWithDelay=*/ false);
+                    } else {
+                        checkForOptimize(
                             targetUser,
                             instance,
                             /* mutateBatchSize= */
                             request.getDocumentsParcel().getTotalDocumentCount());
+                    }
                 } catch (AppSearchException
                          | RuntimeException
                          | InterruptedException
@@ -1225,7 +1463,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -1242,7 +1480,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
 
                         // Extract metrics from taken action generic documents and add log.
@@ -1253,7 +1495,7 @@ public class AppSearchManagerService extends SystemService {
                                             callingPackageName,
                                             request.getDatabaseName(),
                                             takenActionGenericDocuments,
-                                            instance.isVMEnabled()));
+                                            instance.isVmEnabled()));
                         }
                     }
                 }
@@ -1327,6 +1569,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ request.getGetByDocumentIdRequest().getIds().size())) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, callType,
@@ -1336,69 +1579,16 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(userToQuery);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     AppSearchBatchResult.Builder<String, GenericDocumentParcel> resultBuilder =
                             new AppSearchBatchResult.Builder<>();
 
-                    if (!Flags.enableBatchGet()) {
-                        for (String id : request.getGetByDocumentIdRequest().getIds()) {
-                            try {
-                                GenericDocument document;
-                                if (global) {
-                                    boolean callerHasSystemAccess = instance.getVisibilityChecker()
-                                            .doesCallerHaveSystemAccess(
-                                                    request.getCallerAttributionSource()
-                                                            .getPackageName());
-                                    Map<String, List<String>> typePropertyPaths =
-                                            request.getGetByDocumentIdRequest().getProjections();
-                                    if (request.isForEnterprise()) {
-                                        EnterpriseSearchSpecTransformer.transformPropertiesMap(
-                                                typePropertyPaths);
-                                    }
-                                    document = instance.getAppSearchImpl().globalGetDocument(
-                                            request.getTargetPackageName(),
-                                            request.getDatabaseName(),
-                                            request.getGetByDocumentIdRequest().getNamespace(),
-                                            id,
-                                            typePropertyPaths,
-                                            new FrameworkCallerAccess(
-                                                    request.getCallerAttributionSource(),
-                                                    callerHasSystemAccess,
-                                                    request.isForEnterprise()),
-                                            /*callStatsBuilder=*/null);
-                                    if (request.isForEnterprise()) {
-                                        document =
-                                                EnterpriseSearchResultPageTransformer
-                                                        .transformDocument(
-                                                                request.getTargetPackageName(),
-                                                                request.getDatabaseName(),
-                                                                document);
-                                    }
-                                } else {
-                                    document = instance.getAppSearchImpl().getDocument(
-                                            request.getTargetPackageName(),
-                                            request.getDatabaseName(),
-                                            request.getGetByDocumentIdRequest().getNamespace(),
-                                            id,
-                                            request.getGetByDocumentIdRequest().getProjections(),
-                                            /*callStatsBuilder=*/null);
-                                }
-                                ++operationSuccessCount;
-                                resultBuilder.setSuccess(id, document.getDocumentParcel());
-                            } catch (AppSearchException | RuntimeException e) {
-                                // Since we can only include one status code in the atom,
-                                // for failures, we would just save the one for the last failure
-                                // Also, we don't rethrow here, so we can keep trying for
-                                // the following ones.
-                                AppSearchResult<GenericDocumentParcel> result =
-                                        throwableToFailedResult(e);
-                                resultBuilder.setResult(id, result);
-                                statusCode = result.getResultCode();
-                                ++operationFailureCount;
-                            }
-                        }
-                    } else if (!request.getGetByDocumentIdRequest().getIds().isEmpty()) {
+                    if (!request.getGetByDocumentIdRequest().getIds().isEmpty()) {
                         AppSearchBatchResult<String, GenericDocument> getDocumentsResult;
                         if (global) {
                             boolean callerHasSystemAccess = instance.getVisibilityChecker()
@@ -1432,14 +1622,14 @@ public class AppSearchManagerService extends SystemService {
                                             request.getCallerAttributionSource(),
                                             callerHasSystemAccess,
                                             request.isForEnterprise()),
-                                    /*callStatsBuilder=*/null);
+                                    callStatsBuilder);
                         } else {
                             getDocumentsResult = instance.getAppSearchImpl().batchGetDocuments(
                                     request.getTargetPackageName(),
                                     request.getDatabaseName(),
                                     request.getGetByDocumentIdRequest(),
                                     /*callerAccess=*/ null,
-                                    /*callStatsBuilder=*/null);
+                                    callStatsBuilder);
                         }
 
                         // Build the result to be returned.
@@ -1487,7 +1677,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -1504,7 +1694,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -1545,6 +1739,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ request.getBlobHandles().size())) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser, callback,
                     callingPackageName, BaseStats.CALL_TYPE_OPEN_WRITE_BLOB,
@@ -1554,10 +1749,14 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
                     AppSearchBatchResult.Builder<AppSearchBlobHandle, ParcelFileDescriptor>
                             resultBuilder = new AppSearchBatchResult.Builder<>();
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     List<AppSearchBlobHandle> blobHandles = request.getBlobHandles();
                     for (int i = 0; i < blobHandles.size(); i++) {
                         AppSearchBlobHandle blobHandle = blobHandles.get(i);
@@ -1567,7 +1766,7 @@ public class AppSearchManagerService extends SystemService {
                                             callingPackageName,
                                             callingDatabaseName,
                                             blobHandle,
-                                            /*callStatsBuilder=*/null);
+                                            callStatsBuilder);
                             resultBuilder.setSuccess(blobHandle, pfd);
                         } catch (AppSearchException | IOException e) {
                             AppSearchResult<ParcelFileDescriptor> result =
@@ -1598,7 +1797,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getCallingDatabaseName())
                                 .setCallType(BaseStats.CALL_TYPE_OPEN_WRITE_BLOB)
@@ -1616,7 +1815,11 @@ public class AppSearchManagerService extends SystemService {
                                         estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -1661,6 +1864,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ request.getBlobHandles().size())) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser, callback,
                     callingPackageName, BaseStats.CALL_TYPE_REMOVE_BLOB,
@@ -1670,10 +1874,14 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
                     AppSearchBatchResult.Builder<AppSearchBlobHandle, Void>
                             resultBuilder = new AppSearchBatchResult.Builder<>();
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     List<AppSearchBlobHandle> blobHandles = request.getBlobHandles();
                     for (int i = 0; i < blobHandles.size(); i++) {
                         AppSearchBlobHandle blobHandle = blobHandles.get(i);
@@ -1683,7 +1891,7 @@ public class AppSearchManagerService extends SystemService {
                                             callingPackageName,
                                             callingDatabaseName,
                                             blobHandle,
-                                            /*callStatsBuilder=*/null);
+                                            callStatsBuilder);
                             resultBuilder.setSuccess(blobHandle, null);
                         } catch (AppSearchException | IOException e) {
                             AppSearchResult<Void> result =
@@ -1696,7 +1904,8 @@ public class AppSearchManagerService extends SystemService {
                     RemoveBlobResponse response = new RemoveBlobResponse(resultBuilder.build());
                     invokeCallbackOnResult(callback,
                             AppSearchResultParcelV2.fromRemoveBlobResponseParcel(response));
-                } catch (RuntimeException | InterruptedException | ExecutionException e) {
+                } catch (AppSearchException | RuntimeException | InterruptedException
+                         | ExecutionException e) {
                     ++operationFailureCount;
                     AppSearchResult<Void> failedResult = throwableToFailedResult(e);
                     statusCode = failedResult.getResultCode();
@@ -1713,7 +1922,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getCallingDatabaseName())
                                 .setCallType(BaseStats.CALL_TYPE_REMOVE_BLOB)
@@ -1731,7 +1940,11 @@ public class AppSearchManagerService extends SystemService {
                                         estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -1776,6 +1989,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ request.getBlobHandles().size())) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser, callback,
                     callingPackageName, BaseStats.CALL_TYPE_COMMIT_BLOB,
@@ -1785,10 +1999,14 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
                     AppSearchBatchResult.Builder<AppSearchBlobHandle, Void>
                             resultBuilder = new AppSearchBatchResult.Builder<>();
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     List<AppSearchBlobHandle> blobHandles = request.getBlobHandles();
                     for (int i = 0; i < blobHandles.size(); i++) {
                         AppSearchBlobHandle blobHandle = blobHandles.get(i);
@@ -1798,7 +2016,7 @@ public class AppSearchManagerService extends SystemService {
                                             callingPackageName,
                                             callingDatabaseName,
                                             blobHandle,
-                                            /*callStatsBuilder=*/null);
+                                            callStatsBuilder);
                             resultBuilder.setSuccess(blobHandle, null);
                         } catch (AppSearchException | IOException e) {
                             AppSearchResult<Void> result =
@@ -1812,7 +2030,8 @@ public class AppSearchManagerService extends SystemService {
                             new CommitBlobResponse(resultBuilder.build());
                     invokeCallbackOnResult(callback,
                             AppSearchResultParcelV2.fromCommitBlobResponseParcel(response));
-                } catch (RuntimeException | InterruptedException | ExecutionException e) {
+                } catch (AppSearchException | RuntimeException | InterruptedException
+                         | ExecutionException e) {
                     ++operationFailureCount;
                     AppSearchResult<Void> failedResult = throwableToFailedResult(e);
                     statusCode = failedResult.getResultCode();
@@ -1829,7 +2048,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getCallingDatabaseName())
                                 .setCallType(BaseStats.CALL_TYPE_COMMIT_BLOB)
@@ -1847,7 +2066,11 @@ public class AppSearchManagerService extends SystemService {
                                         estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
 
@@ -1895,6 +2118,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ request.getBlobHandles().size())) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser, callback,
                     callingPackageName, callType,
@@ -1904,10 +2128,14 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
                     AppSearchBatchResult.Builder<AppSearchBlobHandle, ParcelFileDescriptor>
                             resultBuilder = new AppSearchBatchResult.Builder<>();
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     List<AppSearchBlobHandle> blobHandles = request.getBlobHandles();
                     for (int i = 0; i < blobHandles.size(); i++) {
                         AppSearchBlobHandle blobHandle = blobHandles.get(i);
@@ -1921,13 +2149,13 @@ public class AppSearchManagerService extends SystemService {
                                         callerHasSystemAccess,
                                         /*isForEnterprise=*/ false);
                                 pfd = instance.getAppSearchImpl().globalOpenReadBlob(
-                                        blobHandle, callerAccess, /*callStatsBuilder=*/null);
+                                        blobHandle, callerAccess, callStatsBuilder);
                             } else {
                                 pfd = instance.getAppSearchImpl().openReadBlob(
                                         callingPackageName,
                                         callingDatabaseName,
                                         blobHandle,
-                                        /*callStatsBuilder=*/null);
+                                        callStatsBuilder);
                             }
                             resultBuilder.setSuccess(blobHandle, pfd);
                         } catch (AppSearchException | IOException e) {
@@ -1958,7 +2186,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getCallingDatabaseName())
                                 .setStatusCode(statusCode)
@@ -1976,7 +2204,11 @@ public class AppSearchManagerService extends SystemService {
                                         estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -2021,6 +2253,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser, callback,
                     callingPackageName, BaseStats.CALL_TYPE_SET_BLOB_VISIBILITY,
@@ -2030,15 +2263,30 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     List<InternalVisibilityConfig> visibilityConfigs =
                             request.getVisibilityConfigs();
                     instance.getAppSearchImpl().setBlobNamespaceVisibility(
                             callingPackageName,
                             callingDatabaseName,
                             visibilityConfigs,
-                            /*callStatsBuilder=*/null);
+                            callStatsBuilder);
+
+                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                        maybeSchedulePersistToDisk(
+                                callingPackageName,
+                                BaseStats.CALL_TYPE_SET_BLOB_VISIBILITY,
+                                targetUser,
+                                mAppSearchConfig.getLightweightPersistType(),
+                                mAppSearchConfig.getCachedPersistDelayMillis(),
+                                /* forceSchedule= */ false);
+                    }
+
                     ++operationSuccessCount;
                     invokeCallbackOnResult(callback, AppSearchResultParcelV2.fromVoid());
                 } catch (AppSearchException | RuntimeException | InterruptedException
@@ -2058,7 +2306,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getCallingDatabaseName())
                                 .setCallType(BaseStats.CALL_TYPE_SET_BLOB_VISIBILITY)
@@ -2076,7 +2324,11 @@ public class AppSearchManagerService extends SystemService {
                                         estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -2120,6 +2372,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, BaseStats.CALL_TYPE_SEARCH,
@@ -2129,15 +2382,19 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     SearchResultPage searchResultPage = instance.getAppSearchImpl().query(
                             callingPackageName,
                             request.getDatabaseName(),
                             request.getSearchExpression(),
                             request.getSearchSpec(),
                             instance.getLogger(),
-                            /*callStatsBuilder=*/null);
+                            callStatsBuilder);
                     ++operationSuccessCount;
                     invokeCallbackOnResult(
                             callback,
@@ -2158,7 +2415,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -2175,7 +2432,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -2223,6 +2484,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, BaseStats.CALL_TYPE_GLOBAL_SEARCH,
@@ -2232,8 +2494,12 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(userToQuery);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     boolean callerHasSystemAccess = instance.getVisibilityChecker()
                             .doesCallerHaveSystemAccess(callingPackageName);
                     SearchSpec querySearchSpec = request.isForEnterprise()
@@ -2245,7 +2511,7 @@ public class AppSearchManagerService extends SystemService {
                             new FrameworkCallerAccess(request.getCallerAttributionSource(),
                                     callerHasSystemAccess, request.isForEnterprise()),
                             instance.getLogger(),
-                            /*callStatsBuilder=*/null);
+                            callStatsBuilder);
                     if (request.isForEnterprise()) {
                         searchResultPage =
                                 EnterpriseSearchResultPageTransformer.transformSearchResultPage(
@@ -2271,7 +2537,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setStatusCode(statusCode)
                                 .setTotalLatencyMillis(totalLatencyMillis)
@@ -2287,7 +2553,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -2337,6 +2607,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, callType,
@@ -2357,14 +2628,19 @@ public class AppSearchManagerService extends SystemService {
                             .setDatabase(request.getDatabaseName())
                             .setJoinType(request.getJoinType());
                 }
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(userToQuery);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     SearchResultPage searchResultPage =
                             instance.getAppSearchImpl().getNextPage(
                                     callingPackageName,
                                     request.getNextPageToken(),
+                                    request.getMaxResultsToRetrieveFromPage(),
                                     statsBuilder,
-                                    /*callStatsBuilder=*/null);
+                                    callStatsBuilder);
                     if (request.isForEnterprise()) {
                         searchResultPage =
                                 EnterpriseSearchResultPageTransformer.transformSearchResultPage(
@@ -2383,6 +2659,7 @@ public class AppSearchManagerService extends SystemService {
                             failedResult));
                 } finally {
                     if (instance != null) {
+                        // TODO(b/500717883) Update logger stats after client-side pagination
                         int estimatedBinderLatencyMillis = 2 * (int) (totalLatencyStartTimeMillis
                                 - request.getBinderCallStartTimeMillis());
                         long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
@@ -2407,7 +2684,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled());
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis));
                         instance.getLogger().logStats(builder.build());
                         instance.getLogger().logStats(statsBuilder.build());
                     }
@@ -2447,6 +2728,7 @@ public class AppSearchManagerService extends SystemService {
                         /* numOperations= */ 1)) {
                     return;
                 }
+                CallStats.Builder callStatsBuilder = new CallStats.Builder();
                 long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
                 boolean callAccepted = mExecutorManager.executeLambdaForUserNoCallbackAsync(
                         targetUser, callingPackageName,
@@ -2457,9 +2739,12 @@ public class AppSearchManagerService extends SystemService {
                     AppSearchUserInstance instance = null;
                     int operationSuccessCount = 0;
                     int operationFailureCount = 0;
-                    CallStats.Builder callStatsBuilder = new CallStats.Builder();
+                    long getUserInstanceStartTimeMillis = 0;
+                    long getUserInstanceEndTimeMillis = 0;
                     try {
+                        getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                         instance = mAppSearchUserInstanceManager.getUserInstance(userToQuery);
+                        getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                         instance.getAppSearchImpl().invalidateNextPageToken(
                                 callingPackageName, request.getNextPageToken(), callStatsBuilder);
                         operationSuccessCount++;
@@ -2496,7 +2781,11 @@ public class AppSearchManagerService extends SystemService {
                                     .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                     .setNumOperationsSucceeded(operationSuccessCount)
                                     .setNumOperationsFailed(operationFailureCount)
-                                    .setLaunchVMEnabled(instance.isVMEnabled())
+                                    .setLaunchVmEnabled(instance.isVmEnabled())
+                                    .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                    .setGetUserInstanceLatency(
+                                            (int) (getUserInstanceEndTimeMillis
+                                                    - getUserInstanceStartTimeMillis))
                                     .build());
                         }
                     }
@@ -2540,6 +2829,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, BaseStats.CALL_TYPE_WRITE_SEARCH_RESULTS_TO_FILE,
@@ -2549,8 +2839,12 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     // we don't need to append the file. The file is always brand new.
                     try (DataOutputStream outputStream = new DataOutputStream(new FileOutputStream(
                             request.getParcelFileDescriptor().getFileDescriptor()))) {
@@ -2560,7 +2854,7 @@ public class AppSearchManagerService extends SystemService {
                                 request.getSearchExpression(),
                                 request.getSearchSpec(),
                                 /* logger= */ null,
-                                /*callStatsBuilder=*/null);
+                                callStatsBuilder);
                         while (!searchResultPage.getResults().isEmpty()) {
                             for (int i = 0; i < searchResultPage.getResults().size(); i++) {
                                 AppSearchMigrationHelper.writeDocumentToOutputStream(
@@ -2572,8 +2866,9 @@ public class AppSearchManagerService extends SystemService {
                             searchResultPage = instance.getAppSearchImpl().getNextPage(
                                     callingPackageName,
                                     searchResultPage.getNextPageToken(),
+                                    /*maxResults=*/ Integer.MAX_VALUE,
                                     /* queryStatsBuilder= */ null,
-                                    /*callStatsBuilder=*/null);
+                                    callStatsBuilder);
                         }
                     }
                     invokeCallbackOnResult(callback, AppSearchResultParcel.fromVoid());
@@ -2593,7 +2888,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -2610,7 +2905,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -2649,6 +2948,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, BaseStats.CALL_TYPE_PUT_DOCUMENTS_FROM_FILE,
@@ -2660,8 +2960,12 @@ public class AppSearchManagerService extends SystemService {
                 int operationFailureCount = 0;
                 SchemaMigrationStats.Builder schemaMigrationStatsBuilder = new SchemaMigrationStats
                         .Builder(request.getSchemaMigrationStats());
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
 
                     GenericDocument document;
                     ArrayList<MigrationFailure> migrationFailures = new ArrayList<>();
@@ -2684,7 +2988,7 @@ public class AppSearchManagerService extends SystemService {
                                         document,
                                         /* sendChangeNotifications= */ false,
                                         /* logger= */ null,
-                                        /*callStatsBuilder=*/null);
+                                        callStatsBuilder);
                                 ++operationSuccessCount;
                             } catch (AppSearchException | RuntimeException e) {
                                 // We don't rethrow here, so we can still keep going with the
@@ -2700,21 +3004,28 @@ public class AppSearchManagerService extends SystemService {
                             }
                         }
                     }
-                    // Now that the batch has been written, persist the newly written data.
-                    if (Flags.enableDelayedPersistToDisk()) {
-                        schedulePersistToDisk(
+
+                    if ((Flags.enableThrottlingCheckOptimizeInfo()
+                            || isVmEnabledForUser(targetUser))
+                            && statusCode == AppSearchResult.RESULT_OUT_OF_SPACE) {
+                        checkForOptimize(targetUser, instance, /*scheduleWithDelay=*/ false);
+                    }
+
+                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                        maybeSchedulePersistToDisk(
                                 callingPackageName,
                                 BaseStats.CALL_TYPE_PUT_DOCUMENTS_FROM_FILE,
                                 targetUser,
                                 mAppSearchConfig.getLightweightPersistType(),
-                                mAppSearchConfig.getCachedPersistDelayMillis());
+                                mAppSearchConfig.getCachedPersistDelayMillis(),
+                                /* forceSchedule= */ false);
                     } else {
                         instance.getAppSearchImpl().persistToDisk(
                                 callingPackageName,
                                 BaseStats.CALL_TYPE_PUT_DOCUMENTS_FROM_FILE,
                                 mAppSearchConfig.getLightweightPersistType(),
                                 instance.getLogger(),
-                                /*callStatsBuilder=*/null);
+                                callStatsBuilder);
                     }
 
                     schemaMigrationStatsBuilder
@@ -2750,7 +3061,7 @@ public class AppSearchManagerService extends SystemService {
                                 - request.getTotalLatencyStartTimeMillis());
                         int saveDocumentLatencyMillis = (int) (totalLatencyEndTimeMillis
                                 - request.getBinderCallStartTimeMillis());
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -2767,10 +3078,16 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                         long enabledFeatures = new CallStats.Builder()
-                                .setLaunchVMEnabled(true).build().getEnabledFeatures();
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .build().getEnabledFeatures();
                         instance.getLogger().logStats(schemaMigrationStatsBuilder
                                 .setStatusCode(statusCode)
                                 .setTotalLatencyMillis(totalLatencyMillis)
@@ -2814,6 +3131,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, BaseStats.CALL_TYPE_SEARCH_SUGGESTION,
@@ -2823,8 +3141,12 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     // TODO(b/173532925): Implement logging for statsBuilder
                     List<SearchSuggestionResult> searchSuggestionResults =
                             instance.getAppSearchImpl().searchSuggestion(
@@ -2832,7 +3154,7 @@ public class AppSearchManagerService extends SystemService {
                                     request.getDatabaseName(),
                                     request.getSuggestionQueryExpression(),
                                     request.getSearchSuggestionSpec(),
-                                    /*callStatsBuilder=*/null);
+                                    callStatsBuilder);
                     ++operationSuccessCount;
                     invokeCallbackOnResult(
                             callback, AppSearchResultParcel
@@ -2854,7 +3176,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -2871,7 +3193,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -2914,6 +3240,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, BaseStats.CALL_TYPE_REPORT_USAGE,
@@ -2923,8 +3250,12 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     if (request.isSystemUsage()) {
                         if (!instance.getVisibilityChecker().doesCallerHaveSystemAccess(
                                 callingPackageName)) {
@@ -2948,7 +3279,7 @@ public class AppSearchManagerService extends SystemService {
                             request.getReportUsageRequest().getDocumentId(),
                             request.getReportUsageRequest().getUsageTimestampMillis(),
                             request.isSystemUsage(),
-                            /*callStatsBuilder=*/null);
+                            callStatsBuilder);
                     ++operationSuccessCount;
                     invokeCallbackOnResult(callback, AppSearchResultParcel.fromVoid());
                 } catch (AppSearchException | RuntimeException | InterruptedException
@@ -2969,7 +3300,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -2986,7 +3317,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -3023,7 +3358,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ request.getRemoveByDocumentIdRequest().getIds().size())) {
                 return;
             }
-            boolean isVMEnabledForUser = isVmEnabledForUser(targetUser);
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_ID,
@@ -3033,88 +3368,70 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
                     AppSearchBatchResult.Builder<String, Void> resultBuilder =
                             new AppSearchBatchResult.Builder<>();
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
-                    if (Flags.enableRemoveByIdUsesQuery() || isVMEnabledForUser) {
-                        if (request.getRemoveByDocumentIdRequest().getIds().isEmpty()) {
-                            if (LogUtil.DEBUG) {
-                                Log.d(TAG, "Request to delete items in namespace "
-                                        + request.getRemoveByDocumentIdRequest().getNamespace()
-                                        + " specified no ids!");
-                            }
-                            invokeCallbackOnResult(callback, AppSearchBatchResultParcel.fromStringToVoid(
-                                    resultBuilder.build()));
-                            return;
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
+                    if (request.getRemoveByDocumentIdRequest().getIds().isEmpty()) {
+                        if (LogUtil.DEBUG) {
+                            Log.d(TAG, "Request to delete items in namespace "
+                                    + request.getRemoveByDocumentIdRequest().getNamespace()
+                                    + " specified no ids!");
                         }
-                        try {
-                            Map<String, Set<String>> deletedIds = new ArrayMap<>();
-                            SearchSpec searchSpec =
-                                    new SearchSpec.Builder()
-                                            .addFilterDocumentIds(request.getRemoveByDocumentIdRequest().getIds())
-                                            .addFilterNamespaces(request.getRemoveByDocumentIdRequest().getNamespace())
-                                            .addFilterPackageNames(callingPackageName)
-                                            .build();
-                            instance.getAppSearchImpl().removeByQuery(callingPackageName,
-                                    request.getDatabaseName(), /* queryExpression= */"",
-                                    searchSpec, deletedIds, /*removeStatsBuilder=*/null,
-                                    /* callStatsBuilder= */null);
-                            Set<String> deletionSet = deletedIds.get(request.getRemoveByDocumentIdRequest().getNamespace());
-                            for (String id : request.getRemoveByDocumentIdRequest().getIds()) {
-                                if (deletionSet != null && deletionSet.contains(id)) {
-                                    resultBuilder.setSuccess(id, /*value=*/null);
-                                } else {
-                                    resultBuilder.setResult(id, AppSearchResult.newFailedResult(
-                                            AppSearchResult.RESULT_NOT_FOUND, /*errorMessage=*/null));
-                                }
-                            }
-                        } catch (AppSearchException | RuntimeException e) {
-                            AppSearchResult<Void> failure = throwableToFailedResult(e);
-                            for (String id : request.getRemoveByDocumentIdRequest().getIds()) {
-                                resultBuilder.setResult(id, failure);
-                            }
-                            statusCode = failure.getResultCode();
-                            operationFailureCount = request.getRemoveByDocumentIdRequest().getIds().size();
-                        }
-                    } else {
-                        for (String id : request.getRemoveByDocumentIdRequest().getIds()) {
-                            try {
-                                instance.getAppSearchImpl().remove(
-                                        callingPackageName,
-                                        request.getDatabaseName(),
-                                        request.getRemoveByDocumentIdRequest().getNamespace(),
-                                        id,
-                                        /* removeStatsBuilder= */ null,
-                                        /* callStatsBuilder= */ null);
-                                ++operationSuccessCount;
-                                resultBuilder.setSuccess(id, /*result= */ null);
-                            } catch (AppSearchException | RuntimeException e) {
-                                // We don't rethrow here, so we can still keep trying for the following
-                                // ones.
-                                AppSearchResult<Void> result = throwableToFailedResult(e);
-                                resultBuilder.setResult(id, result);
-                                // Since we can only include one status code in the atom,
-                                // for failures, we would just save the one for the last failure
-                                statusCode = result.getResultCode();
-                                ++operationFailureCount;
-                            }
-                        }
+                        invokeCallbackOnResult(callback, AppSearchBatchResultParcel.fromStringToVoid(
+                                resultBuilder.build()));
+                        return;
                     }
-                    // Now that the batch has been written, persist the newly written data.
-                    if (Flags.enableDelayedPersistToDisk()) {
-                        schedulePersistToDisk(callingPackageName,
+                    try {
+                        Map<String, Set<String>> deletedIds = new ArrayMap<>();
+                        SearchSpec searchSpec =
+                                new SearchSpec.Builder()
+                                        .addFilterDocumentIds(request.getRemoveByDocumentIdRequest().getIds())
+                                        .addFilterNamespaces(request.getRemoveByDocumentIdRequest().getNamespace())
+                                        .addFilterPackageNames(callingPackageName)
+                                        .build();
+                        instance.getAppSearchImpl().removeByQuery(callingPackageName,
+                                request.getDatabaseName(), /* queryExpression= */"",
+                                searchSpec, deletedIds, /*removeStatsBuilder=*/null,
+                                /* callStatsBuilder= */null);
+                        Set<String> deletionSet = deletedIds.get(request.getRemoveByDocumentIdRequest().getNamespace());
+                        for (String id : request.getRemoveByDocumentIdRequest().getIds()) {
+                            if (deletionSet != null && deletionSet.contains(id)) {
+                                resultBuilder.setSuccess(id, /*value=*/null);
+                            } else {
+                                resultBuilder.setResult(id, AppSearchResult.newFailedResult(
+                                        AppSearchResult.RESULT_NOT_FOUND,
+                                        /*errorMessage=*/ "Document id '" + id
+                                                + "' doesn't exist"));
+                            }
+                        }
+                    } catch (AppSearchException | RuntimeException e) {
+                        AppSearchResult<Void> failure = throwableToFailedResult(e);
+                        for (String id : request.getRemoveByDocumentIdRequest().getIds()) {
+                            resultBuilder.setResult(id, failure);
+                        }
+                        statusCode = failure.getResultCode();
+                        operationFailureCount = request.getRemoveByDocumentIdRequest().getIds().size();
+                    }
+
+                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                        maybeSchedulePersistToDisk(callingPackageName,
                                 BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_ID,
                                 targetUser,
                                 mAppSearchConfig.getLightweightPersistType(),
-                                mAppSearchConfig.getCachedPersistDelayMillis());
+                                mAppSearchConfig.getCachedPersistDelayMillis(),
+                                /* forceSchedule= */ false);
                     } else {
                         instance.getAppSearchImpl().persistToDisk(
                                 callingPackageName,
                                 BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_ID,
                                 mAppSearchConfig.getLightweightPersistType(),
                                 instance.getLogger(),
-                                /*callStatsBuilder=*/null);
+                                callStatsBuilder);
                     }
                     invokeCallbackOnResult(callback, AppSearchBatchResultParcel.fromStringToVoid(
                             resultBuilder.build()));
@@ -3143,7 +3460,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -3160,7 +3477,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -3200,6 +3521,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_SEARCH,
@@ -3209,8 +3531,12 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     instance.getAppSearchImpl().removeByQuery(
                             callingPackageName,
                             request.getDatabaseName(),
@@ -3218,21 +3544,22 @@ public class AppSearchManagerService extends SystemService {
                             request.getSearchSpec(),
                             /*deletedIds=*/null,
                             /* removeStatsBuilder= */ null,
-                            /*callStatsBuilder=*/null);
-                    // Now that the batch has been written, persist the newly written data.
-                    if (Flags.enableDelayedPersistToDisk()) {
-                        schedulePersistToDisk(callingPackageName,
+                            callStatsBuilder);
+
+                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                        maybeSchedulePersistToDisk(callingPackageName,
                                 BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_SEARCH,
                                 targetUser,
                                 mAppSearchConfig.getLightweightPersistType(),
-                                mAppSearchConfig.getCachedPersistDelayMillis());
+                                mAppSearchConfig.getCachedPersistDelayMillis(),
+                                /* forceSchedule= */ false);
                     } else {
                         instance.getAppSearchImpl().persistToDisk(
                                 callingPackageName,
                                 BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_SEARCH,
                                 mAppSearchConfig.getLightweightPersistType(),
                                 instance.getLogger(),
-                                /*callStatsBuilder=*/null);
+                                callStatsBuilder);
                     }
                     ++operationSuccessCount;
                     invokeCallbackOnResult(callback, AppSearchResultParcel.fromVoid());
@@ -3261,7 +3588,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -3278,7 +3605,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -3315,6 +3646,7 @@ public class AppSearchManagerService extends SystemService {
                     /* numOperations= */ 1)) {
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             boolean callAccepted = mExecutorManager.executeLambdaForUserAsync(targetUser,
                     callback, callingPackageName, BaseStats.CALL_TYPE_GET_STORAGE_INFO,
@@ -3324,12 +3656,16 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     StorageInfo storageInfo = instance.getAppSearchImpl().getStorageInfoForDatabase(
                             callingPackageName,
                             request.getDatabaseName(),
-                            /*callStatsBuilder=*/null);
+                            callStatsBuilder);
                     ++operationSuccessCount;
                     invokeCallbackOnResult(
                             callback, AppSearchResultParcel.fromStorageInfo(storageInfo));
@@ -3350,7 +3686,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setDatabase(request.getDatabaseName())
                                 .setStatusCode(statusCode)
@@ -3367,7 +3703,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -3387,37 +3727,72 @@ public class AppSearchManagerService extends SystemService {
         public void persistToDisk(@NonNull PersistToDiskAidlRequest request) {
             Objects.requireNonNull(request);
             final long callReceivedTimestampMillis = System.currentTimeMillis();
-
-            UserHandle targetUser =
-                    mServiceImplHelper.verifyIncomingCall(
-                            request.getCallerAttributionSource(), request.getUserHandle());
-            String callingPackageName = request.getCallerAttributionSource().getPackageName();
-            boolean isVmEnabled = isVmEnabledForUser(targetUser);
-
-            // If the vm is enabled or the flag is on, then schedule a persistToDisk job and let it
-            // fire in the background later instead of waiting it.
-            if (isVmEnabled || Flags.enableNoOpManualPersist()) {
-                Log.w(
-                        TAG,
-                        "Received persistToDisk call. Use AppSearchManagerService persistence "
-                                + "schedule.");
-                schedulePersistToDisk(
-                        callingPackageName,
-                        BaseStats.CALL_TYPE_FLUSH,
-                        targetUser,
-                        mAppSearchConfig.getLightweightPersistType(),
-                        mAppSearchConfig.getCachedPersistDelayMillis());
-                return;
-            }
-
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long totalLatencyStartTimeMillis = SystemClock.elapsedRealtime();
             try {
+                UserHandle targetUser = mServiceImplHelper.verifyIncomingCall(
+                        request.getCallerAttributionSource(), request.getUserHandle());
+                String callingPackageName = request.getCallerAttributionSource().getPackageName();
                 if (checkCallDenied(callingPackageName, /* callingDatabaseName= */ null,
                         BaseStats.CALL_TYPE_FLUSH, targetUser,
                         request.getBinderCallStartTimeMillis(), totalLatencyStartTimeMillis,
                         /* numOperations= */ 1)) {
                     return;
                 }
+
+                boolean isVmEnabled = isVmEnabledForUser(targetUser);
+                // If the vm is enabled or the flag is on, then schedule a persistToDisk job and let
+                // it fire in the background later instead of waiting it.
+                if (isVmEnabled || Flags.enableNoOpManualPersist()) {
+                    Log.w(
+                            TAG,
+                            "Received persistToDisk call. Use AppSearchManagerService persistence "
+                                    + "schedule.");
+                    maybeSchedulePersistToDisk(
+                            callingPackageName,
+                            BaseStats.CALL_TYPE_FLUSH,
+                            targetUser,
+                            mAppSearchConfig.getLightweightPersistType(),
+                            mAppSearchConfig.getCachedPersistDelayMillis(),
+                            /* forceSchedule= */ true);
+
+                    // Report stats.
+                    try {
+                        long getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
+                        AppSearchUserInstance instance =
+                                mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                        long getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
+
+                        int estimatedBinderLatencyMillis =
+                                2 * (int) (totalLatencyStartTimeMillis
+                                        - request.getBinderCallStartTimeMillis());
+                        long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
+                        int totalLatencyMillis =
+                                (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
+                        instance.getLogger().logStats(callStatsBuilder
+                                .setPackageName(callingPackageName)
+                                .setStatusCode(RESULT_OK)
+                                .setTotalLatencyMillis(totalLatencyMillis)
+                                .setCallReceivedTimestampMillis(callReceivedTimestampMillis)
+                                .setCallType(BaseStats.CALL_TYPE_MANUALLY_SCHEDULE_FLUSH)
+                                // TODO(b/173532925) check the existing binder call latency
+                                // chart is good enough for us:
+                                // http://dashboards/view/_72c98f9a_91d9_41d4_ab9a_bc14f79742b4
+                                .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
+                                .setNumOperationsSucceeded(1)
+                                .setNumOperationsFailed(0)
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
+                                .build());
+                    } catch (CancellationException | InterruptedException | ExecutionException e) {
+                        Log.w(TAG, "Unable to report CallStats for manually schedule flush", e);
+                    }
+                    return;
+                }
+
                 long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
                 boolean callAccepted = mExecutorManager.executeLambdaForUserNoCallbackAsync(
                         targetUser, callingPackageName, BaseStats.CALL_TYPE_FLUSH,
@@ -3427,14 +3802,18 @@ public class AppSearchManagerService extends SystemService {
                     AppSearchUserInstance instance = null;
                     int operationSuccessCount = 0;
                     int operationFailureCount = 0;
+                    long getUserInstanceStartTimeMillis = 0;
+                    long getUserInstanceEndTimeMillis = 0;
                     try {
+                        getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                         instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                        getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                         instance.getAppSearchImpl().persistToDisk(
                                 callingPackageName,
                                 BaseStats.CALL_TYPE_FLUSH,
                                 PersistType.Code.FULL,
                                 instance.getLogger(),
-                                /*callStatsBuilder=*/null);
+                                callStatsBuilder);
                         ++operationSuccessCount;
                     } catch (AppSearchException | RuntimeException | InterruptedException
                              | ExecutionException e) {
@@ -3455,7 +3834,7 @@ public class AppSearchManagerService extends SystemService {
                                     (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                             int totalLatencyMillis =
                                     (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                            instance.getLogger().logStats(new CallStats.Builder()
+                            instance.getLogger().logStats(callStatsBuilder
                                     .setPackageName(callingPackageName)
                                     .setStatusCode(statusCode)
                                     .setTotalLatencyMillis(totalLatencyMillis)
@@ -3471,7 +3850,11 @@ public class AppSearchManagerService extends SystemService {
                                     .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                     .setNumOperationsSucceeded(operationSuccessCount)
                                     .setNumOperationsFailed(operationFailureCount)
-                                    .setLaunchVMEnabled(instance.isVMEnabled())
+                                    .setLaunchVmEnabled(instance.isVmEnabled())
+                                    .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                    .setGetUserInstanceLatency(
+                                            (int) (getUserInstanceEndTimeMillis
+                                                    - getUserInstanceStartTimeMillis))
                                     .build());
                         }
                     }
@@ -3506,6 +3889,8 @@ public class AppSearchManagerService extends SystemService {
             int operationSuccessCount = 0;
             int operationFailureCount = 0;
             long totalLatencyStartTimeMillis = SystemClock.elapsedRealtime();
+            long getUserInstanceStartTimeMillis = 0;
+            long getUserInstanceEndTimeMillis = 0;
             // Note: registerObserverCallback is performed on the binder thread, unlike most
             // AppSearch APIs
             try {
@@ -3521,7 +3906,9 @@ public class AppSearchManagerService extends SystemService {
                 }
                 long callingIdentity = Binder.clearCallingIdentity();
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
 
                     // Prepare a new ObserverProxy linked to this binder.
                     AppSearchObserverProxy observerProxy =
@@ -3578,7 +3965,11 @@ public class AppSearchManagerService extends SystemService {
                             .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                             .setNumOperationsSucceeded(operationSuccessCount)
                             .setNumOperationsFailed(operationFailureCount)
-                            .setLaunchVMEnabled(instance.isVMEnabled())
+                            .setLaunchVmEnabled(instance.isVmEnabled())
+                            .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                            .setGetUserInstanceLatency(
+                                    (int) (getUserInstanceEndTimeMillis
+                                            - getUserInstanceStartTimeMillis))
                             .build());
                 }
             }
@@ -3597,6 +3988,8 @@ public class AppSearchManagerService extends SystemService {
             int operationSuccessCount = 0;
             int operationFailureCount = 0;
             long totalLatencyStartTimeMillis = SystemClock.elapsedRealtime();
+            long getUserInstanceStartTimeMillis = 0;
+            long getUserInstanceEndTimeMillis = 0;
             // Note: unregisterObserverCallback is performed on the binder thread, unlike most
             // AppSearch APIs
             try {
@@ -3612,7 +4005,9 @@ public class AppSearchManagerService extends SystemService {
                 }
                 long callingIdentity = Binder.clearCallingIdentity();
                 try {
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     instance.getAppSearchImpl().unregisterObserverCallback(
                             request.getObservedPackage(),
                             new AppSearchObserverProxy(observerProxyStub));
@@ -3647,7 +4042,11 @@ public class AppSearchManagerService extends SystemService {
                             .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                             .setNumOperationsSucceeded(operationSuccessCount)
                             .setNumOperationsFailed(operationFailureCount)
-                            .setLaunchVMEnabled(instance.isVMEnabled())
+                            .setLaunchVmEnabled(instance.isVmEnabled())
+                            .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                            .setGetUserInstanceLatency(
+                                    (int) (getUserInstanceEndTimeMillis
+                                            - getUserInstanceStartTimeMillis))
                             .build());
                 }
             }
@@ -3676,8 +4075,12 @@ public class AppSearchManagerService extends SystemService {
                         AppSearchResult.newFailedResult(RESULT_DENIED, null)));
                 return;
             }
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
-            mExecutorManager.executeLambdaForUserAsync(targetUser, callback, callingPackageName,
+            mExecutorManager.executeLambdaForUserAsync(
+                    targetUser,
+                    callback,
+                    callingPackageName,
                     BaseStats.CALL_TYPE_INITIALIZE,
                     () -> {
                 long waitExecutorEndTimeMillis = SystemClock.elapsedRealtime();
@@ -3685,15 +4088,35 @@ public class AppSearchManagerService extends SystemService {
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
                 int operationFailureCount = 0;
+                long getUserInstanceStartTimeMillis = 0;
+                long getUserInstanceEndTimeMillis = 0;
                 try {
                     Context targetUserContext = mAppSearchEnvironment
                             .createContextAsUser(mContext, request.getUserHandle());
+                    getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getOrCreateUserInstance(
                             targetUserContext,
                             targetUser,
                             mAppSearchConfig,
                             mExecutorManager,
-                            mIsolatedStorageServiceManager);
+                            mIsolatedStorageServiceManager,
+                            mEnableIsolatedStorageReverseMigration,
+                            mIsIsolatedStorageAvailable);
+                    getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
+                    // It is possible that data got modified during initialization (e.g. rebuild),
+                    // so we have to check if we need to schedule persistToDisk.
+                    // TODO(b/448886757): Once Icing can indicate whether the embedding index
+                    //  requires running K-means in the response, schedule MaintainAnnIndex if
+                    //  requested.
+                    if (Flags.enableDelayedPersistToDisk()) {
+                        maybeSchedulePersistToDisk(
+                                callingPackageName,
+                                BaseStats.CALL_TYPE_INITIALIZE,
+                                targetUser,
+                                mAppSearchConfig.getLightweightPersistType(),
+                                mAppSearchConfig.getCachedPersistDelayMillis(),
+                                /* forceSchedule= */ false);
+                    }
                     ++operationSuccessCount;
                     invokeCallbackOnResult(callback, AppSearchResultParcel.fromVoid());
                 } catch (AppSearchException | RuntimeException e) {
@@ -3712,7 +4135,7 @@ public class AppSearchManagerService extends SystemService {
                                 (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
                         int totalLatencyMillis =
                                 (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(new CallStats.Builder()
+                        instance.getLogger().logStats(callStatsBuilder
                                 .setPackageName(callingPackageName)
                                 .setStatusCode(statusCode)
                                 .setTotalLatencyMillis(totalLatencyMillis)
@@ -3728,7 +4151,11 @@ public class AppSearchManagerService extends SystemService {
                                 .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                                 .setNumOperationsSucceeded(operationSuccessCount)
                                 .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVMEnabled(instance.isVMEnabled())
+                                .setLaunchVmEnabled(instance.isVmEnabled())
+                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                .setGetUserInstanceLatency(
+                                        (int) (getUserInstanceEndTimeMillis
+                                                - getUserInstanceStartTimeMillis))
                                 .build());
                     }
                 }
@@ -3784,7 +4211,28 @@ public class AppSearchManagerService extends SystemService {
         }
 
         @BinderThread
-        // Now we would read a data_migration_status file, and IndexerSettings.readBundle requires
+        @SuppressLint("WrongThread")
+        private void dumpMigrationStats(
+                @NonNull PrintWriter pw,
+                @NonNull File appSearchDir,
+                @NonNull String statusFileName) {
+            File dataMigrationStatus = new File(appSearchDir, statusFileName);
+            if (dataMigrationStatus.exists()) {
+                try {
+                    DataMigrationStats migrationStats = new DataMigrationStats();
+                    PersistableBundle bundle =
+                            PersistableBundleSettingsStore.readBundle(dataMigrationStatus);
+                    migrationStats.setBundle(bundle);
+                    pw.println(migrationStats);
+                } catch (IOException e) {
+                    Log.e(TAG, "Fail to read data migration stats for " + statusFileName, e);
+                }
+            }
+        }
+
+        @BinderThread
+        // Now we would read a data_migration_status file, and
+        // PersistableBundleSettingsStore.readBundle requires
         // to be run on WorkerThread
         @SuppressLint("WrongThread")
         private void dumpAppSearch(@NonNull PrintWriter pw, boolean verbose) {
@@ -3826,17 +4274,11 @@ public class AppSearchManagerService extends SystemService {
 
                 File appSearchDir = AppSearchEnvironmentFactory
                         .getEnvironmentInstance().getAppSearchDir(mContext, currentUser);
-                File dataMigrationStatus = new File(
-                        appSearchDir, DataMigrationUtil.DATA_MIGRATION_STATUS_FILE);
-                if (dataMigrationStatus.exists()) {
-                    try {
-                        DataMigrationStats migrationStats = new DataMigrationStats();
-                        PersistableBundle bundle = IndexerSettings.readBundle(dataMigrationStatus);
-                        migrationStats.setBundle(bundle);
-                        pw.println(migrationStats);
-                    } catch (IOException e) {
-                        Log.e(TAG, "Fail to read data migration stats.", e);
-                    }
+
+                dumpMigrationStats(pw, appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
+
+                if (Flags.enableAisealIsolatedStorage()) {
+                    dumpMigrationStats(pw, appSearchDir, DataMigrationUtil.AISEAL_MIGRATION_FILE);
                 }
             } catch (Exception e) {
                 String errorMessage =
@@ -3954,6 +4396,7 @@ public class AppSearchManagerService extends SystemService {
                                 .getNextPage(
                                         mContext.getPackageName(),
                                         searchResultPage.getNextPageToken(),
+                                        /*maxResults=*/ Integer.MAX_VALUE,
                                         statsBuilder,
                                         /*callStatsBuilder=*/null);
                 statsList.add(statsBuilder.build());
@@ -4010,24 +4453,15 @@ public class AppSearchManagerService extends SystemService {
                 }
                 AppSearchUserInstance instance =
                         mAppSearchUserInstanceManager.getUserInstanceOrNull(userHandle);
-                if (instance == null || Flags.enableStorageInfoCache()) {
-                    Context userContext =
-                            mAppSearchEnvironment.createContextAsUser(mContext, userHandle);
-                    UserStorageInfo userStorageInfo =
-                            mAppSearchUserInstanceManager
-                                .getOrCreateUserStorageInfoInstance(
-                                    userContext, userHandle);
+                Context userContext =
+                        mAppSearchEnvironment.createContextAsUser(mContext, userHandle);
+                UserStorageInfo userStorageInfo =
+                        mAppSearchUserInstanceManager
+                            .getOrCreateUserStorageInfoInstance(
+                                userContext, userHandle);
 
-                    refreshCachedStorageInfoIfNecessary(instance, userStorageInfo);
-                    stats.dataSize += userStorageInfo.getSizeBytesForPackage(packageName);
-                } else {
-                    stats.dataSize +=
-                            instance.getAppSearchImpl()
-                                    .getStorageInfoForPackages(
-                                            new ArraySet<>(Collections.singleton(packageName)),
-                                            /*callStatsBuilder=*/null)
-                                    .getSizeBytes();
-                }
+                refreshCachedStorageInfoIfNecessary(instance, userStorageInfo);
+                stats.dataSize += userStorageInfo.getSizeBytesForPackage(packageName);
             } catch (AppSearchException | InterruptedException | RuntimeException e) {
                 Log.e(
                         TAG,
@@ -4057,25 +4491,17 @@ public class AppSearchManagerService extends SystemService {
                 }
                 AppSearchUserInstance instance =
                         mAppSearchUserInstanceManager.getUserInstanceOrNull(userHandle);
-                if (instance == null || Flags.enableStorageInfoCache()) {
-                    Context userContext =
-                            mAppSearchEnvironment.createContextAsUser(mContext, userHandle);
-                    UserStorageInfo userStorageInfo =
-                            mAppSearchUserInstanceManager
-                                .getOrCreateUserStorageInfoInstance(
-                                    userContext, userHandle);
+                Context userContext =
+                        mAppSearchEnvironment.createContextAsUser(mContext, userHandle);
+                UserStorageInfo userStorageInfo =
+                        mAppSearchUserInstanceManager
+                            .getOrCreateUserStorageInfoInstance(
+                                userContext, userHandle);
 
-                    refreshCachedStorageInfoIfNecessary(instance, userStorageInfo);
-                    for (int i = 0; i < packagesForUid.length; i++) {
-                        stats.dataSize += userStorageInfo.getSizeBytesForPackage(
-                            packagesForUid[i]);
-                    }
-                } else {
-                    Set<String> packageNames = new ArraySet<>(packagesForUid);
-                    stats.dataSize +=
-                            instance.getAppSearchImpl()
-                                .getStorageInfoForPackages(packageNames, /*callStatsBuilder=*/null)
-                                .getSizeBytes();
+                refreshCachedStorageInfoIfNecessary(instance, userStorageInfo);
+                for (int i = 0; i < packagesForUid.length; i++) {
+                    stats.dataSize += userStorageInfo.getSizeBytesForPackage(
+                        packagesForUid[i]);
                 }
             } catch (AppSearchException | InterruptedException | RuntimeException e) {
                 Log.e(TAG, "Unable to augment storage stats for uid " + uid, e);
@@ -4086,9 +4512,6 @@ public class AppSearchManagerService extends SystemService {
         @Override
         public void augmentStatsForUser(
                 @NonNull PackageStats stats, @NonNull UserHandle userHandle) {
-            // TODO(b/179160886): this implementation could incur many jni calls and a lot of
-            //  in-memory processing from getStorageInfoForPackage. Instead, we can just compute the
-            //  size of the icing dir (or use the overall StorageInfo without interpolating it).
             Objects.requireNonNull(stats);
             Objects.requireNonNull(userHandle);
 
@@ -4099,33 +4522,15 @@ public class AppSearchManagerService extends SystemService {
                 }
                 AppSearchUserInstance instance =
                         mAppSearchUserInstanceManager.getUserInstanceOrNull(userHandle);
-                if (instance == null || Flags.enableStorageInfoCache()) {
-                    Context userContext =
-                            mAppSearchEnvironment.createContextAsUser(mContext, userHandle);
-                    UserStorageInfo userStorageInfo =
-                            mAppSearchUserInstanceManager
-                                .getOrCreateUserStorageInfoInstance(
-                                    userContext, userHandle);
+                Context userContext =
+                        mAppSearchEnvironment.createContextAsUser(mContext, userHandle);
+                UserStorageInfo userStorageInfo =
+                        mAppSearchUserInstanceManager
+                            .getOrCreateUserStorageInfoInstance(
+                                userContext, userHandle);
 
-                    refreshCachedStorageInfoIfNecessary(instance, userStorageInfo);
-                    stats.dataSize += userStorageInfo.getTotalSizeBytes();
-                } else {
-                    List<PackageInfo> packagesForUser =
-                            mPackageManager.getInstalledPackagesAsUser(
-                                    /* flags= */ 0, userHandle.getIdentifier());
-                    if (packagesForUser != null) {
-                        Set<String> packageNames = new ArraySet<>();
-                        for (int i = 0; i < packagesForUser.size(); i++) {
-                            String packageName = packagesForUser.get(i).packageName;
-                            packageNames.add(packageName);
-                        }
-                        stats.dataSize +=
-                                instance.getAppSearchImpl()
-                                        .getStorageInfoForPackages(
-                                                packageNames, /*callStatsBuilder=*/null)
-                                        .getSizeBytes();
-                    }
-                }
+                refreshCachedStorageInfoIfNecessary(instance, userStorageInfo);
+                stats.dataSize += userStorageInfo.getTotalSizeBytes();
             } catch (AppSearchException | InterruptedException | RuntimeException e) {
                 Log.e(TAG, "Unable to augment storage stats for " + userHandle, e);
                 ExceptionUtil.handleException(e);
@@ -4193,6 +4598,25 @@ public class AppSearchManagerService extends SystemService {
             // We shouldn't schedule any task to locked user.
             return;
         }
+
+        // Check the batch size here so we can reduce code duplication, and more importantly,
+        // fully control the scheduling.
+        if (Flags.enableThrottlingCheckOptimizeInfo() || isVmEnabledForUser(targetUser)) {
+            // It is OK not to lock here as we will only schedule checkForOptimize once.
+            long updatedMutateBatchSize = mMutateBatchSize.addAndGet(mutateBatchSize);
+            if (updatedMutateBatchSize >= CHECK_OPTIMIZE_INTERVAL) {
+                boolean checkOptimizeScheduled =
+                        checkForOptimize(targetUser, instance, /* scheduleWithDelay= */ true);
+                if (checkOptimizeScheduled) {
+                    // It is OK to reset the counter here even if it might get increased in another
+                    // thread, as checkForOptimize has been scheduled.
+                    mMutateBatchSize.set(0);
+                }
+            }
+            return;
+        }
+
+        // Run checkForOptimize directly on the executor if the flag is off or VM is disabled.
         long totalLatencyStartMillis = SystemClock.elapsedRealtime();
         mExecutorManager.executeLambdaForUserNoCallbackAsync(
                 targetUser,
@@ -4231,26 +4655,48 @@ public class AppSearchManagerService extends SystemService {
                 });
     }
 
+    /**
+     * Runs/Schedules a checkForOptimize task.
+     *
+     * <p>Depending on the flag and VM status, this method either schedules a task to run
+     * checkForOptimize on a delay, or runs it directly on the executor.
+     *
+     * @return true if the checkForOptimize task is scheduled, false otherwise.
+     */
     @WorkerThread
-    private void checkForOptimize(
+    private boolean checkForOptimize(
+            @NonNull UserHandle targetUser, @NonNull AppSearchUserInstance instance) {
+        boolean scheduleWithDelay =
+                Flags.enableThrottlingCheckOptimizeInfo() || isVmEnabledForUser(targetUser);
+        return checkForOptimize(targetUser, instance, scheduleWithDelay);
+    }
+
+    /**
+     * @return true if the checkForOptimize task is run/scheduled, false otherwise.
+     *
+     * @param scheduleWithDelay if true, the task will be scheduled with a delay, otherwise it will
+     *     be run on the executor directly.
+     */
+    @WorkerThread
+    private boolean checkForOptimize(
             @NonNull UserHandle targetUser,
-            @NonNull AppSearchUserInstance instance) {
+            @NonNull AppSearchUserInstance instance,
+            boolean scheduleWithDelay) {
         final long callReceivedTimestampMillis = System.currentTimeMillis();
         if (mServiceImplHelper.isUserLocked(targetUser)) {
             // We shouldn't schedule any task to locked user.
-            return;
+            return false;
         }
+
         long totalLatencyStartMillis = SystemClock.elapsedRealtime();
-        mExecutorManager.executeLambdaForUserNoCallbackAsync(
-                targetUser,
-                /* isReadOnly= */ false,
+        Runnable checkForOptimizeTask =
                 () -> {
                     long waitExecutorEndTimeMillis = SystemClock.elapsedRealtime();
                     OptimizeStats.Builder optimizeStatsBuilder = new OptimizeStats.Builder();
                     CallStats.Builder callStatsBuilder = new CallStats.Builder();
                     try {
-                        instance.getAppSearchImpl().checkForOptimize(optimizeStatsBuilder,
-                                callStatsBuilder);
+                        instance.getAppSearchImpl()
+                                .checkForOptimize(optimizeStatsBuilder, callStatsBuilder);
                     } catch (Exception e) {
                         Log.w(TAG, "Error occurred when check for optimize", e);
                     } finally {
@@ -4261,56 +4707,148 @@ public class AppSearchManagerService extends SystemService {
                         int onExecutorLatencyMillis =
                                 (int) (totalLatencyEndMillis - waitExecutorEndTimeMillis);
 
-                        OptimizeStats oStats = optimizeStatsBuilder.setTotalLatencyMillis(
-                                        totalLatency)
-                                .setCallReceivedTimestampMillis(callReceivedTimestampMillis)
-                                .setExecutorAcquisitionLatencyMillis(executorAcquisitionLatency)
-                                .setOnExecutorLatencyMillis(onExecutorLatencyMillis)
-                                .build();
+                        OptimizeStats oStats =
+                                optimizeStatsBuilder
+                                        .setTotalLatencyMillis(totalLatency)
+                                        .setCallReceivedTimestampMillis(callReceivedTimestampMillis)
+                                        .setExecutorAcquisitionLatencyMillis(
+                                                executorAcquisitionLatency)
+                                        .setOnExecutorLatencyMillis(onExecutorLatencyMillis)
+                                        .build();
                         if (oStats.getOriginalDocumentCount() > 0) {
-                            // see if optimize has been run by checking originalDocumentCount
-                            if (oStats.getDeletedDocumentCount()
-                                    + oStats.getExpiredDocumentCount() > 0) {
+                            if (oStats.getDeletedDocumentCount() + oStats.getExpiredDocumentCount()
+                                    > 0) {
                                 dropStorageInfoCacheForUser(targetUser);
                             }
                             instance.getLogger().logStats(oStats);
                         }
                     }
-                });
+                };
+
+        if (scheduleWithDelay) {
+            synchronized (mPerUserCheckOptimizeFutureLocked) {
+                ScheduledFuture<?> checkForOptimizeFuture =
+                        mPerUserCheckOptimizeFutureLocked.get(targetUser);
+                if (checkForOptimizeFuture == null || checkForOptimizeFuture.isDone()) {
+                    Log.i(TAG, "Scheduling checkForOptimize for user: " + targetUser);
+                    checkForOptimizeFuture =
+                            mExecutorManager.scheduleLambdaForUserNoCallbackAsync(
+                                    targetUser,
+                                    checkForOptimizeTask,
+                                    mAppSearchConfig.getCachedCheckOptimizeDelayMillis(),
+                                    TimeUnit.MILLISECONDS);
+                    mPerUserCheckOptimizeFutureLocked.put(targetUser, checkForOptimizeFuture);
+                }
+            }
+        } else {
+            mExecutorManager.executeLambdaForUserNoCallbackAsync(
+                    targetUser, /* isReadOnly= */ false, checkForOptimizeTask);
+        }
+
+        return true;
     }
 
+    /**
+     * Checks if the given user's AppSearchImpl (Icing) needs persistToDisk, and schedules one if
+     * there is no pending persistToDisk job, and it is needed or {@code forceSchedule} is true.
+     */
     @WorkerThread
-    private void schedulePersistToDisk(
-            @NonNull String callingPackageName,
+    private void maybeSchedulePersistToDisk(
+            @Nullable String callingPackageName,
             @BaseStats.CallType int callType,
             @NonNull UserHandle targetUser,
             @NonNull PersistType.Code persistType,
-            long delayMs) {
+            long delayMs,
+            boolean forceSchedule) {
+        long totalLatencyStartTimeMillis = SystemClock.elapsedRealtime();
+        final long callReceivedTimestampMillis = System.currentTimeMillis();
+
         if (mServiceImplHelper.isUserLocked(targetUser)) {
             // We shouldn't schedule any task to locked user.
             return;
         }
+
+        // Check if persistToDisk is needed.
+        try {
+            AppSearchUserInstance instance =
+                    mAppSearchUserInstanceManager.getUserInstance(targetUser);
+            if (!instance.getAppSearchImpl().getAndResetNeedPersistToDisk() && !forceSchedule) {
+                return;
+            }
+        } catch (InterruptedException | ExecutionException | RuntimeException e) {
+            Log.w(TAG, "Unable to check if persistToDisk is needed or not: ", e);
+            return;
+        }
+
+        CallStats.Builder callStatsBuilder = new CallStats.Builder();
         synchronized (mPerUserPersistToDiskFutureLocked) {
             ScheduledFuture<?> persistToDiskFuture =
                     mPerUserPersistToDiskFutureLocked.get(targetUser);
             if (persistToDiskFuture == null || persistToDiskFuture.isDone()) {
+                long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
                 persistToDiskFuture = mExecutorManager.scheduleLambdaForUserNoCallbackAsync(
                         targetUser, () -> {
+                            long waitExecutorEndTimeMillis = SystemClock.elapsedRealtime();
+
                             if (mServiceImplHelper.isUserLocked(targetUser)) {
                                 // Skip the persistToDisk call if the user is locked.
                                 return;
                             }
+                            @AppSearchResult.ResultCode int statusCode = RESULT_OK;
+                            AppSearchUserInstance instance = null;
+                            int operationSuccessCount = 0;
+                            int operationFailureCount = 0;
+                            long getUserInstanceStartTimeMillis = 0;
+                            long getUserInstanceEndTimeMillis = 0;
                             try {
-                                AppSearchUserInstance instance =
+                                getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
+                                instance =
                                         mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                                getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                                 instance.getAppSearchImpl().persistToDisk(
                                         callingPackageName,
                                         callType,
                                         persistType,
                                         instance.getLogger(),
-                                        /*callStatsBuilder=*/null);
-                            } catch (Exception e) {
-                                Log.w(TAG, "Unable to persist the data to disk", e);
+                                        callStatsBuilder);
+                                ++operationSuccessCount;
+                            } catch (AppSearchException | RuntimeException | InterruptedException
+                                    | ExecutionException e) {
+                                ++operationFailureCount;
+                                statusCode = throwableToFailedResult(e).getResultCode();
+                                Log.e(TAG, "Unable to persist the data to disk", e);
+                            } finally {
+                                if (instance != null) {
+                                    long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
+                                    int onExecutorLatencyMillis =
+                                            (int) (totalLatencyEndTimeMillis
+                                                    - waitExecutorEndTimeMillis);
+                                    int totalLatencyMillis =
+                                            (int) (totalLatencyEndTimeMillis
+                                                    - totalLatencyStartTimeMillis);
+
+                                    instance.getLogger().logStats(callStatsBuilder
+                                            // The package name that scheduled persistToDisk job.
+                                            .setPackageName(callingPackageName)
+                                            .setStatusCode(statusCode)
+                                            .setTotalLatencyMillis(totalLatencyMillis)
+                                            .setCallReceivedTimestampMillis(
+                                                    callReceivedTimestampMillis)
+                                            .setCallType(
+                                                    BaseStats.INTERNAL_CALL_TYPE_SCHEDULED_FLUSH)
+                                            .setExecutorAcquisitionLatencyMillis(
+                                                    (int) (waitExecutorEndTimeMillis
+                                                            - waitExecutorStartTimeMillis))
+                                            .setOnExecutorLatencyMillis(onExecutorLatencyMillis)
+                                            .setNumOperationsSucceeded(operationSuccessCount)
+                                            .setNumOperationsFailed(operationFailureCount)
+                                            .setLaunchVmEnabled(instance.isVmEnabled())
+                                            .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                            .setGetUserInstanceLatency(
+                                                    (int) (getUserInstanceEndTimeMillis
+                                                            - getUserInstanceStartTimeMillis))
+                                            .build());
+                                }
                             }
                         }, delayMs, TimeUnit.MILLISECONDS);
                 mPerUserPersistToDiskFutureLocked.put(targetUser, persistToDiskFuture);
@@ -4347,7 +4885,12 @@ public class AppSearchManagerService extends SystemService {
         int totalLatencyMillis =
                 (int) (SystemClock.elapsedRealtime() - totalLatencyStartTimeMillis);
         try {
-            mAppSearchUserInstanceManager.getUserInstance(targetUser).getLogger().logStats(
+            long getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
+            AppSearchUserInstance instance =
+                    mAppSearchUserInstanceManager.getUserInstance(targetUser);
+            long getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
+
+            instance.getLogger().logStats(
                     new CallStats.Builder()
                             .setPackageName(callingPackageName)
                             .setDatabase(callingDatabaseName)
@@ -4357,6 +4900,9 @@ public class AppSearchManagerService extends SystemService {
                             .setCallType(apiType)
                             .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
                             .setNumOperationsFailed(numOperations)
+                            .setGetUserInstanceLatency(
+                                    (int) (getUserInstanceEndTimeMillis
+                                            - getUserInstanceStartTimeMillis))
                             .build());
         } catch (ExecutionException | InterruptedException | CancellationException e) {
             Log.e(TAG, "Failed to get logger for user: " + targetUser
@@ -4480,10 +5026,6 @@ public class AppSearchManagerService extends SystemService {
      * updates in storage usage.
      */
     private void dropStorageInfoCacheForUser(@NonNull UserHandle targetUser) {
-        if (!Flags.enableStorageInfoCache()) {
-            return;
-        }
-
         Context targetContext =
                 mAppSearchEnvironment.createContextAsUser(mContext, targetUser);
         UserStorageInfo userStorageInfo =

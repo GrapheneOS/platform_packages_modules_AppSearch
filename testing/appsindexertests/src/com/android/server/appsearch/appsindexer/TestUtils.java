@@ -16,17 +16,25 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import static android.app.appsearch.testutil.FrameworkFlagUtils.isFlagEnabled;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static com.google.common.truth.Truth.assertThat;
 
+import android.Manifest;
 import android.annotation.CurrentTimeMillisLong;
 import android.annotation.NonNull;
+import android.annotation.SuppressLint;
+import android.app.appfunctions.AppFunctionService;
 import android.app.appsearch.AppSearchManager;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.AppSearchSessionShim;
+import android.app.appsearch.GenericDocument;
 import android.app.appsearch.GlobalSearchSessionShim;
 import android.app.appsearch.PackageIdentifier;
 import android.app.appsearch.SearchResult;
@@ -210,6 +218,28 @@ class TestUtils {
                     + "    </xs:documentType>"
                     + "</xs:schema>";
 
+    /** Test appfunctions XML with print function. */
+    public static final String APP_FUNCTION_XML_WITH_PRINT =
+            "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                    + "<appfunctions>\n"
+                    + "  <AppFunctionStaticMetadata>\n"
+                    + "    <id>com.appLevelSchema.utils#print</id>\n"
+                    + "    <functionId>com.appLevelSchema.utils#print</functionId>\n"
+                    + "    <scope>global</scope>\n"
+                    + "  </AppFunctionStaticMetadata>\n"
+                    + "</appfunctions>";
+
+    /** Test appfunctions XML with search function. */
+    public static final String APP_FUNCTION_XML_WITH_SEARCH =
+            "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                    + "<appfunctions>\n"
+                    + "  <AppFunctionStaticMetadata>\n"
+                    + "    <id>com.appLevelSchema.utils#search</id>\n"
+                    + "    <functionId>com.appLevelSchema.utils#search</functionId>\n"
+                    + "    <scope>global</scope>\n"
+                    + "  </AppFunctionStaticMetadata>\n"
+                    + "</appfunctions>";
+
     /**
      * Creates a fake {@link PackageInfo} object.
      *
@@ -282,6 +312,10 @@ class TestUtils {
      * @param variant adds variation in the mocked ResolveInfo so we can index multiple fake apps.
      */
     @NonNull
+    @SuppressLint(
+            // Manifest.permission.BIND_APP_FUNCTION_SERVICE is only available on API 36+. But it's
+            // just a string literal so it should be fine to use.
+            "NewApi")
     public static ResolveInfo createFakeAppFunctionResolveInfo(int variant) {
         String pkgName = FAKE_PACKAGE_PREFIX + variant;
         ResolveInfo mockResolveInfo = new ResolveInfo();
@@ -289,6 +323,7 @@ class TestUtils {
         mockResolveInfo.serviceInfo.applicationInfo = new ApplicationInfo();
         mockResolveInfo.serviceInfo.packageName = pkgName;
         mockResolveInfo.serviceInfo.name = pkgName + ".FakeActivity";
+        mockResolveInfo.serviceInfo.permission = Manifest.permission.BIND_APP_FUNCTION_SERVICE;
 
         return mockResolveInfo;
     }
@@ -311,6 +346,8 @@ class TestUtils {
     /**
      * Configure a mock {@link PackageManager} to return certain {@link PackageInfo}s and {@link
      * ResolveInfo}s when getInstalledPackages and queryIntentActivities are called, respectively.
+     *
+     * <p>Note: use Mockito.reset() in case you need to call this method twice for the same mock.
      */
     public static void setupMockPackageManager(
             @NonNull PackageManager pm,
@@ -329,6 +366,8 @@ class TestUtils {
         when(pm.getApplicationLabel(any())).thenReturn("label");
         when(pm.queryIntentActivities(any(), eq(0))).then(i -> activities);
         when(pm.queryIntentServices(any(), eq(0))).then(i -> appFunctionServices);
+        when(pm.getProperty(any(), anyString()))
+                .thenThrow(PackageManager.NameNotFoundException.class);
     }
 
     /**
@@ -499,11 +538,17 @@ class TestUtils {
     @NonNull
     public static AppFunctionStaticMetadata createFakeAppFunction(
             int packageVariant, int functionVariant, Context context) {
-        return new AppFunctionStaticMetadata.Builder(
+        var builder =
+                new AppFunctionStaticMetadata.Builder(
                         FAKE_PACKAGE_PREFIX + packageVariant,
                         "function_id" + functionVariant,
-                        context.getPackageName())
-                .build();
+                        context.getPackageName());
+
+        if (isFlagEnabled(android.app.appfunctions.flags.Flags.FLAG_ENABLE_DYNAMIC_APP_FUNCTIONS)) {
+            builder.setServiceName("TestAppFunctionService").setScope("global");
+        }
+
+        return builder.build();
     }
 
     /**
@@ -569,5 +614,18 @@ class TestUtils {
         e.mTimeStamp = timestamp;
         e.mPackage = packageName;
         return e;
+    }
+
+    /**
+     * Asserts that the app function ID is set correctly in the given {@link GenericDocument}.
+     *
+     * @param appFunction The {@link GenericDocument} representing the app function.
+     * @param packageName The package name of the app.
+     * @param functionId The ID of the app function.
+     */
+    public static void assertAppFunctionIdInGenericDocument(
+            GenericDocument appFunction, String packageName, String functionId) {
+        assertThat(appFunction.getId()).isEqualTo(packageName + "/" + functionId);
+        assertThat(appFunction.getPropertyString("functionId")).isEqualTo(functionId);
     }
 }

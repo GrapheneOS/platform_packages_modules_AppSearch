@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.contactsindexer;
 
+import android.annotation.Hide;
 import android.util.ArrayMap;
 
 import java.util.ArrayList;
@@ -25,9 +26,8 @@ import java.util.Map;
 /**
  * This file is copied from external/libphonenumber/repackaged/libphonenumber/src/com/android
  * /i18n/phonenumbers/CountryCodeToRegionCodeMap.java. With some changes to fix lint errors.
- *
- * @hide This class is not part of the Android public SDK API
  */
+@Hide
 public class CountryCodeToRegionCodeMap {
     // A mapping from a country code to the region codes which denote the
     // country/region represented by that country code. In the case of multiple

@@ -16,35 +16,37 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.util.Log;
 
 import java.util.Objects;
 
 /**
  * Contains information about components in a package that will be indexed by the app indexer.
- *
- * @hide
  */
+@Hide
 public class ResolveInfos {
-    @Nullable private final ResolveInfo mAppFunctionServiceInfo;
     @Nullable private final ResolveInfo mLaunchActivityResolveInfo;
+    @Nullable private final AppFunctionResolveInfo mAppFunctionResolveInfo;
 
     public ResolveInfos(
-            @Nullable ResolveInfo appFunctionServiceInfo,
-            @Nullable ResolveInfo launchActivityResolveInfo) {
-        mAppFunctionServiceInfo = appFunctionServiceInfo;
+            @Nullable ResolveInfo launchActivityResolveInfo,
+            @Nullable AppFunctionResolveInfo appFunctionResolveInfo) {
         mLaunchActivityResolveInfo = launchActivityResolveInfo;
+        mAppFunctionResolveInfo = appFunctionResolveInfo;
     }
 
     /**
-     * Return {@link ResolveInfo} for the packages AppFunction service. If {@code null}, it means
-     * this app doesn't have an app function service.
+     * Return {@link AppFunctionResolveInfo} for the packages AppFunction service. If {@code null},
+     * it means this app doesn't have an app function service or app level app functions defined.
      */
     @Nullable
-    public ResolveInfo getAppFunctionServiceInfo() {
-        return mAppFunctionServiceInfo;
+    public AppFunctionResolveInfo getAppFunctionResolveInfo() {
+        return mAppFunctionResolveInfo;
     }
 
     /**
@@ -58,15 +60,8 @@ public class ResolveInfos {
 
     /** Builder for {@link ResolveInfos}. */
     public static class Builder {
-        @Nullable private ResolveInfo mAppFunctionServiceInfo;
         @Nullable private ResolveInfo mLaunchActivityResolveInfo;
-
-        /** Sets the {@link ResolveInfo} for the packages AppFunction service */
-        @NonNull
-        public Builder setAppFunctionServiceResolveInfo(@NonNull ResolveInfo resolveInfo) {
-            mAppFunctionServiceInfo = Objects.requireNonNull(resolveInfo);
-            return this;
-        }
+        @Nullable private AppFunctionResolveInfo mAppFunctionResolveInfo;
 
         /** Sets the {@link ResolveInfo} for the packages launch activity. */
         @NonNull
@@ -75,10 +70,17 @@ public class ResolveInfos {
             return this;
         }
 
+        @NonNull
+        public Builder setAppFunctionResolveInfo(
+                @NonNull AppFunctionResolveInfo appFunctionResolveInfo) {
+            mAppFunctionResolveInfo = Objects.requireNonNull(appFunctionResolveInfo);
+            return this;
+        }
+
         /** Builds the {@link ResolveInfos} object. */
         @NonNull
         public ResolveInfos build() {
-            return new ResolveInfos(mAppFunctionServiceInfo, mLaunchActivityResolveInfo);
+            return new ResolveInfos(mLaunchActivityResolveInfo, mAppFunctionResolveInfo);
         }
     }
 }

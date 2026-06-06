@@ -18,6 +18,7 @@ package android.app.appsearch;
 
 import android.annotation.CurrentTimeMillisLong;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntRange;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -54,7 +55,8 @@ import java.util.Set;
  * @see AppSearchSession#getByDocumentId
  * @see AppSearchSession#search
  */
-// TODO(b/384721898): Switch to JSpecify annotations
+// TODO(b/384721898): Switching to JSpecify annotations changes APIs once synced to platform.
+//  Do not switch unless you've checked that no APIs are affected.
 @SuppressWarnings("JSpecifyNullness")
 public class GenericDocument {
     private static final String TAG = "AppSearchGenericDocumen";
@@ -64,16 +66,14 @@ public class GenericDocument {
 
     /**
      * Fixed constant synthetic property for parent types.
-     *
-     * @hide
      */
+    @Hide
     public static final String PARENT_TYPES_SYNTHETIC_PROPERTY = "$$__AppSearch__parentTypes";
 
     /**
      * An immutable empty {@link GenericDocument}.
-     *
-     * @hide
      */
+    @Hide
     public static final GenericDocument EMPTY = new GenericDocument.Builder<>("", "", "").build();
 
     /**
@@ -97,8 +97,8 @@ public class GenericDocument {
      *
      * @param documentParcel Packaged {@link GenericDocument} data, such as the result of {@link
      *     #getDocumentParcel()}.
-     * @hide
      */
+    @Hide
     @SuppressWarnings("deprecation")
     public GenericDocument(@NonNull GenericDocumentParcel documentParcel) {
         mDocumentParcel = Objects.requireNonNull(documentParcel);
@@ -118,7 +118,6 @@ public class GenericDocument {
      *
      * @param dest The {@link Parcel} to write to.
      * @param flags The flags to use for parceling.
-     * @hide
      */
     // GenericDocument is an open class that can be extended, whereas parcelable classes must be
     // final in those methods. Thus, we make this a system api to avoid 3p apps depending on it
@@ -134,7 +133,6 @@ public class GenericDocument {
      * Creates a {@link GenericDocument} from a {@link Parcel}.
      *
      * @param parcel The {@link Parcel} to read from.
-     * @hide
      */
     // GenericDocument is an open class that can be extended, whereas parcelable classes must be
     // final in those methods. Thus, we make this a system api to avoid 3p apps depending on it
@@ -165,9 +163,8 @@ public class GenericDocument {
     /**
      * Returns the {@link GenericDocumentParcel} holding the values for this {@link
      * GenericDocument}.
-     *
-     * @hide
      */
+    @Hide
     public @NonNull GenericDocumentParcel getDocumentParcel() {
         return mDocumentParcel;
     }
@@ -194,8 +191,8 @@ public class GenericDocument {
      *
      * @deprecated Parent types should no longer be set in {@link GenericDocument}. Use {@link
      *     SearchResult.Builder#getParentTypeMap()} instead.
-     * @hide
      */
+    @Hide
     @Deprecated
     public @Nullable List<String> getParentTypes() {
         List<String> result = mDocumentParcel.getParentTypes();
@@ -731,7 +728,6 @@ public class GenericDocument {
      * @return The first {@code EmbeddingVector[]} associated with the given path or {@code null} if
      *     there is no such value or the value is of a different type.
      */
-    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
     public @Nullable EmbeddingVector getPropertyEmbedding(@NonNull String path) {
         Objects.requireNonNull(path);
         EmbeddingVector[] propertyArray = getPropertyEmbeddingArray(path);
@@ -754,7 +750,6 @@ public class GenericDocument {
      * @return The first {@link AppSearchBlobHandle} associated with the given path or {@code null}
      *     if there is no such value or the value is of a different type.
      */
-    @FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
     public @Nullable AppSearchBlobHandle getPropertyBlobHandle(@NonNull String path) {
         Objects.requireNonNull(path);
         AppSearchBlobHandle[] propertyArray = getPropertyBlobHandleArray(path);
@@ -932,7 +927,6 @@ public class GenericDocument {
      *     value is set or the value is of a different type.
      */
     @SuppressLint({"ArrayReturn", "NullableCollection"})
-    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
     public @Nullable EmbeddingVector[] getPropertyEmbeddingArray(@NonNull String path) {
         Objects.requireNonNull(path);
         Object value = getProperty(path);
@@ -955,7 +949,6 @@ public class GenericDocument {
      *     no value is set or the value is of a different type.
      */
     @SuppressLint({"ArrayReturn", "NullableCollection"})
-    @FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
     public @Nullable AppSearchBlobHandle[] getPropertyBlobHandleArray(@NonNull String path) {
         Objects.requireNonNull(path);
         Object value = getProperty(path);
@@ -1217,8 +1210,8 @@ public class GenericDocument {
          *
          * @deprecated Parent types should no longer be set in {@link GenericDocument}. Use {@link
          *     SearchResult.Builder#setParentTypeMap(Map)} instead.
-         * @hide
          */
+        @Hide
         @CanIgnoreReturnValue
         @Deprecated
         public @NonNull BuilderType setParentTypes(@Nullable List<String> parentTypes) {
@@ -1430,7 +1423,6 @@ public class GenericDocument {
          * @throws IllegalArgumentException if the name is empty or {@code null}.
          */
         @CanIgnoreReturnValue
-        @FlaggedApi(Flags.FLAG_ENABLE_SCHEMA_EMBEDDING_PROPERTY_CONFIG)
         public @NonNull BuilderType setPropertyEmbedding(
                 @NonNull String name, @NonNull EmbeddingVector... values) {
             Objects.requireNonNull(name);
@@ -1462,7 +1454,6 @@ public class GenericDocument {
          * @throws IllegalArgumentException if the name is empty or {@code null}.
          */
         @CanIgnoreReturnValue
-        @FlaggedApi(Flags.FLAG_ENABLE_BLOB_STORE)
         public @NonNull BuilderType setPropertyBlobHandle(
                 @NonNull String name, @NonNull AppSearchBlobHandle... values) {
             Objects.requireNonNull(name);

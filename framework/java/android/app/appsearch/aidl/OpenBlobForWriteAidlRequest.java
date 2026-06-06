@@ -17,6 +17,7 @@
 package android.app.appsearch.aidl;
 
 import android.annotation.ElapsedRealtimeLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.AppSearchBlobHandle;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
@@ -31,9 +32,8 @@ import java.util.Objects;
 
 /**
  * Encapsulates a request to make a binder call to open a batch of blob from AppSearch to write.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "OpenBlobForWriteAidlRequestCreator")
 public final class OpenBlobForWriteAidlRequest extends AbstractSafeParcelable {
     @NonNull

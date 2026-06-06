@@ -17,6 +17,7 @@
 package android.app.appsearch.aidl;
 
 import android.annotation.ElapsedRealtimeLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.SearchSpec;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
@@ -30,9 +31,8 @@ import java.util.Objects;
 /**
  * Encapsulates a request to make a binder call to search over all permitted databases in the
  * AppSearch index.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "GlobalSearchAidlRequestCreator")
 public class GlobalSearchAidlRequest extends AbstractSafeParcelable {
     @NonNull

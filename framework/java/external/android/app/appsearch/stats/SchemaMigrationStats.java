@@ -16,6 +16,7 @@
 
 package android.app.appsearch.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.SetSchemaRequest;
@@ -33,9 +34,8 @@ import java.util.Objects;
 
 /**
  * Class holds detailed stats for Schema migration.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "SchemaMigrationStatsCreator")
 public final class SchemaMigrationStats extends AbstractSafeParcelable {
     public static final Parcelable.@NonNull Creator<SchemaMigrationStats> CREATOR =
@@ -235,6 +235,44 @@ public final class SchemaMigrationStats extends AbstractSafeParcelable {
     @Override
     public void writeToParcel(@NonNull Parcel dest, int flags) {
         SchemaMigrationStatsCreator.writeToParcel(this, dest, flags);
+    }
+
+    @NonNull
+    @Override
+    public String toString() {
+        return String.format(
+                "SchemaMigrationStats {\n"
+                        + "  packageName=%s,\n"
+                        + "  database=%s,\n"
+                        + "  statusCode=%d,\n"
+                        + "  executorAcquisitionLatencyMillis=%d,\n"
+                        + "  totalLatencyMillis=%d,\n"
+                        + "  getSchemaLatencyMillis=%d,\n"
+                        + "  queryAndTransformLatencyMillis=%d,\n"
+                        + "  firstSetSchemaLatencyMillis=%d,\n"
+                        + "  isFirstSetSchemaSuccess=%b,\n"
+                        + "  secondSetSchemaLatencyMillis=%d,\n"
+                        + "  saveDocumentLatencyMillis=%d,\n"
+                        + "  totalNeedMigratedDocumentCount=%d,\n"
+                        + "  migrationFailureCount=%d,\n"
+                        + "  totalSuccessMigratedDocumentCount=%d,\n"
+                        + "  enabledFeatures=%s\n"
+                        + "}",
+                mPackageName,
+                mDatabase,
+                mStatusCode,
+                mExecutorAcquisitionLatencyMillis,
+                mTotalLatencyMillis,
+                mGetSchemaLatencyMillis,
+                mQueryAndTransformLatencyMillis,
+                mFirstSetSchemaLatencyMillis,
+                mIsFirstSetSchemaSuccess,
+                mSecondSetSchemaLatencyMillis,
+                mSaveDocumentLatencyMillis,
+                mTotalNeedMigratedDocumentCount,
+                mMigrationFailureCount,
+                mTotalSuccessMigratedDocumentCount,
+                Long.toBinaryString(mEnabledFeatures));
     }
 
     /** Builder for {@link SchemaMigrationStats}. */

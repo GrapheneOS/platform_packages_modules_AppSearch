@@ -15,6 +15,11 @@
  */
 package com.android.server.appsearch.appsindexer;
 
+import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isAppLevelAppFunctionsEnabled;
+import static com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionStaticMetadata.SERVICE_PROPERTY_CONFIG;
+import static com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionStaticMetadata.SCOPE_PROPERTY_CONFIG;
+import static com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionStaticMetadata.PACKAGE_NAME_HASH_PROPERTY_CONFIG;
+
 import android.annotation.NonNull;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.AppSearchSchema.BooleanPropertyConfig;
@@ -28,6 +33,7 @@ import android.util.ArraySet;
 import android.util.Log;
 
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionDocument;
+import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionPackageMetadata;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionStaticMetadata;
 
 import org.xmlpull.v1.XmlPullParser;
@@ -178,6 +184,8 @@ public class AppFunctionSchemaParser {
         parser.setInput(xsdInputStream, null);
 
         AppSearchSchema.Builder schemaBuilder = null;
+        // Keep track of all property names to avoid duplicate properties in the schema.
+        Set<String> seenPropertyNames = new ArraySet<>();
 
         while (parser.getEventType() != XmlPullParser.END_DOCUMENT) {
             switch (parser.getEventType()) {
@@ -198,17 +206,40 @@ public class AppFunctionSchemaParser {
                                                     packageName, documentTypeName));
 
                             // All AppFunctionStaticMetadata schemas defined in packages will
-                            // inherit from AppFunctionStaticMetadata#PARENT_TYPE_APPSEARCH_SCHEMA.
-                            if (documentTypeName.equals(AppFunctionStaticMetadata.SCHEMA_TYPE)
-                                    && AppFunctionStaticMetadata.shouldSetParentType()) {
-                                schemaBuilder.addParentType(AppFunctionStaticMetadata.SCHEMA_TYPE);
+                            // inherit from AppFunctionStaticMetadata#PARENT_TYPE_APPSEARCH_SCHEMA,
+                            // must have compatible properties.
+                            if (documentTypeName.equals(AppFunctionStaticMetadata.SCHEMA_TYPE)) {
+                                if (AppFunctionStaticMetadata.shouldSetParentType()) {
+                                    schemaBuilder.addParentType(
+                                            AppFunctionStaticMetadata.SCHEMA_TYPE);
+                                }
+
+                                if (isAppLevelAppFunctionsEnabled()) {
+                                    schemaBuilder.addProperty(SERVICE_PROPERTY_CONFIG);
+                                    seenPropertyNames.add(SERVICE_PROPERTY_CONFIG.getName());
+                                    schemaBuilder.addProperty(SCOPE_PROPERTY_CONFIG);
+                                    seenPropertyNames.add(SCOPE_PROPERTY_CONFIG.getName());
+                                    schemaBuilder.addProperty(PACKAGE_NAME_HASH_PROPERTY_CONFIG);
+                                    seenPropertyNames.add(
+                                            PACKAGE_NAME_HASH_PROPERTY_CONFIG.getName());
+                                }
+                            } else {
+                                if (isAppLevelAppFunctionsEnabled()
+                                        && AppFunctionPackageMetadata.shouldSetParentType()) {
+                                    schemaBuilder.addParentType(
+                                            AppFunctionPackageMetadata.SCHEMA_TYPE);
+                                }
                             }
                         }
                     } else if (XML_TAG_ELEMENT.equals(parser.getName()) && schemaBuilder != null) {
                         AppSearchSchema.PropertyConfig propertyConfig =
                                 computePropertyConfigFromXsdType(
                                         parser, packageName, nestedSchemaTypes);
-                        if (propertyConfig != null) schemaBuilder.addProperty(propertyConfig);
+                        if (propertyConfig != null
+                                && !seenPropertyNames.contains(propertyConfig.getName())) {
+                            schemaBuilder.addProperty(propertyConfig);
+                            seenPropertyNames.add(propertyConfig.getName());
+                        }
                     }
                     break;
 
@@ -218,6 +249,7 @@ public class AppFunctionSchemaParser {
                             AppSearchSchema schema = schemaBuilder.build();
                             schemas.put(schema.getSchemaType(), schema);
                             schemaBuilder = null;
+                            seenPropertyNames.clear();
                         }
                     }
                     break;

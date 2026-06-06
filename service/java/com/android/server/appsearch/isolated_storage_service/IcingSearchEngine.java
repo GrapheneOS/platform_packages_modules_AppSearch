@@ -17,17 +17,21 @@ package com.android.server.appsearch.isolated_storage_service;
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.app.appsearch.util.LogUtil;
 import android.os.DeadObjectException;
 import android.os.RemoteException;
+import android.os.SystemClock;
 import android.os.UserHandle;
 import android.util.Log;
 
 import com.android.isolated_storage_service.IIcingSearchEngine;
+import com.android.server.appsearch.ServiceAppSearchConfig;
 import com.android.server.appsearch.util.MemInfoReader;
 
 import com.google.android.icing.IcingSearchEngineInterface;
 import com.google.android.icing.proto.BatchGetResultProto;
 import com.google.android.icing.proto.BatchPutResultProto;
+import com.google.android.icing.proto.BlobInfoProto;
 import com.google.android.icing.proto.BlobProto;
 import com.google.android.icing.proto.DebugInfoResultProto;
 import com.google.android.icing.proto.DebugInfoVerbosity;
@@ -43,8 +47,11 @@ import com.google.android.icing.proto.GetResultProto;
 import com.google.android.icing.proto.GetResultSpecProto;
 import com.google.android.icing.proto.GetSchemaResultProto;
 import com.google.android.icing.proto.GetSchemaTypeResultProto;
+import com.google.android.icing.proto.HandleExpiredDocumentsResultProto;
 import com.google.android.icing.proto.IcingSearchEngineOptions;
 import com.google.android.icing.proto.InitializeResultProto;
+import com.google.android.icing.proto.MaintainAnnIndexOptions;
+import com.google.android.icing.proto.MaintainAnnIndexResultProto;
 import com.google.android.icing.proto.OptimizeResultProto;
 import com.google.android.icing.proto.PersistToDiskResultProto;
 import com.google.android.icing.proto.PersistType;
@@ -72,6 +79,7 @@ import com.google.protobuf.Parser;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
@@ -85,17 +93,35 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
     private final IcingSearchEngineOptions mOptions;
     private final IsolatedStorageServiceManager mManager;
     private final UserHandle mUserHandle;
+    private final boolean mUseMigrationVm;
 
     /** Enforces singleton class pattern. */
     public IcingSearchEngine(
             @NonNull IsolatedStorageServiceManager manager,
             @NonNull UserHandle userHandle,
             @NonNull IcingSearchEngineOptions options) {
+        this(manager, userHandle, options, /* useMigrationVm= */ false);
+    }
+
+    /** Creates an instance with a specified VM routing target. */
+    public IcingSearchEngine(
+            @NonNull IsolatedStorageServiceManager manager,
+            @NonNull UserHandle userHandle,
+            @NonNull IcingSearchEngineOptions options,
+            boolean useMigrationVm) {
         Log.d(TAG, "constructing");
         mManager = Objects.requireNonNull(manager);
         mUserHandle = Objects.requireNonNull(userHandle);
         mOptions = Objects.requireNonNull(options);
+        mUseMigrationVm = useMigrationVm;
         mManager.setIcingSearchEngineOptions(userHandle, options);
+    }
+
+    private Future<IIcingSearchEngine> getIcingInstanceAsync() {
+        if (mUseMigrationVm) {
+            return mManager.getOrCreateMigrationVmIcingInstanceAsync(mUserHandle);
+        }
+        return mManager.getOrCreateActiveVmIcingInstanceAsync(mUserHandle);
     }
 
     @Override
@@ -121,10 +147,11 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
     @Override
     public InitializeResultProto initialize() {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .initialize(mOptions.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -135,10 +162,15 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                InitializeResultProto.getDefaultInstance(),
-                status -> InitializeResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        InitializeResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        InitializeResultProto.newBuilder(),
+                        status ->
+                                InitializeResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
@@ -154,10 +186,11 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         byte[] input = schema.toByteArray();
 
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .setSchema(input, ignoreErrorsAndDeleteDocuments);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -178,10 +211,15 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                SetSchemaResultProto.getDefaultInstance(),
-                status -> SetSchemaResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        SetSchemaResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        SetSchemaResultProto.newBuilder(),
+                        status ->
+                                SetSchemaResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     /**
@@ -195,10 +233,11 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         byte[] inputRequest = setSchemaRequest.toByteArray();
 
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .setSchemaWithRequestProto(inputRequest);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -218,20 +257,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                SetSchemaResultProto.getDefaultInstance(),
-                status -> SetSchemaResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        SetSchemaResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        SetSchemaResultProto.newBuilder(),
+                        status ->
+                                SetSchemaResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public GetSchemaResultProto getSchema() {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getSchema();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -242,20 +287,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                GetSchemaResultProto.getDefaultInstance(),
-                status -> GetSchemaResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        GetSchemaResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        GetSchemaResultProto.newBuilder(),
+                        status ->
+                                GetSchemaResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public GetSchemaResultProto getSchemaForDatabase(@NonNull String database) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getSchemaForDatabase(database);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -266,20 +317,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                GetSchemaResultProto.getDefaultInstance(),
-                status -> GetSchemaResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        GetSchemaResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        GetSchemaResultProto.newBuilder(),
+                        status ->
+                                GetSchemaResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public GetSchemaTypeResultProto getSchemaType(@NonNull String schemaType) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getSchemaType(schemaType);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -294,10 +351,15 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                GetSchemaTypeResultProto.getDefaultInstance(),
-                status -> GetSchemaTypeResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        GetSchemaTypeResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        GetSchemaTypeResultProto.newBuilder(),
+                        status ->
+                                GetSchemaTypeResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
@@ -306,10 +368,11 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         byte[] input = document.toByteArray();
 
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .put(input);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -325,10 +388,15 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                PutResultProto.getDefaultInstance(),
-                status -> PutResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        PutResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        PutResultProto.newBuilder(),
+                        status ->
+                                PutResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
@@ -337,10 +405,11 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         byte[] input = putDocumentRequest.toByteArray();
 
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .batchPut(input);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -364,14 +433,16 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                BatchPutResultProto.getDefaultInstance(),
-                status ->
-                        BatchPutResultProto.newBuilder()
-                                // TODO(b/401245113) set status when the change is available.
-                                .setStatus(status)
-                                .build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        BatchPutResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        BatchPutResultProto.newBuilder(),
+                        status ->
+                                BatchPutResultProto.newBuilder()
+                                        // TODO(b/401245113) set status when the change is available
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
@@ -381,6 +452,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             @NonNull String uri,
             @NonNull GetResultSpecProto getResultSpec) {
         byte[] resultData;
+        long getVmStartTimestampMillis;
         try {
             mManager.signalActivityStarts();
             if (getResultSpec.getNumTotalDocumentBytesToReturn()
@@ -397,8 +469,9 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                                                 .DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_ISOLATED_STORAGE)
                                 .build();
             }
+            getVmStartTimestampMillis = System.currentTimeMillis();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .get(namespace, uri, getResultSpec.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -409,10 +482,15 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                GetResultProto.getDefaultInstance(),
-                status -> GetResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        GetResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        GetResultProto.newBuilder(),
+                        status ->
+                                GetResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
@@ -422,6 +500,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         // Used to rewrite the response from the 1st call if limit is reached.
         BatchGetResultProto.Builder responseBuilderIfLimitReached = null;
 
+        int getVmLatencyMillis = 0;
         try {
             mManager.signalActivityStarts();
             // TODO(b/401245769) this could be set directly in the caller so we don't need to do
@@ -449,21 +528,25 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                 // requestBuilder is reused for all the batchGet so we need to clear ids here.
                 requestBuilder.clearIds();
 
+                long getVmStartTimestampMillis = System.currentTimeMillis();
                 byte[] resultData =
-                        mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                        getIcingInstanceAsync()
                                 .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                                 .batchGet(getResultSpec.toByteArray());
-                BatchGetResultProto response = getResponseProtoFromRawData(
+
+                getVmLatencyMillis +=
+                        (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+                BatchGetResultProto.Builder response = getResponseProtoBuilderFromRawData(
                         resultData,
-                        BatchGetResultProto.getDefaultInstance(),
+                        BatchGetResultProto.newBuilder(),
                         status ->
                                 BatchGetResultProto.newBuilder()
-                                        .setStatus(status)
-                                        .build());
+                                        .setStatus(status));
+                response.setGetVmLatencyMs(getVmLatencyMillis);
                 List<GetResultProto> getResultProtoList = response.getGetResultProtosList();
 
                 if (responseForTheFirstCall == null) {
-                    responseForTheFirstCall = response;
+                    responseForTheFirstCall = response.build();
                 }
 
                 // This flag is set when we see the first ABORTED to indicate for the current
@@ -509,10 +592,14 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                 // than the limit set. In this case, we should just exit.
             } while (curIndex < numIdsRequested && prevIndex < curIndex);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
-            return BatchGetResultProto.newBuilder().setStatus(futureGetFailureStatus(e)).build();
+            return BatchGetResultProto.newBuilder()
+                    .setStatus(futureGetFailureStatus(e))
+                    .setGetVmLatencyMs(getVmLatencyMillis)
+                    .build();
         } catch (RemoteException e) {
             return BatchGetResultProto.newBuilder()
                     .setStatus(remoteExceptionStatus(e))
+                    .setGetVmLatencyMs(getVmLatencyMillis)
                     .build();
         } finally {
             mManager.signalActivityEnds();
@@ -522,17 +609,18 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             // We didn't reach the limit.
             return responseForTheFirstCall;
         }
-        return responseBuilderIfLimitReached.build();
+        return responseBuilderIfLimitReached.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public ReportUsageResultProto reportUsage(@NonNull UsageReport usageReport) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .reportUsage(usageReport.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -543,20 +631,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                ReportUsageResultProto.getDefaultInstance(),
-                status -> ReportUsageResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        ReportUsageResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        ReportUsageResultProto.newBuilder(),
+                        status ->
+                                ReportUsageResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public GetAllNamespacesResultProto getAllNamespaces() {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getAllNamespaces();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -571,10 +665,15 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                GetAllNamespacesResultProto.getDefaultInstance(),
-                status -> GetAllNamespacesResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        GetAllNamespacesResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        GetAllNamespacesResultProto.newBuilder(),
+                        status ->
+                                GetAllNamespacesResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
@@ -584,6 +683,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             @NonNull ScoringSpecProto scoringSpec,
             @NonNull ResultSpecProto resultSpec) {
         byte[] resultData;
+        long getVmStartTimestampMillis;
         try {
             mManager.signalActivityStarts();
             if (resultSpec.getNumTotalBytesPerPageThreshold()
@@ -600,8 +700,10 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                                                 .DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_ISOLATED_STORAGE)
                                 .build();
             }
+
+            getVmStartTimestampMillis = System.currentTimeMillis();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .search(
                                     searchSpec.toByteArray(),
@@ -620,20 +722,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                SearchResultProto.getDefaultInstance(),
-                status -> SearchResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        SearchResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        SearchResultProto.newBuilder(),
+                        status ->
+                                SearchResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public SearchResultProto getNextPage(long nextPageToken) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getNextPage(nextPageToken);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -648,10 +756,15 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                SearchResultProto.getDefaultInstance(),
-                status -> SearchResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        SearchResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        SearchResultProto.newBuilder(),
+                        status ->
+                                SearchResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
@@ -660,10 +773,11 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         byte[] inputRequest = getNextPageRequest.toByteArray();
 
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getNextPageWithRequestProto(inputRequest);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -679,17 +793,22 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                SearchResultProto.getDefaultInstance(),
-                status -> SearchResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        SearchResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        SearchResultProto.newBuilder(),
+                        status ->
+                                SearchResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @Override
     public void invalidateNextPageToken(long nextPageToken) {
         try {
             mManager.signalActivityStarts();
-            mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+            getIcingInstanceAsync()
                     .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                     .invalidateNextPageToken(nextPageToken);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -703,12 +822,89 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
 
     @NonNull
     @Override
-    public BlobProto openWriteBlob(@NonNull PropertyProto.BlobHandleProto blobHandle) {
+    public HandleExpiredDocumentsResultProto handleExpiredDocuments() {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
+                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                            .handleExpiredDocuments();
+        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            return HandleExpiredDocumentsResultProto.newBuilder()
+                    .setStatus(futureGetFailureStatus(e))
+                    .build();
+        } catch (OutOfMemoryError e) {
+            Log.w(TAG, "Got out of memory in handleExpiredDocuments");
+            logFreeMemoryInfo(e);
+
+            return HandleExpiredDocumentsResultProto.newBuilder()
+                    .setStatus(oomExceptionStatus(e))
+                    .build();
+        } catch (RemoteException e) {
+            return HandleExpiredDocumentsResultProto.newBuilder()
+                    .setStatus(remoteExceptionStatus(e))
+                    .build();
+        } finally {
+            mManager.signalActivityEnds();
+        }
+
+        HandleExpiredDocumentsResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        HandleExpiredDocumentsResultProto.newBuilder(),
+                        status -> HandleExpiredDocumentsResultProto.newBuilder().setStatus(status));
+        return builder.build();
+    }
+
+    @NonNull
+    @Override
+    public MaintainAnnIndexResultProto maintainAnnIndex(@NonNull MaintainAnnIndexOptions options) {
+        byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
+        try {
+            mManager.signalActivityStarts();
+            resultData =
+                    getIcingInstanceAsync()
+                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                            .maintainAnnIndex(options.toByteArray());
+        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            return MaintainAnnIndexResultProto.newBuilder()
+                    .setStatus(futureGetFailureStatus(e))
+                    .build();
+        } catch (OutOfMemoryError e) {
+            Log.w(TAG, "Got out of memory in maintainAnnIndex");
+            logFreeMemoryInfo(e);
+
+            return MaintainAnnIndexResultProto.newBuilder()
+                    .setStatus(oomExceptionStatus(e))
+                    .build();
+        } catch (RemoteException e) {
+            return MaintainAnnIndexResultProto.newBuilder()
+                    .setStatus(remoteExceptionStatus(e))
+                    .build();
+        } finally {
+            mManager.signalActivityEnds();
+        }
+
+        MaintainAnnIndexResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        MaintainAnnIndexResultProto.newBuilder(),
+                        status -> MaintainAnnIndexResultProto.newBuilder().setStatus(status));
+        return builder.build();
+    }
+
+    @NonNull
+    @Override
+    public BlobProto openWriteBlob(@NonNull PropertyProto.BlobHandleProto blobHandle) {
+        byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
+        try {
+            mManager.signalActivityStarts();
+            resultData =
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .openWriteBlob(blobHandle.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -719,20 +915,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                BlobProto.getDefaultInstance(),
-                status -> BlobProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        BlobProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        BlobProto.newBuilder(),
+                        status ->
+                                BlobProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public BlobProto removeBlob(@NonNull PropertyProto.BlobHandleProto blobHandle) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .removeBlob(blobHandle.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -743,20 +945,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                BlobProto.getDefaultInstance(),
-                status -> BlobProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        BlobProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        BlobProto.newBuilder(),
+                        status ->
+                                BlobProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public BlobProto openReadBlob(@NonNull PropertyProto.BlobHandleProto blobHandle) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .openReadBlob(blobHandle.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -767,20 +975,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                BlobProto.getDefaultInstance(),
-                status -> BlobProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        BlobProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        BlobProto.newBuilder(),
+                        status ->
+                                BlobProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public BlobProto commitBlob(@NonNull PropertyProto.BlobHandleProto blobHandle) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .commitBlob(blobHandle.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -791,20 +1005,133 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                BlobProto.getDefaultInstance(),
-                status -> BlobProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        BlobProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        BlobProto.newBuilder(),
+                        status ->
+                                BlobProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
+    }
+
+    @NonNull
+    @Override
+    public BlobProto getAllBlobInfos() {
+        byte[] resultData;
+        long getVmStartTimestampMillis = 0;
+        long getVmEndTimestampMillis = 0;
+        try {
+            mManager.signalActivityStarts();
+            getVmStartTimestampMillis = SystemClock.elapsedRealtime();
+            IIcingSearchEngine icingInstance =
+                    getIcingInstanceAsync()
+                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+            resultData = icingInstance.getAllBlobInfos();
+        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            return BlobProto.newBuilder().setStatus(futureGetFailureStatus(e)).build();
+        } catch (RemoteException e) {
+            return BlobProto.newBuilder().setStatus(remoteExceptionStatus(e)).build();
+        } finally {
+            mManager.signalActivityEnds();
+        }
+
+        int getVmLatencyMillis = (int) (getVmEndTimestampMillis - getVmStartTimestampMillis);
+        BlobProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        BlobProto.newBuilder(),
+                        status ->
+                                BlobProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
+    }
+
+    @NonNull
+    @Override
+    public BlobProto putBlobInfos(BlobProto blobProto) {
+        byte[] resultData = null;
+        long getVmStartTimestampMillis = 0;
+        long getVmEndTimestampMillis = 0;
+        try {
+            mManager.signalActivityStarts();
+            getVmStartTimestampMillis = SystemClock.elapsedRealtime();
+            IIcingSearchEngine icingInstance =
+                    getIcingInstanceAsync()
+                            .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            getVmEndTimestampMillis = SystemClock.elapsedRealtime();
+            if (blobProto.getSerializedSize()
+                    <= ServiceAppSearchConfig.DEFAULT_LIMIT_CONFIG_MAX_DOCUMENT_SIZE_BYTES) {
+                resultData = icingInstance.putBlobInfos(blobProto.toByteArray());
+            } else {
+                // The blobProto is too large, we need to break it into smaller chunks.
+                BlobProto.Builder currentChunkBuilder =
+                        BlobProto.newBuilder()
+                                .setStatus(blobProto.getStatus())
+                                .setFileDescriptor(blobProto.getFileDescriptor())
+                                .setFileName(blobProto.getFileName())
+                                .setGetVmLatencyMs(blobProto.getGetVmLatencyMs());
+
+                int initialChunkSize = currentChunkBuilder.build().getSerializedSize();
+                int currentChunkSize = initialChunkSize;
+                for (BlobInfoProto blobInfoProto : blobProto.getBlobInfoProtosList()) {
+                    int currentBlobInfoSize = blobInfoProto.getSerializedSize();
+                    currentChunkSize += currentBlobInfoSize;
+                    if (currentChunkSize
+                            > ServiceAppSearchConfig.DEFAULT_LIMIT_CONFIG_MAX_DOCUMENT_SIZE_BYTES) {
+                        BlobProto chunkToSend = currentChunkBuilder.build();
+                        if (chunkToSend.getBlobInfoProtosCount() > 0) {
+                            resultData = icingInstance.putBlobInfos(chunkToSend.toByteArray());
+                        }
+
+                        // Start a new chunk with the proto that was too large for the previous one.
+                        currentChunkBuilder =
+                                BlobProto.newBuilder()
+                                        .setStatus(blobProto.getStatus())
+                                        .setFileDescriptor(blobProto.getFileDescriptor())
+                                        .setFileName(blobProto.getFileName())
+                                        .setGetVmLatencyMs(blobProto.getGetVmLatencyMs());
+                        currentChunkSize = initialChunkSize + currentBlobInfoSize;
+                    }
+
+                    currentChunkBuilder.addBlobInfoProtos(blobInfoProto);
+                }
+
+                BlobProto lastChunk = currentChunkBuilder.build();
+                if (lastChunk.getBlobInfoProtosCount() > 0) {
+                    resultData = icingInstance.putBlobInfos(lastChunk.toByteArray());
+                }
+            }
+        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            return BlobProto.newBuilder().setStatus(futureGetFailureStatus(e)).build();
+        } catch (RemoteException e) {
+            return BlobProto.newBuilder().setStatus(remoteExceptionStatus(e)).build();
+        } finally {
+            mManager.signalActivityEnds();
+        }
+
+        int getVmLatencyMillis = (int) (getVmEndTimestampMillis - getVmStartTimestampMillis);
+        BlobProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        BlobProto.newBuilder(),
+                        status ->
+                                BlobProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public DeleteResultProto delete(@NonNull String namespace, @NonNull String uri) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .deleteDoc(namespace, uri);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -815,20 +1142,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                DeleteResultProto.getDefaultInstance(),
-                status -> DeleteResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        DeleteResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        DeleteResultProto.newBuilder(),
+                        status ->
+                                DeleteResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public SuggestionResponse searchSuggestions(@NonNull SuggestionSpecProto suggestionSpec) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .searchSuggestions(suggestionSpec.toByteArray());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -839,20 +1172,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                SuggestionResponse.getDefaultInstance(),
-                status -> SuggestionResponse.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        SuggestionResponse.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        SuggestionResponse.newBuilder(),
+                        status ->
+                                SuggestionResponse.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public DeleteByNamespaceResultProto deleteByNamespace(@NonNull String namespace) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .deleteByNamespace(namespace);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -867,20 +1206,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                DeleteByNamespaceResultProto.getDefaultInstance(),
-                status -> DeleteByNamespaceResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        DeleteByNamespaceResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        DeleteByNamespaceResultProto.newBuilder(),
+                        status ->
+                                DeleteByNamespaceResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public DeleteBySchemaTypeResultProto deleteBySchemaType(@NonNull String schemaType) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .deleteBySchemaType(schemaType);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -895,20 +1240,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                DeleteBySchemaTypeResultProto.getDefaultInstance(),
-                status -> DeleteBySchemaTypeResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        DeleteBySchemaTypeResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        DeleteBySchemaTypeResultProto.newBuilder(),
+                        status ->
+                                DeleteBySchemaTypeResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public DeleteByQueryResultProto deleteByQuery(@NonNull SearchSpecProto searchSpec) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .deleteByQuery(
                                     searchSpec.toByteArray(),
@@ -929,10 +1280,15 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                DeleteByQueryResultProto.getDefaultInstance(),
-                status -> DeleteByQueryResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        DeleteByQueryResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        DeleteByQueryResultProto.newBuilder(),
+                        status ->
+                                DeleteByQueryResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
@@ -940,10 +1296,11 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
     public DeleteByQueryResultProto deleteByQuery(
             @NonNull SearchSpecProto searchSpec, boolean returnDeletedDocumentInfo) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .deleteByQuery(searchSpec.toByteArray(), returnDeletedDocumentInfo);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -962,20 +1319,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                DeleteByQueryResultProto.getDefaultInstance(),
-                status -> DeleteByQueryResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        DeleteByQueryResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        DeleteByQueryResultProto.newBuilder(),
+                        status ->
+                                DeleteByQueryResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public PersistToDiskResultProto persistToDisk(@NonNull PersistType.Code persistTypeCode) {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .persistToDisk(persistTypeCode.getNumber());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -990,20 +1353,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                PersistToDiskResultProto.getDefaultInstance(),
-                status -> PersistToDiskResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        PersistToDiskResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        PersistToDiskResultProto.newBuilder(),
+                        status ->
+                                PersistToDiskResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public OptimizeResultProto optimize() {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .optimize();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1014,20 +1383,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                OptimizeResultProto.getDefaultInstance(),
-                status -> OptimizeResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        OptimizeResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        OptimizeResultProto.newBuilder(),
+                        status ->
+                                OptimizeResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public GetOptimizeInfoResultProto getOptimizeInfo() {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getOptimizeInfo();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1042,20 +1417,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                GetOptimizeInfoResultProto.getDefaultInstance(),
-                status -> GetOptimizeInfoResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        GetOptimizeInfoResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        GetOptimizeInfoResultProto.newBuilder(),
+                        status ->
+                                GetOptimizeInfoResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public StorageInfoResultProto getStorageInfo() {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getStorageInfo();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1066,10 +1447,15 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                StorageInfoResultProto.getDefaultInstance(),
-                status -> StorageInfoResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        StorageInfoResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        StorageInfoResultProto.newBuilder(),
+                        status ->
+                                StorageInfoResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
@@ -1079,7 +1465,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getDebugInfo(verbosity.getNumber());
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1090,20 +1476,23 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                DebugInfoResultProto.getDefaultInstance(),
-                status -> DebugInfoResultProto.newBuilder().setStatus(status).build());
+        DebugInfoResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        DebugInfoResultProto.newBuilder(),
+                        status -> DebugInfoResultProto.newBuilder().setStatus(status));
+        return builder.build();
     }
 
     @NonNull
     @Override
     public ResetResultProto reset() {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .reset();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1114,20 +1503,26 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
-        return getResponseProtoFromRawData(
-                resultData,
-                ResetResultProto.getDefaultInstance(),
-                status -> ResetResultProto.newBuilder().setStatus(status).build());
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
+        ResetResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        ResetResultProto.newBuilder(),
+                        status ->
+                                ResetResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
     @NonNull
     @Override
     public ResetResultProto clearAndDestroy() {
         byte[] resultData;
+        long getVmStartTimestampMillis = System.currentTimeMillis();
         try {
             mManager.signalActivityStarts();
             resultData =
-                    mManager.getOrCreateVmIcingInstanceAsync(mUserHandle)
+                    getIcingInstanceAsync()
                             .get(GET_VM_ICING_INSTANCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .clearAndDestroy();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -1138,28 +1533,33 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
             mManager.signalActivityEnds();
         }
 
+        int getVmLatencyMillis = (int) (System.currentTimeMillis() - getVmStartTimestampMillis);
         mManager.removeUserInstance(mUserHandle);
-
-        return getResponseProtoFromRawData(
-                resultData,
-                ResetResultProto.getDefaultInstance(),
-                status -> ResetResultProto.newBuilder().setStatus(status).build());
+        ResetResultProto.Builder builder =
+                getResponseProtoBuilderFromRawData(
+                        resultData,
+                        ResetResultProto.newBuilder(),
+                        status ->
+                                ResetResultProto.newBuilder()
+                                        .setStatus(status));
+        return builder.setGetVmLatencyMs(getVmLatencyMillis).build();
     }
 
-    private static @NonNull <M extends MessageLite> M getResponseProtoFromRawData(
+    private static @NonNull <B extends MessageLite.Builder> B getResponseProtoBuilderFromRawData(
             @Nullable byte[] result,
-            @NonNull M defaultInstance,
-            @NonNull Function<StatusProto, M> createResponseWithStatus) {
-        M resultProto = defaultInstance;
-        if (result == null) return resultProto;
+            @NonNull B builder,
+            @NonNull Function<StatusProto, B> createResponseWithStatus) {
+        if (result == null) {
+            return builder;
+        }
 
         try {
-            resultProto = parseData(resultProto, result);
+            builder.mergeFrom(result);
         } catch (InvalidProtocolBufferException e) {
             return createResponseWithStatus.apply(protoParseFailureStatus(e));
         }
 
-        return resultProto;
+        return builder;
     }
 
     private static @NonNull <M extends MessageLite> M parseData(
@@ -1246,16 +1646,18 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                             .get(GET_VM_ISOLATED_STORAGE_SERVICE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                             .getAvailableMemory();
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
-            Log.wtf(TAG, "Unable to get vm isolated storage service", e);
+            LogUtil.criticalError(TAG, "Unable to get vm isolated storage service", e);
         } catch (RemoteException e) {
-            Log.wtf(TAG, "Unable to get vm isolated storage free memory size", e);
+            LogUtil.criticalError(TAG, "Unable to get vm isolated storage free memory size", e);
         } catch (OutOfMemoryError e) {
-            Log.wtf(TAG, "Unable to get vm isolated storage free memory size due to OOM error", e);
+            LogUtil.criticalError(
+                    TAG, "Unable to get vm isolated storage free memory size due to OOM error", e);
         } catch (Error e) {
-            Log.wtf(TAG, "Unable to get vm isolated storage free memory size due to error", e);
+            LogUtil.criticalError(
+                    TAG, "Unable to get vm isolated storage free memory size due to error", e);
         }
 
-        Log.wtf(
+        LogUtil.criticalError(
                 TAG,
                 "Android device free memory (from /proc/meminfo): "
                         + deviceFreeMemoryKb
@@ -1263,6 +1665,7 @@ public final class IcingSearchEngine implements IcingSearchEngineInterface {
                         + jvmFreeMemoryKb
                         + " KB, VM isolated storage free memory: "
                         + vmIsolatedStorageFreeMemoryKb
-                        + " KB.", oomError);
+                        + " KB.",
+                oomError);
     }
 }

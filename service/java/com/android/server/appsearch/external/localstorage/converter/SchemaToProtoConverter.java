@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.converter;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchSchema;
 import android.util.Log;
 
@@ -30,15 +31,16 @@ import com.google.android.icing.proto.StringIndexingConfig;
 import com.google.android.icing.proto.TermMatchType;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Translates an {@link AppSearchSchema} into a {@link SchemaTypeConfigProto}.
- *
- * @hide
  */
+@Hide
 public final class SchemaToProtoConverter {
     private static final String TAG = "AppSearchSchemaToProtoC";
 
@@ -51,7 +53,9 @@ public final class SchemaToProtoConverter {
     // TODO(b/284356266): Consider handling addition of schema name prefixes in this function.
 
     public static @NonNull SchemaTypeConfigProto toSchemaTypeConfigProto(
-            @NonNull AppSearchSchema schema, int version) {
+            @NonNull AppSearchSchema schema,
+            @Nullable Set<String> accountPropertyPaths,
+            int version) {
         Objects.requireNonNull(schema);
         SchemaTypeConfigProto.Builder protoBuilder =
                 SchemaTypeConfigProto.newBuilder()
@@ -64,6 +68,9 @@ public final class SchemaToProtoConverter {
             protoBuilder.addProperties(propertyProto);
         }
         protoBuilder.addAllParentTypes(schema.getParentTypes());
+        if (accountPropertyPaths != null) {
+            protoBuilder.addAllAccountProperties(accountPropertyPaths);
+        }
         return protoBuilder.build();
     }
 
@@ -455,6 +462,9 @@ public final class SchemaToProtoConverter {
                 return EmbeddingIndexingConfig.EmbeddingIndexingType.Code.UNKNOWN;
             case AppSearchSchema.EmbeddingPropertyConfig.INDEXING_TYPE_SIMILARITY:
                 return EmbeddingIndexingConfig.EmbeddingIndexingType.Code.LINEAR_SEARCH;
+            case AppSearchSchema.EmbeddingPropertyConfig.INDEXING_TYPE_APPROXIMATE_NEAREST_NEIGHBOR:
+                return EmbeddingIndexingConfig.EmbeddingIndexingType.Code
+                        .APPROXIMATE_NEAREST_NEIGHBOR;
             default:
                 throw new IllegalArgumentException("Invalid indexingType: " + indexingType);
         }
@@ -468,6 +478,9 @@ public final class SchemaToProtoConverter {
                 return AppSearchSchema.EmbeddingPropertyConfig.INDEXING_TYPE_NONE;
             case LINEAR_SEARCH:
                 return AppSearchSchema.EmbeddingPropertyConfig.INDEXING_TYPE_SIMILARITY;
+            case APPROXIMATE_NEAREST_NEIGHBOR:
+                return AppSearchSchema.EmbeddingPropertyConfig
+                        .INDEXING_TYPE_APPROXIMATE_NEAREST_NEIGHBOR;
         }
         // Avoid crashing in the 'read' path; we should try to interpret the document to the
         // extent possible.

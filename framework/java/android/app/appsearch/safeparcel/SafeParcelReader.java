@@ -16,6 +16,7 @@
 
 package android.app.appsearch.safeparcel;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.PendingIntent;
@@ -35,9 +36,8 @@ import java.util.List;
 
 /**
  * Functions to read in a safe parcel.
- *
- * @hide
  */
+@Hide
 // Include the SafeParcel source code directly in AppSearch until it gets officially open-sourced.
 public class SafeParcelReader {
     /** class to parse the exception. */

@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.RemoveByDocumentIdRequest;
@@ -33,9 +34,8 @@ import java.util.Objects;
  * Class holds detailed stats for {@link
  * android.app.appsearch.AppSearchSession#removeAsync(RemoveByDocumentIdRequest)} and {@link
  * android.app.appsearch.AppSearchSession#removeAsync(String, SearchSpec)}
- *
- * @hide
  */
+@Hide
 public final class RemoveStats extends BaseStats {
     /** Types of stats available for remove API. */
     @IntDef(
@@ -175,6 +175,42 @@ public final class RemoveStats extends BaseStats {
     /** Returns the time used to delete each document */
     public int getDocumentRemovalLatencyMillis() {
         return mDocumentRemovalLatencyMillis;
+    }
+
+    @NonNull
+    @Override
+    public String toString() {
+        return String.format(
+                "RemoveStats {\n"
+                        + "  packageName=%s,\n"
+                        + "  database=%s,\n"
+                        + "  statusCode=%d,\n"
+                        + "  totalLatencyMillis=%d,\n"
+                        + "  nativeLatencyMillis=%d,\n"
+                        + "  nativeDeleteType=%d,\n"
+                        + "  nativeNumDocumentsDeleted=%d,\n"
+                        + "  queryLength=%d,\n"
+                        + "  numTerms=%d,\n"
+                        + "  numNamespacesFiltered=%d,\n"
+                        + "  numSchemaTypesFiltered=%d,\n"
+                        + "  parseQueryLatencyMillis=%d,\n"
+                        + "  documentRemovalLatencyMillis=%d,\n"
+                        // Include BaseStats fields
+                        + super.toString()
+                        + "}",
+                mPackageName,
+                mDatabase,
+                mStatusCode,
+                mTotalLatencyMillis,
+                mNativeLatencyMillis,
+                mNativeDeleteType,
+                mNativeNumDocumentsDeleted,
+                mQueryLength,
+                mNumTerms,
+                mNumNamespacesFiltered,
+                mNumSchemaTypesFiltered,
+                mParseQueryLatencyMillis,
+                mDocumentRemovalLatencyMillis);
     }
 
     /** Builder for {@link RemoveStats}. */

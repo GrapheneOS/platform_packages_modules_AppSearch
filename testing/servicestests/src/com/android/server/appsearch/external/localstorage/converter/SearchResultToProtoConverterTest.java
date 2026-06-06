@@ -25,6 +25,7 @@ import static org.junit.Assert.assertThrows;
 import android.app.appsearch.SearchResult;
 import android.app.appsearch.SearchResultPage;
 import android.app.appsearch.exceptions.AppSearchException;
+import android.util.ArraySet;
 
 import com.android.appsearch.flags.Flags;
 import com.android.server.appsearch.external.localstorage.AppSearchConfigImpl;
@@ -42,6 +43,7 @@ import com.google.common.collect.ImmutableMap;
 import org.junit.Test;
 
 import java.util.Map;
+import java.util.Set;
 
 public class SearchResultToProtoConverterTest {
     @Test
@@ -111,9 +113,11 @@ public class SearchResultToProtoConverterTest {
 
         removePrefixesFromDocument(documentProtoBuilder);
         removePrefixesFromDocument(joinedDocProtoBuilder);
+        Set<String> resultSchemas = new ArraySet<>();
         SearchResultPage searchResultPage =
                 SearchResultToProtoConverter.toSearchResultPage(
-                        searchResultProto, schemaCache, config);
+                        searchResultProto, schemaCache, config, resultSchemas);
+        assertThat(resultSchemas).containsExactly("schema");
         assertThat(searchResultPage.getResults()).hasSize(1);
         SearchResult result = searchResultPage.getResults().get(0);
         assertThat(result.getPackageName()).isEqualTo("com.package.foo");
@@ -195,7 +199,8 @@ public class SearchResultToProtoConverterTest {
                                         new SchemaCache(schemaMap),
                                         new AppSearchConfigImpl(
                                                 new UnlimitedLimitConfig(),
-                                                new LocalStorageIcingOptionsConfig())));
+                                                new LocalStorageIcingOptionsConfig()),
+                                        /* resultsPrefixedSchemasOut= */ new ArraySet<>()));
         assertThat(e.getMessage())
                 .isEqualTo("Nesting joined results within joined results not allowed.");
     }

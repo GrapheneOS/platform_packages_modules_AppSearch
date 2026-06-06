@@ -19,6 +19,9 @@ package com.android.server.appsearch;
 import static android.text.format.DateUtils.DAY_IN_MILLIS;
 import static android.text.format.DateUtils.MINUTE_IN_MILLIS;
 
+import android.annotation.Hide;
+import android.os.Build;
+
 import com.android.appsearch.flags.Flags;
 import com.android.server.appsearch.external.localstorage.AppSearchConfig;
 import com.android.server.appsearch.isolated_storage_service.IsolatedStorageServiceManager;
@@ -38,9 +41,8 @@ import java.util.concurrent.TimeUnit;
  * directly instead.
  *
  * <p>Implementations of this interface must be thread-safe.
- *
- * @hide
  */
+@Hide
 public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     /**
      * Default min time interval between samples in millis if there is no value set for {@link
@@ -60,6 +62,8 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
      */
     int TRUNKFOODER_SAMPLING_INTERVAL = 4;
 
+    long DEFAULT_MAX_BYTES_OPTIMIZE_THRESHOLD = 512 * 1024 * 1024; // 512 MiB
+    long DEFAULT_MAX_DOC_COUNT_OPTIMIZE_THRESHOLD = 500_000; // 500k docs
     int DEFAULT_LIMIT_CONFIG_MAX_DOCUMENT_SIZE_BYTES = 512 * 1024; // 512KiB
     int DEFAULT_LIMIT_CONFIG_PER_PACKAGE_DOCUMENT_COUNT_LIMIT = 80_000;
     int DEFAULT_LIMIT_CONFIG_DOCUMENT_COUNT_LIMIT_START_THRESHOLD = 2_000_000;
@@ -83,6 +87,8 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
      */
     float DEFAULT_RATE_LIMIT_TASK_QUEUE_PER_PACKAGE_CAPACITY_PERCENTAGE = 1;
 
+    boolean DEFAULT_BUILD_PROPERTY_EXISTENCE_METADATA_HITS = false;
+
     /**
      * This defines API costs used for AppSearch's task queue rate limit.
      *
@@ -97,6 +103,10 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     boolean DEFAULT_ICING_CONFIG_USE_READ_ONLY_SEARCH = true;
     boolean DEFAULT_USE_FIXED_EXECUTOR_SERVICE = false;
     long DEFAULT_APP_FUNCTION_CALL_TIMEOUT_MILLIS = 30_000;
+    long DEFAULT_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS = TimeUnit.HOURS.toMillis(24);
+    // See b/518820594 for analysis and tuning details of these backoff parameters.
+    long DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER = 10L;
+    int DEFAULT_USER_INSTANCE_CREATION_BACKOFF_BASE = 5;
 
     /** This flag value is true by default because the flag is intended as a kill-switch. */
     boolean DEFAULT_SHOULD_RETRIEVE_PARENT_INFO = true;
@@ -204,6 +214,28 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
      */
     int getCachedMinTimeOptimizeThresholdMs();
 
+    /** Returns the delay in millisecond to schedule checkForOptimize. */
+    long getCachedCheckOptimizeDelayMillis();
+
+    /** Returns the delay in millisecond to schedule maintainAnnIndex. */
+    long getCachedMaintainAnnIndexDelayMillis();
+
+    /**
+     * Returns the cached max optimize byte size threshold.
+     *
+     * <p>An AppSearch Optimize job will be FORCED if the estimated number of reclaimable bytes from
+     * deleted and expired documents exceeds this threshold.
+     */
+    long getCachedMaxBytesOptimizeThreshold();
+
+    /**
+     * Returns the cached max optimize document count threshold.
+     *
+     * <p>An AppSearch Optimize job will be FORCED if the number of expired/deleted documents
+     * exceeds this threshold.
+     */
+    long getCachedMaxDocCountOptimizeThreshold();
+
     /**
      * Returns the maximum number of last API calls' statistics that can be included in the tracking
      * queue.
@@ -232,12 +264,33 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
         return DEFAULT_SAMPLING_INTERVAL;
     }
 
+    /** Returns the sampling rate for isolated storage data migration stats logging. */
+    default int getIsolatedStorageDataMigrationSamplingRate() {
+        // Always log the data migration stats, as it only happens once per reboot.
+        return 1;
+    }
+
     /**
      * Returns the maximum allowed duration for an app function call in milliseconds.
      *
      * @see android.app.appsearch.functions.AppFunctionManager#executeAppFunction
      */
     long getAppFunctionCallTimeoutMillis();
+
+    /** Returns the maximum backoff time for user instance creation in milliseconds. */
+    default long getUserInstanceCreationMaxBackoffMillis() {
+        return DEFAULT_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS;
+    }
+
+    /** Returns the backoff multiplier for user instance creation. */
+    default long getUserInstanceCreationBackoffMultiplier() {
+        return DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER;
+    }
+
+    /** Returns the backoff base for user instance creation. */
+    default int getUserInstanceCreationBackoffBase() {
+        return DEFAULT_USER_INSTANCE_CREATION_BACKOFF_BASE;
+    }
 
     /**
      * Returns the time interval to schedule a full persist to disk back ground job in milliseconds.
@@ -265,6 +318,10 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     /** Returns whether or not we need to clean up old CE VMs */
     default boolean getIsolatedStorageDeleteCeVms() {
         return IsolatedStorageServiceManager.DEFAULT_ISOLATED_STORAGE_DELETE_CE_VMS;
+    }
+
+    default boolean getAiSealStorageEnabled() {
+        return IsolatedStorageServiceManager.DEFAULT_AISEAL_STORAGE_ENABLED;
     }
 
     /**
@@ -299,11 +356,20 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
                 : DEFAULT_PERSIST_DELAY;
     }
 
+    /** Default check optimize delay time. */
+    default long defaultCheckOptimizeDelayMillis() {
+        // 5min delay
+        return TimeUnit.MINUTES.toMillis(5);
+    }
+
+    /** Default maintain ANN index delay time. */
+    default long defaultMaintainAnnIndexDelayMillis() {
+        return TimeUnit.MINUTES.toMillis(10);
+    }
+
     /** Default number of API call stats appsearch is tracking. */
     default int defaultApiCallStatsLimit() {
-        return Flags.enableApiCallStatsTracking()
-                ? DEFAULT_ENABLED_API_CALL_STATS_LIMIT
-                : DEFAULT_DISABLED_API_CALL_STATS_LIMIT;
+        return DEFAULT_ENABLED_API_CALL_STATS_LIMIT;
     }
 
     /** Default number of API call stats appsearch is tracking. */
@@ -311,6 +377,65 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
         return Flags.enableHigherSamplingForTrunkfooders()
                 ? TRUNKFOODER_SAMPLING_INTERVAL
                 : DEFAULT_SAMPLING_INTERVAL;
+    }
+
+    /** Returns whether to enable repeated fields for join API. */
+    default boolean enableRepeatedFieldJoins() {
+        // Currently, this feature is rollback incompatible to older AppSearch versions. Therefore,
+        // restrict this feature on C+ only.
+        // - AppSearch propagates this boolean value (with C+ SDK_INT check) to Icing in
+        //   IcingOptionsConfig.
+        // - Icing rejects a schema with repeated joinable fields if the feature is not enabled.
+        //   This ensures rollback compatibility.
+        //
+        // TODO(b/457496944): change Icing backup schema to cover repeated joinable fields and
+        //   modify SDK_INT check here if we decide to support this feature on T.
+        return Flags.enableRepeatedFieldJoins()
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN;
+    }
+
+    /** Returns whether or not we need to clean up old CE VMs */
+    default boolean getIsolatedStorageEnableUnfreezingMigration() {
+        return IsolatedStorageServiceManager.DEFAULT_ISOLATED_STORAGE_ENABLE_UNFREEZING_MIGRATION;
+    }
+
+    /** Returns whether or not we want to enable reverse migration back from VM to host. */
+    default boolean getIsolatedStorageEnableReverseMigration() {
+        return IsolatedStorageServiceManager.DEFAULT_ISOLATED_STORAGE_ENABLE_REVERSE_MIGRATION;
+    }
+
+    /**
+     * Returns whether enabling Icing background task scheduler or not.
+     *
+     * <p>Should always be false on AppSearch system service.
+     */
+    default boolean enableIcingBackgroundTaskScheduler() {
+        return false;
+    }
+
+    /**
+     * Returns the time threshold for an expired document to be purged.
+     *
+     * <ul>
+     *   <li>Since we schedule a task to purge expired documents according to the next expiration
+     *       time of the documents, it is possible that some documents expire within a small time
+     *       window and the task executes too frequently.
+     *   <li>Therefore, we use this flag to purge more documents that also expire in a short period
+     *       of time after the current time.
+     * </ul>
+     *
+     * <p>For example, if the value is 1000 ms and the current time is 10000 ms:
+     *
+     * <ul>
+     *   <li>All documents that are expired before 10000 ms will be purged, since they are already
+     *       expired.
+     *   <li>Additionally, we will also purge documents that expire in the next 1000 ms, i.e.
+     *       (10000, 11000] ms.
+     * </ul>
+     */
+    @Override
+    default long getExpiredDocumentPurgingThresholdMillis() {
+        return DEFAULT_EXPIRED_DOCUMENT_PURGING_THRESHOLD_MILLIS;
     }
 
     /**

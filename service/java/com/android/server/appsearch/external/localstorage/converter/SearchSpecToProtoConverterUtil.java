@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.converter;
 
+import android.annotation.Hide;
 import android.util.ArraySet;
 
 import com.android.server.appsearch.external.localstorage.NamespaceCache;
@@ -32,9 +33,8 @@ import java.util.Set;
 /**
  * Utilities for working with {@link SearchSpecToProtoConverter} and {@link
  * SearchSuggestionSpecToProtoConverter}.
- *
- * @hide
  */
+@Hide
 public class SearchSpecToProtoConverterUtil {
     private SearchSpecToProtoConverterUtil() {}
 

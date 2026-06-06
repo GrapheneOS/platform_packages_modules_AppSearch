@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchEnvironment;
@@ -36,9 +37,8 @@ import java.util.Objects;
 
 /**
  * Manages the lifecycle of {@link AppsIndexerUserInstance} instances.
- *
- * @hide
  */
+@Hide
 public final class AppsIndexerUserInstanceManager {
     private static final String TAG = "AppsIndexerUserInstMgr";
     private static final String APPS_DIR = "apps";
@@ -96,10 +96,16 @@ public final class AppsIndexerUserInstanceManager {
                         AppSearchEnvironmentFactory.getEnvironmentInstance();
                 Context userContext = appSearchEnvironment.createContextAsUser(context, userHandle);
                 File appSearchDir = appSearchEnvironment.getAppSearchDir(userContext, userHandle);
-                File appsDir = new File(appSearchDir, APPS_DIR);
+                File appsDir =
+                        AppSearchEnvironmentFactory.getEnvironmentInstance()
+                                .getFile(appSearchDir, APPS_DIR);
                 instance =
                         AppsIndexerUserInstance.createInstance(
-                                userContext, appsDir, config, forceUpdateConfig);
+                                userContext,
+                                userContext.getUser(),
+                                appsDir,
+                                config,
+                                forceUpdateConfig);
                 instance.startAsync();
                 if (LogUtil.DEBUG) {
                     Log.d(TAG, "Created Apps Indexer instance for user " + userHandle);

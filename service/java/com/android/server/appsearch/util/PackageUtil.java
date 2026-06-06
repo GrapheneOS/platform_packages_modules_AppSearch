@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.util;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.content.Context;
 import android.content.pm.PackageManager;
@@ -25,9 +26,8 @@ import android.os.Process;
 /**
  * Utilities for interacting with {@link android.content.pm.PackageManager}, {@link
  * android.os.UserHandle}, and other parts of dealing with apps and binder.
- *
- * @hide
  */
+@Hide
 public class PackageUtil {
 
     public static final int INVALID_UID = Process.INVALID_UID;
@@ -44,5 +44,13 @@ public class PackageUtil {
         } catch (PackageManager.NameNotFoundException e) {
             return INVALID_UID;
         }
+    }
+
+    /**
+     * Finds the UID of the app that owns the given {@code pccUid}. Returns {@link
+     * Process#INVALID_UID} if unable to find the UID.
+     */
+    public static int getAppUidForPrivateComputeCoreUid(@NonNull Context context, int pccUid) {
+        return context.getPackageManager().getAppUidForPrivateComputeCoreUid(pccUid);
     }
 }

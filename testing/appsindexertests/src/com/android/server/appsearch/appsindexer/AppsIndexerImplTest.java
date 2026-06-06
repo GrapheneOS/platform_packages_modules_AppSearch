@@ -16,8 +16,14 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import static android.app.appsearch.testutil.FrameworkFlagUtils.assumeFlagIsEnabled;
+import static com.android.server.appsearch.appsindexer.TestUtils.assertAppFunctionIdInGenericDocument;
+
+import static com.android.compatibility.common.util.ApiLevelUtil.isAtLeast;
 import static com.android.server.appsearch.appsindexer.TestUtils.APP_FUNCTION_STATIC_METADATA_PARENT_PROPERTIES;
 import static com.android.server.appsearch.appsindexer.TestUtils.APP_FUNCTION_STATIC_METADATA_PARENT_SCHEMA_XSD;
+import static com.android.server.appsearch.appsindexer.TestUtils.APP_FUNCTION_XML_WITH_PRINT;
+import static com.android.server.appsearch.appsindexer.TestUtils.APP_FUNCTION_XML_WITH_SEARCH;
 import static com.android.server.appsearch.appsindexer.TestUtils.createFakeAppFunctionResolveInfo;
 import static com.android.server.appsearch.appsindexer.TestUtils.createFakeLaunchResolveInfo;
 import static com.android.server.appsearch.appsindexer.TestUtils.createFakeMobileApplication;
@@ -32,7 +38,9 @@ import static com.google.common.truth.Truth.assertThat;
 
 import static junit.framework.Assert.assertEquals;
 
+import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
@@ -47,6 +55,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.AssetManager;
 import android.content.res.Resources;
+import android.os.Build;
 import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.util.ArraySet;
 
@@ -128,7 +137,7 @@ public class AppsIndexerImplTest {
         Context context = createContextWithPackageManager(pm);
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context, mAppsIndexerConfig)) {
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp")),
+                    new AppsIndexerSettings(),
                     new AppsUpdateStats(),
                     /* isFullUpdateRequired= */ false);
 
@@ -147,7 +156,7 @@ public class AppsIndexerImplTest {
         Context context = createContextWithPackageManager(pm);
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context, mAppsIndexerConfig)) {
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("tmp")),
+                    new AppsIndexerSettings(),
                     new AppsUpdateStats(),
                     /* isFullUpdateRequired= */ false);
 
@@ -175,9 +184,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp1")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
 
             // Check the stats object after the first update
             assertThat(stats1.mNumberOfAppsAdded).isEqualTo(3); // Three new apps added
@@ -213,9 +220,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context2, mAppsIndexerConfig)) {
             AppsUpdateStats stats2 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp2")),
-                    stats2,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats2, /* isFullUpdateRequired= */ false);
 
             // Check the stats object after the second update
             assertThat(stats2.mNumberOfAppsAdded).isEqualTo(1); // One new app added
@@ -247,10 +252,12 @@ public class AppsIndexerImplTest {
             fakeAppFunctionServices.add(createFakeAppFunctionResolveInfo(i));
         }
 
-        when(pm1.getProperty(any(String.class), any(ComponentName.class)))
-                .thenThrow(PackageManager.NameNotFoundException.class);
         when(pm1.getProperty(eq("android.app.appfunctions"), any(ComponentName.class)))
                 .thenReturn(new PackageManager.Property("", "app_functions.xml", "", ""));
+        when(pm1.getProperty(eq("android.app.appfunctions.schema"), any(String.class)))
+                .thenThrow(PackageManager.NameNotFoundException.class);
+        when(pm1.getProperty(eq("android.app.appfunctions.schema"), any(ComponentName.class)))
+                .thenThrow(PackageManager.NameNotFoundException.class);
         AssetManager assetManager = Mockito.mock(AssetManager.class);
         // Three functions initially. One will be deleted, another updated, the third left alone,
         // then a fourth added.
@@ -301,9 +308,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp1")),
-                    stats1,
-                    /* isFullUpdateRequired= */ true);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ true);
 
             // Check the stats object after the first update
             assertThat(stats1.mNumberOfAppsAdded).isEqualTo(5);
@@ -371,9 +376,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp2")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
 
             // Check the stats object after the first update
             assertThat(stats1.mNumberOfAppsAdded).isEqualTo(0);
@@ -413,9 +416,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp1")),
-                    stats,
-                    /* isFullUpdateRequired= */ true);
+                    new AppsIndexerSettings(), stats, /* isFullUpdateRequired= */ true);
 
             // Check the stats object after the first update
             assertThat(stats.mNumberOfAppsAdded).isEqualTo(3); // Three new apps added
@@ -430,9 +431,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp2")),
-                    stats,
-                    /* isFullUpdateRequired= */ true);
+                    new AppsIndexerSettings(), stats, /* isFullUpdateRequired= */ true);
 
             // Check the stats object after the first update
             assertThat(stats.mNumberOfAppsAdded).isEqualTo(0);
@@ -456,6 +455,8 @@ public class AppsIndexerImplTest {
         List<ResolveInfo> fakeActivities = ImmutableList.of(createFakeLaunchResolveInfo(0));
         List<ResolveInfo> fakeAppFunctionServices =
                 ImmutableList.of(createFakeAppFunctionResolveInfo(0));
+        when(pm1.getProperty(any(String.class), any(String.class)))
+                .thenThrow(PackageManager.NameNotFoundException.class);
         when(pm1.getProperty(any(String.class), any(ComponentName.class)))
                 .thenThrow(PackageManager.NameNotFoundException.class);
         when(pm1.getProperty(eq("android.app.appfunctions"), any(ComponentName.class)))
@@ -489,9 +490,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp1")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
 
             // Check the stats object after the first update
             assertThat(stats1.mNumberOfAppsAdded).isEqualTo(1);
@@ -540,9 +539,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp2")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
 
             // Check the stats object after the first update
             assertThat(stats1.mNumberOfAppsAdded).isEqualTo(0);
@@ -579,7 +576,9 @@ public class AppsIndexerImplTest {
         List<ResolveInfo> fakeActivities = ImmutableList.of(createFakeLaunchResolveInfo(0));
         List<ResolveInfo> fakeAppFunctionServices =
                 ImmutableList.of(createFakeAppFunctionResolveInfo(0));
-        when(pm1.getProperty(any(String.class), any(ComponentName.class)))
+        when(pm1.getProperty(eq("android.app.appfunctions.schema"), any(String.class)))
+                .thenThrow(PackageManager.NameNotFoundException.class);
+        when(pm1.getProperty(eq("android.app.appfunctions.schema"), any(ComponentName.class)))
                 .thenThrow(PackageManager.NameNotFoundException.class);
         when(pm1.getProperty(eq("android.app.appfunctions"), any(ComponentName.class)))
                 .thenReturn(new PackageManager.Property("", "app_functions.xml", "", ""));
@@ -603,9 +602,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp1")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
 
             assertThat(stats1.mNumberOfFunctionsUpdated).isEqualTo(0);
             assertThat(stats1.mApproximateNumberOfFunctionsRemoved).isEqualTo(0);
@@ -625,9 +622,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp2")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
             assertThat(stats1.mNumberOfFunctionsUpdated).isEqualTo(0);
             assertThat(stats1.mApproximateNumberOfFunctionsRemoved).isEqualTo(1);
             assertThat(stats1.mNumberOfFunctionsAdded).isEqualTo(0);
@@ -635,6 +630,200 @@ public class AppsIndexerImplTest {
 
         assertThat(mAppSearchHelper.getAppFunctionDocumentsFromAppSearch(packages).keySet())
                 .isEmpty();
+    }
+
+    @Test
+    @RequiresFlagsEnabled({
+        Flags.FLAG_ENABLE_APP_FUNCTIONS_SCHEMA_PARSER,
+    })
+    public void testAppsIndexerImpl_withApplicationLevelSchema_indexesAppFunctions()
+            throws Exception {
+        assumeFlagIsEnabled(android.app.appfunctions.flags.Flags.FLAG_ENABLE_DYNAMIC_APP_FUNCTIONS);
+        PackageManager pm1 = Mockito.mock(PackageManager.class);
+        PackageInfo app = createFakePackageInfo(0);
+        ResolveInfo appResolveInfo = createFakeLaunchResolveInfo(0);
+        ResolveInfo appFunctionResolveInfo = createFakeAppFunctionResolveInfo(0);
+        AssetManager assetManager = Mockito.mock(AssetManager.class);
+        when(assetManager.open(eq("app_function_schema.xml")))
+                .thenReturn(
+                        new ByteArrayInputStream(
+                                APP_FUNCTION_STATIC_METADATA_PARENT_SCHEMA_XSD.getBytes()));
+        when(assetManager.open(eq("app_functions.xml")))
+                .thenReturn(new ByteArrayInputStream(APP_FUNCTION_XML_WITH_PRINT.getBytes()));
+        setUpResourcesForApp(assetManager, pm1, app.packageName);
+        setupMockPackageManager(
+                pm1,
+                ImmutableList.of(app),
+                ImmutableList.of(appResolveInfo),
+                ImmutableList.of(appFunctionResolveInfo));
+        Context context1 = createContextWithPackageManager(pm1);
+        when(pm1.getProperty(eq("android.app.appfunctions.schema"), eq(app.packageName)))
+                .thenReturn(new PackageManager.Property("", "app_function_schema.xml", "", ""));
+        when(pm1.getProperty(
+                        eq("android.app.appfunctions.v2"),
+                        eq(
+                                new ComponentName(
+                                        appFunctionResolveInfo.serviceInfo.packageName,
+                                        appFunctionResolveInfo.serviceInfo.name))))
+                .thenReturn(new PackageManager.Property("", "app_functions.xml", "", ""));
+
+        try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
+            appsIndexerImpl.doUpdateIncrementalPut(
+                    new AppsIndexerSettings(),
+                    new AppsUpdateStats(),
+                    /* isFullUpdateRequired= */ false);
+
+            Map<String, Map<String, AppFunctionDocument>> indexedFunctions =
+                    mAppSearchHelper.getAppFunctionDocumentsFromAppSearch(
+                            ImmutableSet.of(app.packageName));
+            assertThat(indexedFunctions.keySet()).containsExactly(app.packageName);
+            assertThat(indexedFunctions.get(app.packageName).keySet())
+                    .containsExactly("com.fake.package0/com.appLevelSchema.utils#print");
+        }
+    }
+
+    @Test
+    @RequiresFlagsEnabled({
+        Flags.FLAG_ENABLE_APP_FUNCTIONS_SCHEMA_PARSER,
+    })
+    public void testAppsIndexerImpl_withApplicationLevelFunctions_indexesAppFunctions()
+            throws Exception {
+        assumeFlagIsEnabled(android.app.appfunctions.flags.Flags.FLAG_ENABLE_DYNAMIC_APP_FUNCTIONS);
+        PackageManager pm1 = Mockito.mock(PackageManager.class);
+        PackageInfo app = createFakePackageInfo(0);
+        ResolveInfo appResolveInfo = createFakeLaunchResolveInfo(0);
+        AssetManager assetManager = Mockito.mock(AssetManager.class);
+        when(assetManager.open(eq("app_function_schema.xml")))
+                .thenReturn(
+                        new ByteArrayInputStream(
+                                APP_FUNCTION_STATIC_METADATA_PARENT_SCHEMA_XSD.getBytes()));
+        when(assetManager.open(eq("app_functions.xml")))
+                .thenReturn(new ByteArrayInputStream(APP_FUNCTION_XML_WITH_PRINT.getBytes()));
+        setUpResourcesForApp(assetManager, pm1, app.packageName);
+        setupMockPackageManager(
+                pm1, ImmutableList.of(app), ImmutableList.of(appResolveInfo), ImmutableList.of());
+        Context context1 = createContextWithPackageManager(pm1);
+        when(pm1.getProperty(eq("android.app.appfunctions.schema"), eq(app.packageName)))
+                .thenReturn(new PackageManager.Property("", "app_function_schema.xml", "", ""));
+        when(pm1.getProperty(eq("android.app.appfunctions.v2"), eq(app.packageName)))
+                .thenReturn(new PackageManager.Property("", "app_functions.xml", "", ""));
+
+        try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
+            appsIndexerImpl.doUpdateIncrementalPut(
+                    new AppsIndexerSettings(),
+                    new AppsUpdateStats(),
+                    /* isFullUpdateRequired= */ false);
+
+            Map<String, Map<String, AppFunctionDocument>> indexedFunctions =
+                    mAppSearchHelper.getAppFunctionDocumentsFromAppSearch(
+                            ImmutableSet.of(app.packageName));
+            assertThat(indexedFunctions.keySet()).containsExactly(app.packageName);
+            assertThat(indexedFunctions.get(app.packageName).keySet())
+                    .containsExactly("com.fake.package0/com.appLevelSchema.utils#print");
+        }
+    }
+
+    @Test
+    @RequiresFlagsEnabled({
+        Flags.FLAG_ENABLE_APP_FUNCTIONS_SCHEMA_PARSER,
+    })
+    public void testAppsIndexerImpl_withAppLevelFunctions_multipleAssets_indexesAppFunctions()
+            throws Exception {
+        assumeFlagIsEnabled(android.app.appfunctions.flags.Flags.FLAG_ENABLE_DYNAMIC_APP_FUNCTIONS);
+        PackageManager pm1 = Mockito.mock(PackageManager.class);
+        PackageInfo app = createFakePackageInfo(0);
+        ResolveInfo appResolveInfo = createFakeLaunchResolveInfo(0);
+        AssetManager assetManager = Mockito.mock(AssetManager.class);
+        when(assetManager.open(eq("app_function_schema.xml")))
+                .thenReturn(
+                        new ByteArrayInputStream(
+                                APP_FUNCTION_STATIC_METADATA_PARENT_SCHEMA_XSD.getBytes()));
+        when(assetManager.open(eq("app_functions1.xml")))
+                .thenReturn(new ByteArrayInputStream(APP_FUNCTION_XML_WITH_PRINT.getBytes()));
+        when(assetManager.open(eq("app_functions2.xml")))
+                .thenReturn(new ByteArrayInputStream(APP_FUNCTION_XML_WITH_SEARCH.getBytes()));
+        setUpResourcesForApp(assetManager, pm1, app.packageName);
+        setupMockPackageManager(
+                pm1, ImmutableList.of(app), ImmutableList.of(appResolveInfo), ImmutableList.of());
+        Context context1 = createContextWithPackageManager(pm1);
+        when(pm1.getProperty(eq("android.app.appfunctions.schema"), eq(app.packageName)))
+                .thenReturn(new PackageManager.Property("", "app_function_schema.xml", "", ""));
+        when(pm1.getProperty(eq("android.app.appfunctions.v2"), eq(app.packageName)))
+                .thenReturn(
+                        new PackageManager.Property(
+                                "", "app_functions1.xml,app_functions2.xml", "", ""));
+
+        try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
+            appsIndexerImpl.doUpdateIncrementalPut(
+                    new AppsIndexerSettings(),
+                    new AppsUpdateStats(),
+                    /* isFullUpdateRequired= */ false);
+
+            Map<String, Map<String, AppFunctionDocument>> indexedFunctions =
+                    mAppSearchHelper.getAppFunctionDocumentsFromAppSearch(
+                            ImmutableSet.of(app.packageName));
+            assertThat(indexedFunctions.keySet()).containsExactly(app.packageName);
+            assertThat(indexedFunctions.get(app.packageName).keySet())
+                    .containsExactly(
+                            "com.fake.package0/com.appLevelSchema.utils#print",
+                            "com.fake.package0/com.appLevelSchema.utils#search");
+        }
+    }
+
+    @Test
+    @RequiresFlagsEnabled({
+        Flags.FLAG_ENABLE_APP_FUNCTIONS_SCHEMA_PARSER,
+    })
+    public void testAppsIndexerImpl_withAppAndServiceLevelFunctions_multipleAssets_indexesAll()
+            throws Exception {
+        assumeFlagIsEnabled(android.app.appfunctions.flags.Flags.FLAG_ENABLE_DYNAMIC_APP_FUNCTIONS);
+        PackageManager pm1 = Mockito.mock(PackageManager.class);
+        PackageInfo app = createFakePackageInfo(0);
+        ResolveInfo appResolveInfo = createFakeLaunchResolveInfo(0);
+        ResolveInfo appFunctionResolveInfo = createFakeAppFunctionResolveInfo(0);
+        AssetManager assetManager = Mockito.mock(AssetManager.class);
+        when(assetManager.open(eq("app_function_schema.xml")))
+                .thenReturn(
+                        new ByteArrayInputStream(
+                                APP_FUNCTION_STATIC_METADATA_PARENT_SCHEMA_XSD.getBytes()));
+        when(assetManager.open(eq("app_functions1.xml")))
+                .thenReturn(new ByteArrayInputStream(APP_FUNCTION_XML_WITH_PRINT.getBytes()));
+        when(assetManager.open(eq("app_functions2.xml")))
+                .thenReturn(new ByteArrayInputStream(APP_FUNCTION_XML_WITH_SEARCH.getBytes()));
+        setUpResourcesForApp(assetManager, pm1, app.packageName);
+        setupMockPackageManager(
+                pm1,
+                ImmutableList.of(app),
+                ImmutableList.of(appResolveInfo),
+                ImmutableList.of(appFunctionResolveInfo));
+        Context context1 = createContextWithPackageManager(pm1);
+        when(pm1.getProperty(eq("android.app.appfunctions.schema"), eq(app.packageName)))
+                .thenReturn(new PackageManager.Property("", "app_function_schema.xml", "", ""));
+        when(pm1.getProperty(eq("android.app.appfunctions.v2"), eq(app.packageName)))
+                .thenReturn(new PackageManager.Property("", "app_functions1.xml", "", ""));
+        when(pm1.getProperty(
+                        eq("android.app.appfunctions.v2"),
+                        eq(
+                                new ComponentName(
+                                        appFunctionResolveInfo.serviceInfo.packageName,
+                                        appFunctionResolveInfo.serviceInfo.name))))
+                .thenReturn(new PackageManager.Property("", "app_functions2.xml", "", ""));
+
+        try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
+            appsIndexerImpl.doUpdateIncrementalPut(
+                    new AppsIndexerSettings(),
+                    new AppsUpdateStats(),
+                    /* isFullUpdateRequired= */ false);
+
+            Map<String, Map<String, AppFunctionDocument>> indexedFunctions =
+                    mAppSearchHelper.getAppFunctionDocumentsFromAppSearch(
+                            ImmutableSet.of(app.packageName));
+            assertThat(indexedFunctions.keySet()).containsExactly(app.packageName);
+            assertThat(indexedFunctions.get(app.packageName).keySet())
+                    .containsExactly(
+                            "com.fake.package0/com.appLevelSchema.utils#print",
+                            "com.fake.package0/com.appLevelSchema.utils#search");
+        }
     }
 
     @Test
@@ -702,7 +891,7 @@ public class AppsIndexerImplTest {
 
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp2")),
+                    new AppsIndexerSettings(),
                     new AppsUpdateStats(),
                     /* isFullUpdateRequired= */ false);
 
@@ -787,7 +976,7 @@ public class AppsIndexerImplTest {
 
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp2")),
+                    new AppsIndexerSettings(),
                     new AppsUpdateStats(),
                     /* isFullUpdateRequired= */ false);
 
@@ -869,7 +1058,7 @@ public class AppsIndexerImplTest {
 
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp2")),
+                    new AppsIndexerSettings(),
                     new AppsUpdateStats(),
                     /* isFullUpdateRequired= */ false);
 
@@ -935,9 +1124,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp1")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
         }
         // Find first put timestamp of the AppSearch function document
         Map<String, Map<String, AppFunctionDocument>> indexedFunctions =
@@ -975,9 +1162,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp2")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
 
             // Check the stats object after the first update
             assertThat(stats1.mNumberOfAppsAdded).isEqualTo(0);
@@ -1064,9 +1249,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp1")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
         }
         // Find first put timestamp of the AppSearch function document
         Map<String, Map<String, AppFunctionDocument>> indexedFunctionDocuments =
@@ -1080,8 +1263,8 @@ public class AppsIndexerImplTest {
                 indexedFunctionDocuments
                         .get("com.fake.package0")
                         .get("com.fake.package0/com.dynamicSchemaApp.utils#print");
-        assertThat(fnMetadata.getPropertyString("functionId"))
-                .isEqualTo("com.dynamicSchemaApp.utils#print");
+        assertAppFunctionIdInGenericDocument(
+                fnMetadata, "com.fake.package0", "com.dynamicSchemaApp.utils#print");
         GenericDocument anotherTopLevelDocument =
                 indexedFunctionDocuments
                         .get("com.fake.package0")
@@ -1128,9 +1311,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp1")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
         }
         // Simulate an update with new schema.
         fakePackages.get(0).lastUpdateTime = 1000;
@@ -1158,9 +1339,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp2")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
 
             // Check the stats object after the first update
             assertThat(stats1.mNumberOfAppsAdded).isEqualTo(0);
@@ -1194,9 +1373,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, mAppsIndexerConfig)) {
             AppsUpdateStats stats1 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp1")),
-                    stats1,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
 
             // Check the stats object after the first update
             assertThat(stats1.mNumberOfAppsAdded).isEqualTo(3); // Three new apps added
@@ -1227,9 +1404,7 @@ public class AppsIndexerImplTest {
         try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context2, mAppsIndexerConfig)) {
             AppsUpdateStats stats2 = new AppsUpdateStats();
             appsIndexerImpl.doUpdateIncrementalPut(
-                    new AppsIndexerSettings(temporaryFolder.newFolder("temp2")),
-                    stats2,
-                    /* isFullUpdateRequired= */ false);
+                    new AppsIndexerSettings(), stats2, /* isFullUpdateRequired= */ false);
 
             // Check the stats object after the second update
             assertThat(stats2.mNumberOfAppsAdded).isEqualTo(0); // No apps added
@@ -1247,6 +1422,146 @@ public class AppsIndexerImplTest {
         }
     }
 
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APP_FUNCTIONS_PACKAGE_LEVEL_LIMIT)
+    public void testAppsIndexerImpl_exceedMaxNumAppFunctions_dropsEntireXml() throws Exception {
+        PackageManager pm1 = Mockito.mock(PackageManager.class);
+        List<PackageInfo> fakePackages = ImmutableList.of(createFakePackageInfo(0));
+        List<ResolveInfo> fakeActivities = ImmutableList.of(createFakeLaunchResolveInfo(0));
+        List<ResolveInfo> fakeAppFunctionServices =
+                ImmutableList.of(createFakeAppFunctionResolveInfo(0));
+        when(pm1.getProperty(eq("android.app.appfunctions"), any(ComponentName.class)))
+                .thenReturn(new PackageManager.Property("", "app_functions.xml", "", ""));
+        when(pm1.getProperty(any(String.class), any(String.class)))
+                .thenThrow(PackageManager.NameNotFoundException.class);
+        when(pm1.getProperty(eq("android.app.appfunctions.schema"), any(ComponentName.class)))
+                .thenThrow(PackageManager.NameNotFoundException.class);
+
+        AssetManager assetManager = Mockito.mock(AssetManager.class);
+        // XML contains 3 functions
+        String xml =
+                "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                        + "<version>1</version>\n"
+                        + "<appfunctions>\n"
+                        + "  <appfunction>\n"
+                        + "    <function_id>com.example.utils#print</function_id>\n"
+                        + "  </appfunction>\n"
+                        + "  <appfunction>\n"
+                        + "    <function_id>com.example.utils#search</function_id>\n"
+                        + "  </appfunction>\n"
+                        + "  <appfunction>\n"
+                        + "    <function_id>com.example.utils#pay</function_id>\n"
+                        + "  </appfunction>\n"
+                        + "</appfunctions>";
+
+        when(assetManager.open(eq("app_functions.xml")))
+                .thenReturn(new ByteArrayInputStream(xml.getBytes()));
+
+        setUpResourcesForApp(assetManager, pm1, fakePackages.get(0).packageName);
+        setupMockPackageManager(pm1, fakePackages, fakeActivities, fakeAppFunctionServices);
+
+        Context context1 = createContextWithPackageManager(pm1);
+
+        // Use an indexer config with a limit of 2, so an XML with 3 functions is completely
+        // dropped.
+        AppsIndexerConfig config =
+                new TestAppsIndexerConfig() {
+                    @Override
+                    public int getMaxAppFunctionsPerPackage() {
+                        return 2;
+                    }
+                };
+
+        try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, config)) {
+            AppsUpdateStats stats1 = new AppsUpdateStats();
+            appsIndexerImpl.doUpdateIncrementalPut(
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
+
+            // 0 functions should be added because the only XML exceeded the limit and was dropped.
+            assertThat(stats1.mNumberOfFunctionsAdded).isEqualTo(0);
+        }
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APP_FUNCTIONS_PACKAGE_LEVEL_LIMIT)
+    public void testAppsIndexerImpl_multipleXmls_exceedLimit_dropsAllFunctionsFromPackage()
+            throws Exception {
+        assumeFlagIsEnabled(android.app.appfunctions.flags.Flags.FLAG_ENABLE_DYNAMIC_APP_FUNCTIONS);
+        PackageManager pm1 = Mockito.mock(PackageManager.class);
+        PackageInfo app = createFakePackageInfo(0);
+        ResolveInfo appResolveInfo = createFakeLaunchResolveInfo(0);
+        AssetManager assetManager = Mockito.mock(AssetManager.class);
+        when(assetManager.open(eq("app_function_schema.xml")))
+                .thenReturn(
+                        new ByteArrayInputStream(
+                                APP_FUNCTION_STATIC_METADATA_PARENT_SCHEMA_XSD.getBytes()));
+
+        // First XML contains 2 functions
+        String xml1 =
+                "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                        + "<appfunctions>\n"
+                        + "  <AppFunctionStaticMetadata>\n"
+                        + "    <id>com.example.utils#print1</id>\n"
+                        + "    <functionId>com.example.utils#print1</functionId>\n"
+                        + "    <enabledByDefault>true</enabledByDefault>\n"
+                        + "    <schemaVersion>10</schemaVersion>\n"
+                        + "  </AppFunctionStaticMetadata>\n"
+                        + "  <AppFunctionStaticMetadata>\n"
+                        + "    <id>com.example.utils#print2</id>\n"
+                        + "    <functionId>com.example.utils#print2</functionId>\n"
+                        + "    <enabledByDefault>true</enabledByDefault>\n"
+                        + "    <schemaVersion>10</schemaVersion>\n"
+                        + "  </AppFunctionStaticMetadata>\n"
+                        + "</appfunctions>";
+        // Second XML contains 1 function.
+        String xml2 =
+                "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                        + "<appfunctions>\n"
+                        + "  <AppFunctionStaticMetadata>\n"
+                        + "    <id>com.example.utils#print3</id>\n"
+                        + "    <functionId>com.example.utils#print3</functionId>\n"
+                        + "    <enabledByDefault>true</enabledByDefault>\n"
+                        + "    <schemaVersion>10</schemaVersion>\n"
+                        + "  </AppFunctionStaticMetadata>\n"
+                        + "</appfunctions>";
+
+        when(assetManager.open(eq("app_functions1.xml")))
+                .thenReturn(new ByteArrayInputStream(xml1.getBytes()));
+        when(assetManager.open(eq("app_functions2.xml")))
+                .thenReturn(new ByteArrayInputStream(xml2.getBytes()));
+
+        setUpResourcesForApp(assetManager, pm1, app.packageName);
+        setupMockPackageManager(
+                pm1, ImmutableList.of(app), ImmutableList.of(appResolveInfo), ImmutableList.of());
+        Context context1 = createContextWithPackageManager(pm1);
+        when(pm1.getProperty(eq("android.app.appfunctions.schema"), eq(app.packageName)))
+                .thenReturn(new PackageManager.Property("", "app_function_schema.xml", "", ""));
+        when(pm1.getProperty(eq("android.app.appfunctions.v2"), eq(app.packageName)))
+                .thenReturn(
+                        new PackageManager.Property(
+                                "", "app_functions1.xml,app_functions2.xml", "", ""));
+
+        // Limit is 2. The first XML has 2 functions, filling the limit exactly.
+        // The second XML brings the total to 3, so all functions from the package should be
+        // dropped.
+        AppsIndexerConfig config =
+                new TestAppsIndexerConfig() {
+                    @Override
+                    public int getMaxAppFunctionsPerPackage() {
+                        return 2;
+                    }
+                };
+
+        try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context1, config)) {
+            AppsUpdateStats stats1 = new AppsUpdateStats();
+            appsIndexerImpl.doUpdateIncrementalPut(
+                    new AppsIndexerSettings(), stats1, /* isFullUpdateRequired= */ false);
+
+            // All functions from the package are dropped because the limit was exceeded.
+            assertThat(stats1.mNumberOfFunctionsAdded).isEqualTo(0);
+        }
+    }
+
     private static void setUpAppFunctionProperties(PackageManager pm, ResolveInfo resolveInfo)
             throws Exception {
         when(pm.getProperty(
@@ -1256,6 +1571,8 @@ public class AppsIndexerImplTest {
                                         resolveInfo.serviceInfo.packageName,
                                         resolveInfo.serviceInfo.name))))
                 .thenReturn(new PackageManager.Property("", "app_function_schema.xml", "", ""));
+        when(pm.getProperty(eq("android.app.appfunctions.schema"), anyString()))
+                .thenThrow(new PackageManager.NameNotFoundException());
         when(pm.getProperty(
                         eq("android.app.appfunctions.v2"),
                         eq(

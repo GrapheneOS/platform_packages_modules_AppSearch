@@ -16,18 +16,19 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
 
 import org.jspecify.annotations.NonNull;
 
 // TODO(b/319285816): link converter here.
+
 /**
  * Class holds detailed stats of a click action, converted from {@link
  * android.app.appsearch.PutDocumentsRequest#getTakenActionGenericDocuments}.
- *
- * @hide
  */
+@Hide
 public class ClickStats extends BaseStats {
     private final long mTimestampMillis;
 
@@ -75,6 +76,26 @@ public class ClickStats extends BaseStats {
      */
     public boolean isGoodClick() {
         return mIsGoodClick;
+    }
+
+    @NonNull
+    @Override
+    public String toString() {
+        return String.format(
+                "ClickStats {\n"
+                        + "  timestampMillis=%d,\n"
+                        + "  timeStayOnResultMillis=%d,\n"
+                        + "  resultRankInBlock=%d,\n"
+                        + "  resultRankGlobal=%d,\n"
+                        + "  isGoodClick=%b\n"
+                        // Include BaseStats fields
+                        + super.toString()
+                        + "}",
+                mTimestampMillis,
+                mTimeStayOnResultMillis,
+                mResultRankInBlock,
+                mResultRankGlobal,
+                mIsGoodClick);
     }
 
     /** Builder for {@link ClickStats} */

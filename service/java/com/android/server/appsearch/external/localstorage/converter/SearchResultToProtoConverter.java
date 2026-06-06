@@ -20,6 +20,7 @@ import static com.android.server.appsearch.external.localstorage.util.PrefixUtil
 import static com.android.server.appsearch.external.localstorage.util.PrefixUtil.getPackageName;
 import static com.android.server.appsearch.external.localstorage.util.PrefixUtil.removePrefixesFromDocument;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.GenericDocument;
 import android.app.appsearch.SearchResult;
@@ -44,12 +45,12 @@ import org.jspecify.annotations.NonNull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Translates a {@link SearchResultProto} into {@link SearchResult}s.
- *
- * @hide
  */
+@Hide
 public class SearchResultToProtoConverter {
     private SearchResultToProtoConverter() {}
 
@@ -63,12 +64,14 @@ public class SearchResultToProtoConverter {
     public static @NonNull SearchResultPage toSearchResultPage(
             @NonNull SearchResultProto proto,
             @NonNull SchemaCache schemaCache,
-            @NonNull AppSearchConfig config)
+            @NonNull AppSearchConfig config,
+            @NonNull Set<String> resultsPrefixedSchemasOut)
             throws AppSearchException {
         List<SearchResult> results = new ArrayList<>(proto.getResultsCount());
         for (int i = 0; i < proto.getResultsCount(); i++) {
             SearchResult result =
                     toUnprefixedSearchResult(proto.getResults(i), schemaCache, config);
+            resultsPrefixedSchemasOut.add(result.getGenericDocument().getSchemaType());
             results.add(result);
         }
         return new SearchResultPage(proto.getNextPageToken(), results);
@@ -109,13 +112,11 @@ public class SearchResultToProtoConverter {
                                     entry.getSnippetMatches(j), entry.getPropertyName());
                     builder.addMatchInfo(matchInfo);
                 }
-                if (Flags.enableEmbeddingMatchInfo()) {
-                    for (int j = 0; j < entry.getEmbeddingMatchesCount(); j++) {
-                        SearchResult.MatchInfo matchInfo =
-                                toMatchInfoWithEmbeddingMatch(
-                                        entry.getEmbeddingMatches(j), entry.getPropertyName());
-                        builder.addMatchInfo(matchInfo);
-                    }
+                for (int j = 0; j < entry.getEmbeddingMatchesCount(); j++) {
+                    SearchResult.MatchInfo matchInfo =
+                            toMatchInfoWithEmbeddingMatch(
+                                    entry.getEmbeddingMatches(j), entry.getPropertyName());
+                    builder.addMatchInfo(matchInfo);
                 }
             }
         }
@@ -183,9 +184,7 @@ public class SearchResultToProtoConverter {
                 .build();
     }
 
-    /**
-     * Returns a MatchInfo for an embedding match. Requires Flags.enableEmbeddingMatchInfo() = true.
-     */
+    /** Returns a MatchInfo for an embedding match. */
     private static SearchResult.MatchInfo toMatchInfoWithEmbeddingMatch(
             @NonNull EmbeddingMatchSnippetProto embeddingMatchSnippetProto,
             @NonNull String propertyPath) {

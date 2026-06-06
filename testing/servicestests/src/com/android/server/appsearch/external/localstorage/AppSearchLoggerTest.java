@@ -30,10 +30,7 @@ import android.app.appsearch.SearchSpec;
 import android.app.appsearch.exceptions.AppSearchException;
 import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.app.appsearch.testutil.SimpleTestLogger;
-import android.platform.test.annotations.RequiresFlagsDisabled;
-import android.platform.test.annotations.RequiresFlagsEnabled;
 
-import com.android.appsearch.flags.Flags;
 import com.android.server.appsearch.external.localstorage.stats.InitializeStats;
 import com.android.server.appsearch.external.localstorage.stats.OptimizeStats;
 import com.android.server.appsearch.external.localstorage.stats.PutDocumentStats;
@@ -94,11 +91,7 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         mTemporaryFolder.newFolder(),
                         mConfig,
-                        /* initStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
+                        AppSearchUserPlugins.EMPTY,
                         ALWAYS_OPTIMIZE);
         mLogger = new SimpleTestLogger();
     }
@@ -132,6 +125,7 @@ public class AppSearchLoggerTest {
                 InitializeStatsProto.RecoveryCause.DEPENDENCIES_CHANGED_VALUE;
         StatusProto.Code initializeIcuDataStatusCode = StatusProto.Code.OK;
         int nativeNumFailedReindexedDocuments = 18;
+        long nativeSchemaProtoByteSize = 19;
         InitializeStatsProto.Builder nativeInitBuilder =
                 InitializeStatsProto.newBuilder()
                         .setLatencyMs(nativeLatencyMillis)
@@ -164,7 +158,8 @@ public class AppSearchLoggerTest {
                                         nativeEmbeddingIndexRestorationCause))
                         .setInitializeIcuDataStatus(
                                 StatusProto.newBuilder().setCode(initializeIcuDataStatusCode))
-                        .setNumFailedReindexedDocuments(nativeNumFailedReindexedDocuments);
+                        .setNumFailedReindexedDocuments(nativeNumFailedReindexedDocuments)
+                        .setSchemaProtoByteSize(nativeSchemaProtoByteSize);
         InitializeStats.Builder initBuilder = new InitializeStats.Builder();
 
         AppSearchLoggerHelper.copyNativeStats(nativeInitBuilder.build(), initBuilder);
@@ -198,6 +193,7 @@ public class AppSearchLoggerTest {
                 .isEqualTo(initializeIcuDataStatusCode.getNumber());
         assertThat(iStats.getNativeNumFailedReindexedDocuments())
                 .isEqualTo(nativeNumFailedReindexedDocuments);
+        assertThat(iStats.getNativeSchemaProtoByteSize()).isEqualTo(nativeSchemaProtoByteSize);
     }
 
     @Test
@@ -276,6 +272,11 @@ public class AppSearchLoggerTest {
         int queryProcessorLexerExtractTokenLatencyMillis = 11;
         int queryProcessorParserConsumeQueryLatencyMillis = 12;
         int queryProcessorQueryVisitorLatencyMillis = 13;
+        int numUnquantizedEmbeddingsScored = 14;
+        int numQuantizedEmbeddingsScored = 15;
+        int numEmbeddingShardsRead = 16;
+        long numEmbeddingBytesRead = 17L;
+        int numAnnEmbeddingsScored = 18;
 
         QueryStatsProto.SearchStats searchStats =
                 QueryStatsProto.SearchStats.newBuilder()
@@ -299,6 +300,11 @@ public class AppSearchLoggerTest {
                                 queryProcessorParserConsumeQueryLatencyMillis)
                         .setQueryProcessorQueryVisitorLatencyMs(
                                 queryProcessorQueryVisitorLatencyMillis)
+                        .setNumUnquantizedEmbeddingsScored(numUnquantizedEmbeddingsScored)
+                        .setNumQuantizedEmbeddingsScored(numQuantizedEmbeddingsScored)
+                        .setNumEmbeddingShardsRead(numEmbeddingShardsRead)
+                        .setNumEmbeddingBytesRead(numEmbeddingBytesRead)
+                        .setNumAnnEmbeddingsScored(numAnnEmbeddingsScored)
                         .build();
 
         boolean nativeIsFirstPage = true;
@@ -397,6 +403,16 @@ public class AppSearchLoggerTest {
                 .isEqualTo(queryProcessorParserConsumeQueryLatencyMillis);
         assertThat(parentSearchStats.getNativeQueryProcessorQueryVisitorLatencyMillis())
                 .isEqualTo(queryProcessorQueryVisitorLatencyMillis);
+        assertThat(parentSearchStats.getNativeNumUnquantizedEmbeddingsScored())
+                .isEqualTo(numUnquantizedEmbeddingsScored);
+        assertThat(parentSearchStats.getNativeNumQuantizedEmbeddingsScored())
+                .isEqualTo(numQuantizedEmbeddingsScored);
+        assertThat(parentSearchStats.getNativeNumEmbeddingShardsRead())
+                .isEqualTo(numEmbeddingShardsRead);
+        assertThat(parentSearchStats.getNativeNumEmbeddingBytesRead())
+                .isEqualTo(numEmbeddingBytesRead);
+        assertThat(parentSearchStats.getNativeNumAnnEmbeddingsScored())
+                .isEqualTo(numAnnEmbeddingsScored);
 
         SearchStats childSearchStats = sStats.getParentSearchStats();
 
@@ -426,6 +442,16 @@ public class AppSearchLoggerTest {
                 .isEqualTo(queryProcessorParserConsumeQueryLatencyMillis);
         assertThat(childSearchStats.getNativeQueryProcessorQueryVisitorLatencyMillis())
                 .isEqualTo(queryProcessorQueryVisitorLatencyMillis);
+        assertThat(childSearchStats.getNativeNumUnquantizedEmbeddingsScored())
+                .isEqualTo(numUnquantizedEmbeddingsScored);
+        assertThat(childSearchStats.getNativeNumQuantizedEmbeddingsScored())
+                .isEqualTo(numQuantizedEmbeddingsScored);
+        assertThat(childSearchStats.getNativeNumEmbeddingShardsRead())
+                .isEqualTo(numEmbeddingShardsRead);
+        assertThat(childSearchStats.getNativeNumEmbeddingBytesRead())
+                .isEqualTo(numEmbeddingBytesRead);
+        assertThat(childSearchStats.getNativeNumAnnEmbeddingsScored())
+                .isEqualTo(numAnnEmbeddingsScored);
     }
 
     @Test
@@ -542,6 +568,7 @@ public class AppSearchLoggerTest {
         int documentStoreOptimizedUpdateSchemaLatencyMillis = 4;
         int indexRestorationLatencyMillis = 5;
         int scorablePropertyCacheRegenerationLatencyMillis = 6;
+        long schemaProtoByteSize = 7;
 
         SetSchemaResultProto setSchemaResultProto =
                 SetSchemaResultProto.newBuilder()
@@ -568,7 +595,8 @@ public class AppSearchLoggerTest {
                                                 documentStoreOptimizedUpdateSchemaLatencyMillis)
                                         .setIndexRestorationLatencyMs(indexRestorationLatencyMillis)
                                         .setScorablePropertyCacheRegenerationLatencyMs(
-                                                scorablePropertyCacheRegenerationLatencyMillis))
+                                                scorablePropertyCacheRegenerationLatencyMillis)
+                                        .setSchemaProtoByteSize(schemaProtoByteSize))
                         .build();
         SetSchemaStats.Builder sBuilder = new SetSchemaStats.Builder(PACKAGE_NAME, DATABASE);
 
@@ -602,6 +630,7 @@ public class AppSearchLoggerTest {
                 .isEqualTo(indexRestorationLatencyMillis);
         assertThat(sStats.getNativeScorablePropertyCacheRegenerationLatencyMillis())
                 .isEqualTo(scorablePropertyCacheRegenerationLatencyMillis);
+        assertThat(sStats.getNativeSchemaProtoByteSize()).isEqualTo(schemaProtoByteSize);
     }
 
     //
@@ -615,11 +644,9 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         mTemporaryFolder.newFolder(),
                         mConfig,
-                        initStatsBuilder,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
+                        new AppSearchUserPlugins.Builder()
+                                .setInitStatsBuilder(initStatsBuilder)
+                                .build(),
                         ALWAYS_OPTIMIZE);
         InitializeStats iStats = initStatsBuilder.build();
         appSearchImpl.close();
@@ -652,7 +679,6 @@ public class AppSearchLoggerTest {
     }
 
     @Test
-    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_BLOB_STORE)
     @SuppressWarnings("deprecation") // AppSearchImpl.putDocument
     public void testLoggingStats_initializeWithDocuments_success() throws Exception {
         final String testPackageName = "testPackage";
@@ -660,15 +686,7 @@ public class AppSearchLoggerTest {
         final File folder = mTemporaryFolder.newFolder();
 
         AppSearchImpl appSearchImpl =
-                AppSearchImpl.create(
-                        folder,
-                        mConfig,
-                        /* initStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
-                        ALWAYS_OPTIMIZE);
+                AppSearchImpl.create(folder, mConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
         List<AppSearchSchema> schemas =
                 ImmutableList.of(
                         new AppSearchSchema.Builder("Type1").build(),
@@ -679,6 +697,7 @@ public class AppSearchLoggerTest {
                         testDatabase,
                         schemas,
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -708,11 +727,9 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         folder,
                         mConfig,
-                        initStatsBuilder,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
+                        new AppSearchUserPlugins.Builder()
+                                .setInitStatsBuilder(initStatsBuilder)
+                                .build(),
                         ALWAYS_OPTIMIZE);
         InitializeStats iStats = initStatsBuilder.build();
 
@@ -746,7 +763,6 @@ public class AppSearchLoggerTest {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_BLOB_STORE)
     @SuppressWarnings("deprecation") // AppSearchImpl.putDocument
     public void testLoggingStats_enableBlobStore_initializeWithDocuments_success()
             throws Exception {
@@ -758,11 +774,10 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         folder,
                         mConfig,
-                        /* initStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        new JetpackRevocableFileDescriptorStore(mConfig),
-                        /* icingSearchEngine= */ null,
+                        new AppSearchUserPlugins.Builder()
+                                .setRevocableFileDescriptorStore(
+                                        new JetpackRevocableFileDescriptorStore(mConfig))
+                                .build(),
                         ALWAYS_OPTIMIZE);
 
         List<AppSearchSchema> schemas =
@@ -775,6 +790,7 @@ public class AppSearchLoggerTest {
                         testDatabase,
                         schemas,
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -804,11 +820,9 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         folder,
                         mConfig,
-                        initStatsBuilder,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
+                        new AppSearchUserPlugins.Builder()
+                                .setInitStatsBuilder(initStatsBuilder)
+                                .build(),
                         ALWAYS_OPTIMIZE);
         InitializeStats iStats = initStatsBuilder.build();
 
@@ -838,15 +852,7 @@ public class AppSearchLoggerTest {
         final File folder = mTemporaryFolder.newFolder();
 
         AppSearchImpl appSearchImpl =
-                AppSearchImpl.create(
-                        folder,
-                        mConfig,
-                        /* initStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
-                        ALWAYS_OPTIMIZE);
+                AppSearchImpl.create(folder, mConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
 
         List<AppSearchSchema> schemas =
                 ImmutableList.of(
@@ -858,6 +864,7 @@ public class AppSearchLoggerTest {
                         testDatabase,
                         schemas,
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -891,11 +898,9 @@ public class AppSearchLoggerTest {
                 AppSearchImpl.create(
                         folder,
                         mConfig,
-                        initStatsBuilder,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
+                        new AppSearchUserPlugins.Builder()
+                                .setInitStatsBuilder(initStatsBuilder)
+                                .build(),
                         ALWAYS_OPTIMIZE);
         InitializeStats iStats = initStatsBuilder.build();
 
@@ -933,6 +938,7 @@ public class AppSearchLoggerTest {
                         testDatabase,
                         schemas,
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -989,6 +995,7 @@ public class AppSearchLoggerTest {
                         testDatabase,
                         schemas,
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -1047,6 +1054,7 @@ public class AppSearchLoggerTest {
                         testDatabase,
                         schemas,
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -1152,6 +1160,7 @@ public class AppSearchLoggerTest {
                         testDatabase,
                         schemas,
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -1226,6 +1235,7 @@ public class AppSearchLoggerTest {
                         testDatabase,
                         schemas,
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -1393,6 +1403,7 @@ public class AppSearchLoggerTest {
                         testDatabase,
                         schemas,
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -1442,6 +1453,7 @@ public class AppSearchLoggerTest {
                         testDatabase,
                         schemas,
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -1507,6 +1519,7 @@ public class AppSearchLoggerTest {
                         testDatabase,
                         schemas,
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -1584,6 +1597,7 @@ public class AppSearchLoggerTest {
                         DATABASE,
                         Collections.singletonList(schema1),
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         /* setSchemaStatsBuilder= */ null,
@@ -1599,6 +1613,7 @@ public class AppSearchLoggerTest {
                         DATABASE,
                         Collections.singletonList(schema2),
                         /* visibilityDocuments= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ false,
                         /* version= */ 0,
                         sStatsBuilder,

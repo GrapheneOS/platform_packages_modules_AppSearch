@@ -16,6 +16,7 @@
 // @exportToGMSCore:skipFile()
 package com.android.server.appsearch.visibilitystore;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.aidl.AppSearchAttributionSource;
@@ -27,9 +28,8 @@ import java.util.Objects;
 
 /**
  * Contains attributes of an API caller relevant to its access via visibility store.
- *
- * @hide
  */
+@Hide
 public class FrameworkCallerAccess extends CallerAccess {
     private final AppSearchAttributionSource mAttributionSource;
     private final boolean mCallerHasSystemAccess;

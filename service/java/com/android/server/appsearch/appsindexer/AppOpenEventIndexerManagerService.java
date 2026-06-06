@@ -17,6 +17,7 @@
 package com.android.server.appsearch.appsindexer;
 
 import android.annotation.BinderThread;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchEnvironment;
@@ -49,9 +50,8 @@ import java.util.Objects;
  * unlock/stop, etc. It only runs when the maintenance job runs.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public final class AppOpenEventIndexerManagerService extends SystemService {
     private static final String TAG = "AppSearchAppOpenEventIn";
     private final Context mContext;

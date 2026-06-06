@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -28,9 +29,8 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * Class holds detailed stats for Optimize.
- *
- * @hide
  */
+@Hide
 public final class OptimizeStats extends BaseStats {
 
     /**
@@ -212,6 +212,50 @@ public final class OptimizeStats extends BaseStats {
     /** Gets total latency while the task is running on the user executor. */
     public int getOnExecutorLatencyMillis() {
         return mOnExecutorLatencyMillis;
+    }
+
+    @NonNull
+    @Override
+    public String toString() {
+        return String.format(
+                "OptimizeStats {\n"
+                        + "  statusCode=%d,\n"
+                        + "  totalLatencyMillis=%d,\n"
+                        + "  nativeLatencyMillis=%d,\n"
+                        + "  nativeDocumentStoreOptimizeLatencyMillis=%d,\n"
+                        + "  nativeIndexRestorationLatencyMillis=%d,\n"
+                        + "  nativeOriginalDocumentCount=%d,\n"
+                        + "  nativeDeletedDocumentCount=%d,\n"
+                        + "  nativeExpiredDocumentCount=%d,\n"
+                        + "  nativeStorageSizeBeforeBytes=%d,\n"
+                        + "  nativeStorageSizeAfterBytes=%d,\n"
+                        + "  nativeTimeSinceLastOptimizeMillis=%d,\n"
+                        + "  indexRestorationMode=%d,\n"
+                        + "  numOriginalNamespaces=%d,\n"
+                        + "  numDeletedNamespaces=%d,\n"
+                        + "  callReceivedTimestampMillis=%d,\n"
+                        + "  executorAcquisitionLatencyMillis=%d,\n"
+                        + "  onExecutorLatencyMillis=%d,\n"
+                        // Include BaseStats fields
+                        + super.toString()
+                        + "}",
+                mStatusCode,
+                mTotalLatencyMillis,
+                mNativeLatencyMillis,
+                mNativeDocumentStoreOptimizeLatencyMillis,
+                mNativeIndexRestorationLatencyMillis,
+                mNativeOriginalDocumentCount,
+                mNativeDeletedDocumentCount,
+                mNativeExpiredDocumentCount,
+                mNativeStorageSizeBeforeBytes,
+                mNativeStorageSizeAfterBytes,
+                mNativeTimeSinceLastOptimizeMillis,
+                mIndexRestorationMode,
+                mNumOriginalNamespaces,
+                mNumDeletedNamespaces,
+                mCallReceivedTimestampMillis,
+                mExecutorAcquisitionLatencyMillis,
+                mOnExecutorLatencyMillis);
     }
 
     /** Builder for {@link RemoveStats}. */

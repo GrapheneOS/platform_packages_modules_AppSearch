@@ -16,6 +16,7 @@
 
 package android.app.appsearch.aidl;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.AppSearchResult;
 import android.os.RemoteException;
@@ -25,8 +26,8 @@ import android.os.RemoteException;
  * AppSearchResult} from either {@link AppSearchResultParcel} or {@link AppSearchResultParcelV2}.
  *
  * @param <ValueType> The type of result object for successful calls.
- * @hide
  */
+@Hide
 public abstract class AppSearchResultCallback<ValueType> extends IAppSearchResultCallback.Stub {
 
     /**

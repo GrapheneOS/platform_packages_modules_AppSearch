@@ -19,7 +19,11 @@ package com.android.server.appsearch.appsindexer;
 import static android.app.appsearch.AppSearchResult.RESULT_INVALID_ARGUMENT;
 import static android.app.appsearch.AppSearchResult.RESULT_IO_ERROR;
 
+import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isAppLevelAppFunctionsEnabled;
+import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isHandlingMultipleAppFunctionXmlEnabled;
+
 import android.annotation.CurrentTimeMillisLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.WorkerThread;
@@ -45,6 +49,8 @@ import android.util.Log;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionDocument;
+import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionPackageMetadata;
+import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionServiceState;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionStaticMetadata;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppOpenEvent;
 import com.android.server.appsearch.appsindexer.appsearchtypes.MobileApplication;
@@ -76,9 +82,8 @@ import java.util.concurrent.ExecutorService;
  * what needs to be done is left to {@link AppsIndexerImpl}.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class AppSearchHelper implements Closeable {
     private static final String TAG = "AppSearchAppIndxrHlp";
 
@@ -197,8 +202,7 @@ public class AppSearchHelper implements Closeable {
      * @param mobileAppPkgs A list of {@link PackageIdentifier}s for which to set {@link
      *     MobileApplication} schemas for.
      * @param appFunctionPkgs A list of {@link PackageIdentifier}s for which to set {@link
-     *     AppFunctionStaticMetadata} schemas for. These are packages with an AppFunctionService. It
-     *     is always a subset of `mobileAppPkgs`.
+     *     AppFunctionStaticMetadata} schemas for. It is always a subset of `mobileAppPkgs`.
      * @param dynamicAppFunctionSchemasForPackages A map of package name to a map of schema name to
      *     {@link AppSearchSchema} for dynamic app functions.
      */
@@ -258,6 +262,11 @@ public class AppSearchHelper implements Closeable {
 
         if (!appFunctionPkgs.isEmpty() && AppFunctionStaticMetadata.shouldSetParentType()) {
             builder.addSchemas(AppFunctionStaticMetadata.PARENT_TYPE_APPSEARCH_SCHEMA);
+        }
+        if (isAppLevelAppFunctionsEnabled()
+                && !appFunctionPkgs.isEmpty()
+                && AppFunctionPackageMetadata.shouldSetParentType()) {
+            builder.addSchemas(AppFunctionPackageMetadata.PARENT_TYPE_APPSEARCH_SCHEMA);
         }
 
         for (int i = 0; i < appFunctionPkgs.size(); i++) {
@@ -347,6 +356,10 @@ public class AppSearchHelper implements Closeable {
     private static void populateMobileApplicationSchemas(
             @NonNull SetSchemaRequest.Builder schemaBuilder,
             @NonNull List<PackageIdentifier> mobileAppPkgs) {
+        if (isHandlingMultipleAppFunctionXmlEnabled()) {
+            // Nested schema for MobileApplication.
+            schemaBuilder.addSchemas(AppFunctionServiceState.SCHEMA);
+        }
         for (int i = 0; i < mobileAppPkgs.size(); i++) {
             PackageIdentifier pkg = mobileAppPkgs.get(i);
             // As all apps are in the same db, we have to make sure that even if it's getting
@@ -612,7 +625,8 @@ public class AppSearchHelper implements Closeable {
                                 List.of(
                                         MobileApplication.APP_PROPERTY_UPDATED_TIMESTAMP,
                                         MobileApplication
-                                                .APP_PROPERTY_IS_APP_FUNCTION_SERVICE_ENABLED))
+                                                .APP_PROPERTY_IS_APP_FUNCTION_SERVICE_ENABLED,
+                                        MobileApplication.APP_PROPERTY_APP_FUNCTION_SERVICE_STATES))
                         .addFilterPackageNames(mContext.getPackageName())
                         .setResultCountPerPage(GET_APP_IDS_PAGE_SIZE)
                         .build();

@@ -16,6 +16,7 @@
 
 package android.app.appsearch.safeparcel;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchBlobHandle;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.AppSearchSchema.PropertyConfig.Cardinality;
@@ -39,9 +40,8 @@ import java.util.Objects;
  * types in one class.
  *
  * <p>Currently it can handle String, long, double, boolean, bytes and document type.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "PropertyConfigParcelCreator")
 public final class PropertyConfigParcel extends AbstractSafeParcelable {
     public static final Parcelable.@NonNull Creator<PropertyConfigParcel> CREATOR =

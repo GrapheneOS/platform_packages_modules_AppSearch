@@ -26,6 +26,7 @@ import android.content.res.Resources;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteException;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.database.sqlite.SQLiteQueryBuilder;
 import android.net.Uri;
@@ -57,9 +58,10 @@ public class FakeContactsProvider extends ContentProvider {
     public static final String AUTHORITY = "com.android.contacts";
 
     private static final String DATABASE_NAME = "contacts.db";
-    private static final int DATABASE_VERSION = 1;
+    private static final int DATABASE_VERSION = 2;
     private static final String CONTACTS_TABLE = "contacts";
     private static final String DELETED_CONTACTS_TABLE = "deleted_contacts";
+    private static final String RAW_CONTACTS_TABLE = "raw_contacts";
 
     private static final UriMatcher sUriMatcher = new UriMatcher(UriMatcher.NO_MATCH);
 
@@ -70,6 +72,7 @@ public class FakeContactsProvider extends ContentProvider {
     private static final int PHONE = 5;
     private static final int EMAIL = 6;
     private static final int POSTAL = 7;
+    private static final int RAW_CONTACTS = 8;
 
     static {
         sUriMatcher.addURI(AUTHORITY, "contacts", CONTACTS);
@@ -79,6 +82,7 @@ public class FakeContactsProvider extends ContentProvider {
         sUriMatcher.addURI(AUTHORITY, "data/phones", PHONE);
         sUriMatcher.addURI(AUTHORITY, "data/emails", EMAIL);
         sUriMatcher.addURI(AUTHORITY, "data/postals", POSTAL);
+        sUriMatcher.addURI(AUTHORITY, "raw_contacts", RAW_CONTACTS);
     }
 
     private static final String CONTACTS_DATA_ORDER_BY =
@@ -445,6 +449,10 @@ public class FakeContactsProvider extends ContentProvider {
             case DATA:
                 return manageDataQuery(projection, selection, selectionArgs, orderBy);
 
+            case RAW_CONTACTS:
+                qb.setTables(RAW_CONTACTS_TABLE);
+                break;
+
             default:
                 throw new UnsupportedOperationException();
         }
@@ -483,6 +491,12 @@ public class FakeContactsProvider extends ContentProvider {
         SQLiteDatabase db = mOpenHelper.getWritableDatabase();
         db.execSQL("delete from " + CONTACTS_TABLE);
         db.execSQL("delete from " + DELETED_CONTACTS_TABLE);
+        try {
+            db.execSQL("delete from " + RAW_CONTACTS_TABLE);
+        } catch (SQLiteException e) {
+            // Table might not exist in old test versions
+            Log.e(TAG, "Failed to delete from raw_contacts: " + e.getMessage());
+        }
         db.close();
         mOpenHelper.close();
     }
@@ -513,20 +527,25 @@ public class FakeContactsProvider extends ContentProvider {
     public Uri insert(Uri uri, ContentValues values) {
         SQLiteDatabase db = mOpenHelper.getWritableDatabase();
 
-        if (sUriMatcher.match(uri) != CONTACTS) {
+        int match = sUriMatcher.match(uri);
+        if (match == CONTACTS) {
+            mMostRecentContactLastUpdatedTimestampMillis =
+                    System.currentTimeMillis() + mContactUpdatedTimestampOffsetMs;
+            values.put(Contacts._ID, mNumContacts++);
+            values.put(Contacts.CONTACT_LAST_UPDATED_TIMESTAMP,
+                    mMostRecentContactLastUpdatedTimestampMillis);
+
+            long rowId = db.insert(CONTACTS_TABLE, /*nullColumnHack=*/ null, values);
+
+            getContext().getContentResolver().notifyChange(uri, /*observer=*/ null);
+            return ContentUris.withAppendedId(Contacts.CONTENT_URI, rowId);
+        } else if (match == RAW_CONTACTS) {
+            long rowId = db.insert(RAW_CONTACTS_TABLE, /*nullColumnHack=*/ null, values);
+            getContext().getContentResolver().notifyChange(uri, /*observer=*/ null);
+            return ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rowId);
+        } else {
             throw new IllegalArgumentException("insert: unknown URI " + uri);
         }
-
-        mMostRecentContactLastUpdatedTimestampMillis =
-                System.currentTimeMillis() + mContactUpdatedTimestampOffsetMs;
-        values.put(Contacts._ID, mNumContacts++);
-        values.put(Contacts.CONTACT_LAST_UPDATED_TIMESTAMP,
-                mMostRecentContactLastUpdatedTimestampMillis);
-
-        long rowId = db.insert(CONTACTS_TABLE, /*nullColumnHack=*/ null, values);
-
-        getContext().getContentResolver().notifyChange(uri, /*observer=*/ null);
-        return ContentUris.withAppendedId(Contacts.CONTENT_URI, rowId);
     }
 
     @Override
@@ -554,11 +573,24 @@ public class FakeContactsProvider extends ContentProvider {
                     "contact_id INTEGER PRIMARY KEY AUTOINCREMENT," +
                     "contact_deleted_timestamp INTEGER" +
                     ");");
+            db.execSQL("CREATE TABLE raw_contacts (" +
+                    "_id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    "contact_id INTEGER," +
+                    "account_name TEXT," +
+                    "account_type TEXT" +
+                    ");");
         }
 
         @Override
         public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-            // nothing to do
+            if (oldVersion < 2) {
+                db.execSQL("CREATE TABLE raw_contacts (" +
+                        "_id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                        "contact_id INTEGER," +
+                        "account_name TEXT," +
+                        "account_type TEXT" +
+                        ");");
+            }
         }
     }
 }

@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
 import android.app.appsearch.safeparcel.SafeParcelable;
@@ -38,9 +39,8 @@ import java.util.Set;
 /**
  * An expanded version of {@link SchemaVisibilityConfig} which includes fields for internal use by
  * AppSearch.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "InternalVisibilityConfigCreator")
 public final class InternalVisibilityConfig extends AbstractSafeParcelable {
 

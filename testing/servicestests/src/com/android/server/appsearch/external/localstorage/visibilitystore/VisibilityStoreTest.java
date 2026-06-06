@@ -33,6 +33,7 @@ import android.app.appsearch.exceptions.AppSearchException;
 import com.android.server.appsearch.external.localstorage.AppSearchConfig;
 import com.android.server.appsearch.external.localstorage.AppSearchConfigImpl;
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
+import com.android.server.appsearch.external.localstorage.AppSearchUserPlugins;
 import com.android.server.appsearch.external.localstorage.LocalStorageIcingOptionsConfig;
 import com.android.server.appsearch.external.localstorage.OptimizeStrategy;
 import com.android.server.appsearch.external.localstorage.UnlimitedLimitConfig;
@@ -69,14 +70,7 @@ public class VisibilityStoreTest {
                         new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig());
         mAppSearchImpl =
                 AppSearchImpl.create(
-                        appSearchDir,
-                        config,
-                        /* initStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
-                        ALWAYS_OPTIMIZE);
+                        appSearchDir, config, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
         mVisibilityStore =
                 VisibilityStore.createDocumentVisibilityStore(
                         mAppSearchImpl, /* callStatsBuilder= */ null);
@@ -222,6 +216,7 @@ public class VisibilityStoreTest {
                         VisibilityStore.DOCUMENT_VISIBILITY_DATABASE_NAME,
                         Collections.singletonList(brokenSchema),
                         /* visibilityConfigs= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ Collections.emptyMap(),
                         /* forceOverride= */ true,
                         /* version= */ VisibilityToDocumentConverter.SCHEMA_VERSION_LATEST,
                         /* setSchemaStatsBuilder= */ null,
@@ -449,6 +444,7 @@ public class VisibilityStoreTest {
                         VisibilityPermissionConfig.SCHEMA,
                         VisibilityToDocumentConverter.DEPRECATED_PUBLIC_ACL_OVERLAY_SCHEMA),
                 /* visibilityConfigs= */ Collections.emptyList(),
+                /* accountPropertyPaths= */ Collections.emptyMap(),
                 /* forceOverride= */ true,
                 /* version= */ VisibilityToDocumentConverter.SCHEMA_VERSION_LATEST,
                 /* setSchemaStatsBuilder= */ null,
@@ -543,6 +539,7 @@ public class VisibilityStoreTest {
                         deprecatedVisibleToConfigSchema,
                         VisibilityPermissionConfig.SCHEMA),
                 /* visibilityConfigs= */ Collections.emptyList(),
+                /* accountPropertyPaths= */ Collections.emptyMap(),
                 /* forceOverride= */ true,
                 /* version= */ VisibilityToDocumentConverter
                         .OVERLAY_SCHEMA_VERSION_PUBLIC_ACL_VISIBLE_TO_CONFIG,

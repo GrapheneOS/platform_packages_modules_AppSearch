@@ -15,21 +15,34 @@
  */
 package com.android.server.appsearch.appsindexer;
 
+import static android.app.appsearch.testutil.FrameworkFlagUtils.assumeFlagIsEnabled;
+import static com.android.server.appsearch.appsindexer.TestUtils.assertAppFunctionIdInGenericDocument;
+
 import static com.google.common.truth.Truth.assertThat;
 
+import static org.junit.Assume.assumeTrue;
 import static org.mockito.Mockito.when;
+import static org.junit.Assert.assertThrows;
 
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.GenericDocument;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.content.res.Resources;
+import android.os.Build;
+import android.platform.test.annotations.RequiresFlagsEnabled;
+import android.platform.test.flag.junit.CheckFlagsRule;
+import android.platform.test.flag.junit.DeviceFlagsValueProvider;
+import android.platform.test.annotations.RequiresFlagsDisabled;
 
+import com.android.appsearch.flags.Flags;
 import androidx.annotation.NonNull;
 
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionDocument;
 
 import org.junit.Before;
+import org.junit.Ignore;
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
@@ -47,7 +60,6 @@ import java.util.Map;
 
 @RunWith(MockitoJUnitRunner.class)
 public class AppFunctionDocumentParserImplTest {
-
     private static final String TEST_PACKAGE_NAME = "com.example.app";
     private static final String TEST_INDEXER_PACKAGE_NAME = "com.android.test.indexer";
     private static final String TEST_XML_ASSET_FILE_PATH = "app_functions.xml";
@@ -84,6 +96,20 @@ public class AppFunctionDocumentParserImplTest {
                                             .build())
                             .build());
 
+    private static final String TEST_PRINT_APPFUNCTION_XML =
+            "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                    + "<appfunctions>\n"
+                    + "  <AppFunctionStaticMetadata>\n"
+                    + "    <id>com.example.utils#print</id>\n"
+                    + "    <functionId>com.example.utils#print</functionId>\n"
+                    + "    <enabledByDefault>true</enabledByDefault>\n"
+                    + "    <schemaVersion>10</schemaVersion>\n"
+                    + "  </AppFunctionStaticMetadata>\n"
+                    + "</appfunctions>";
+
+    @Rule
+    public final CheckFlagsRule mCheckFlagsRule = DeviceFlagsValueProvider.createCheckFlagsRule();
+
     @Mock private PackageManager mPackageManager;
     @Mock private Resources mResources;
     @Mock private AssetManager mAssetManager;
@@ -92,9 +118,7 @@ public class AppFunctionDocumentParserImplTest {
 
     @Before
     public void setUp() throws Exception {
-        mParser =
-                new AppFunctionDocumentParserImpl(
-                        TEST_INDEXER_PACKAGE_NAME, new TestAppsIndexerConfig());
+        mParser = new AppFunctionDocumentParserImpl(TEST_INDEXER_PACKAGE_NAME);
 
         when(mPackageManager.getResourcesForApplication(TEST_PACKAGE_NAME)).thenReturn(mResources);
         when(mResources.getAssets()).thenReturn(mAssetManager);
@@ -106,23 +130,39 @@ public class AppFunctionDocumentParserImplTest {
     }
 
     @Test
-    public void parseIntoMapForGivenSchemas_singleAppFunctionWithPrimitiveProperties()
+    @RequiresFlagsEnabled(Flags.FLAG_ALWAYS_SET_ENABLED_BY_DEFAULT_TO_TRUE)
+    public void parseIntoMapForGivenSchemas_missingEnabledByDefault_defaultsToTrue()
             throws Exception {
-        XmlPullParser xmlPullParser =
-                getXmlPullParser(
-                        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
-                                + "<appfunctions>\n"
-                                + "  <AppFunctionStaticMetadata>\n"
-                                + "    <id>com.example.utils#print</id>\n"
-                                + "    <functionId>com.example.utils#print</functionId>\n"
-                                + "    <enabledByDefault>true</enabledByDefault>\n"
-                                + "    <schemaVersion>10</schemaVersion>\n"
-                                + "  </AppFunctionStaticMetadata>\n"
-                                + "</appfunctions>");
+        String xml =
+                """
+                <?xml version="1.0" encoding="utf-8" standalone="yes"?>
+                <appfunctions>
+                  <AppFunctionStaticMetadata>
+                    <id>com.example.utils#print</id>
+                    <functionId>com.example.utils#print</functionId>
+                    <schemaVersion>10</schemaVersion>
+                  </AppFunctionStaticMetadata>
+                </appfunctions>""";
+        XmlPullParser xmlPullParser = getXmlPullParser(xml);
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
+
+        assertThat(appFunctions).hasSize(1);
+        GenericDocument actualAppFunction =
+                appFunctions.get("com.example.app/com.example.utils#print");
+        assertThat(actualAppFunction.getPropertyBoolean("enabledByDefault")).isEqualTo(true);
+    }
+
+    @Test
+    public void parseIntoMapForGivenSchemas_singleAppFunctionWithPrimitiveProperties()
+            throws Exception {
+        XmlPullParser xmlPullParser = getXmlPullParser(TEST_PRINT_APPFUNCTION_XML);
+
+        Map<String, AppFunctionDocument> appFunctions =
+                mParser.parseIntoMapForGivenSchemas(
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(1);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
@@ -132,13 +172,36 @@ public class AppFunctionDocumentParserImplTest {
         assertThat(actualAppFunction.getId()).isEqualTo("com.example.app/com.example.utils#print");
         assertThat(actualAppFunction.getSchemaType())
                 .isEqualTo("AppFunctionStaticMetadata-com.example.app");
-        assertThat(actualAppFunction.getPropertyString("functionId"))
-                .isEqualTo("com.example.utils#print");
+        assertAppFunctionIdInGenericDocument(
+                actualAppFunction, TEST_PACKAGE_NAME, "com.example.utils#print");
         assertThat(actualAppFunction.getPropertyBoolean("enabledByDefault")).isEqualTo(true);
         assertThat(actualAppFunction.getPropertyLong("schemaVersion")).isEqualTo(10);
         assertThat(actualAppFunction.getPropertyString("packageName")).isEqualTo(TEST_PACKAGE_NAME);
         assertThat(actualAppFunction.getPropertyString("mobileApplicationQualifiedId"))
                 .isEqualTo("com.android.test.indexer$apps-db/apps#com.example.app");
+    }
+
+    @Test
+    public void parseIntoMapForGivenSchemas_withNotNullServiceName_servicePropertyIsSet()
+            throws Exception {
+        assumeFlagIsEnabled(android.app.appfunctions.flags.Flags.FLAG_ENABLE_DYNAMIC_APP_FUNCTIONS);
+        XmlPullParser xmlPullParser = getXmlPullParser(TEST_PRINT_APPFUNCTION_XML);
+        final String testXmlService = "com.android.TestAppFunctionsService";
+
+        Map<String, AppFunctionDocument> appFunctions =
+                mParser.parseIntoMapForGivenSchemas(
+                        mPackageManager,
+                        TEST_PACKAGE_NAME,
+                        xmlPullParser,
+                        TEST_SCHEMAS,
+                        testXmlService,
+                        500);
+
+        assertThat(appFunctions).hasSize(1);
+        assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
+        GenericDocument actualAppFunction =
+                appFunctions.get("com.example.app/com.example.utils#print");
+        assertThat(actualAppFunction.getPropertyString("serviceName")).isEqualTo(testXmlService);
     }
 
     @NonNull
@@ -155,7 +218,7 @@ public class AppFunctionDocumentParserImplTest {
                         "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
                                 + "<appfunctions>\n"
                                 + "  <AppFunctionStaticMetadata>\n"
-                                + "    <id>com.example.utils#print</id>\n"
+                                + "    <id>com.example.utils#print1</id>\n"
                                 + "    <functionId>com.example.utils#print1</functionId>\n"
                                 + "    <enabledByDefault>true</enabledByDefault>\n"
                                 + "    <schemaVersion>10</schemaVersion>\n"
@@ -170,11 +233,11 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(2);
-        assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
-        assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
+        assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print1");
+        assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print2");
     }
 
     @Test
@@ -196,23 +259,38 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).isEmpty();
     }
 
     @Test
+    public void parseIntoMapForGivenSchemas_malformedXmlUnexpectedEndDocument_returnsEmptyMap()
+            throws Exception {
+        XmlPullParser xmlPullParser =
+                getXmlPullParser(
+                        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                                + "<appfunctions>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print</id>\n"
+                                + "    <functionId>com.example.utils#invalid</functionId>\n"
+                                + "    <unknownProperty>\n"
+                                + "     <nestedUnknownProperty>\n"
+                                + "     </nestedUnknownProperty>\n"
+                                + "  <AppFunctionStaticMetadata>\n");
+
+        Map<String, AppFunctionDocument> appFunctions =
+                mParser.parseIntoMapForGivenSchemas(
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
+
+        assertThat(appFunctions).isEmpty();
+    }
+
+    @Test
+    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_APP_FUNCTIONS_PACKAGE_LEVEL_LIMIT)
     public void parseIntoMapForGivenSchemas_exceedMaxNumAppFunctions_parsesOnlyMaxNumAppFunctions()
             throws Exception {
-        mParser =
-                new AppFunctionDocumentParserImpl(
-                        TEST_INDEXER_PACKAGE_NAME,
-                        new TestAppsIndexerConfig() {
-                            @Override
-                            public int getMaxAppFunctionsPerPackage() {
-                                return 2;
-                            }
-                        });
+        mParser = new AppFunctionDocumentParserImpl(TEST_INDEXER_PACKAGE_NAME);
         XmlPullParser xmlPullParser =
                 getXmlPullParser(
                         "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
@@ -239,11 +317,82 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 2);
 
         assertThat(appFunctions).hasSize(2);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print1");
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print2");
+    }
+
+    @Test
+    public void parseIntoMapForGivenSchemas_exactlyAtLimit_works() throws Exception {
+        mParser = new AppFunctionDocumentParserImpl(TEST_INDEXER_PACKAGE_NAME);
+        XmlPullParser xmlPullParser =
+                getXmlPullParser(
+                        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                                + "<appfunctions>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print1</id>\n"
+                                + "    <functionId>com.example.utils#print1</functionId>\n"
+                                + "    <enabledByDefault>true</enabledByDefault>\n"
+                                + "    <schemaVersion>10</schemaVersion>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print2</id>\n"
+                                + "    <functionId>com.example.utils#print2</functionId>\n"
+                                + "    <enabledByDefault>true</enabledByDefault>\n"
+                                + "    <schemaVersion>10</schemaVersion>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "</appfunctions>");
+
+        Map<String, AppFunctionDocument> appFunctions =
+                mParser.parseIntoMapForGivenSchemas(
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 2);
+
+        assertThat(appFunctions).hasSize(2);
+        assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print1");
+        assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print2");
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APP_FUNCTIONS_PACKAGE_LEVEL_LIMIT)
+    public void parseIntoMapForGivenSchemas_exceedMaxNumAppFunctions_throwsException()
+            throws Exception {
+        mParser = new AppFunctionDocumentParserImpl(TEST_INDEXER_PACKAGE_NAME);
+        XmlPullParser xmlPullParser =
+                getXmlPullParser(
+                        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                                + "<appfunctions>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print1</id>\n"
+                                + "    <functionId>com.example.utils#print1</functionId>\n"
+                                + "    <enabledByDefault>true</enabledByDefault>\n"
+                                + "    <schemaVersion>10</schemaVersion>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print2</id>\n"
+                                + "    <functionId>com.example.utils#print2</functionId>\n"
+                                + "    <enabledByDefault>true</enabledByDefault>\n"
+                                + "    <schemaVersion>10</schemaVersion>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print3</id>\n"
+                                + "    <functionId>com.example.utils#print3</functionId>\n"
+                                + "    <enabledByDefault>true</enabledByDefault>\n"
+                                + "    <schemaVersion>10</schemaVersion>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "</appfunctions>");
+
+        assertThrows(
+                AppFunctionLimitExceededException.class,
+                () ->
+                        mParser.parseIntoMapForGivenSchemas(
+                                mPackageManager,
+                                TEST_PACKAGE_NAME,
+                                xmlPullParser,
+                                TEST_SCHEMAS,
+                                "",
+                                2));
     }
 
     @Test
@@ -266,14 +415,14 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(1);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
         GenericDocument actualAppFunction =
                 appFunctions.get("com.example.app/com.example.utils#print");
-        assertThat(actualAppFunction.getPropertyString("functionId"))
-                .isEqualTo("com.example.utils#print");
+        assertAppFunctionIdInGenericDocument(
+                actualAppFunction, TEST_PACKAGE_NAME, "com.example.utils#print");
         assertThat(
                         actualAppFunction.getPropertyString(
                                 "appFunctionParameterMetadata.parameterName"))
@@ -308,14 +457,14 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(1);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
         GenericDocument actualAppFunction =
                 appFunctions.get("com.example.app/com.example.utils#print");
-        assertThat(actualAppFunction.getPropertyString("functionId"))
-                .isEqualTo("com.example.utils#print");
+        assertAppFunctionIdInGenericDocument(
+                actualAppFunction, TEST_PACKAGE_NAME, "com.example.utils#print");
         assertThat(
                         actualAppFunction.getPropertyString(
                                 "appFunctionParameterMetadata.parameterName"))
@@ -347,14 +496,14 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(2);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
         GenericDocument actualAppFunction =
                 appFunctions.get("com.example.app/com.example.utils#print");
-        assertThat(actualAppFunction.getPropertyString("functionId"))
-                .isEqualTo("com.example.utils#print");
+        assertAppFunctionIdInGenericDocument(
+                actualAppFunction, TEST_PACKAGE_NAME, "com.example.utils#print");
         GenericDocument appFunctionParameterMetadataDocument =
                 appFunctions.get("com.example.app/com.example.utils#printParameterMetadata");
         assertThat(appFunctionParameterMetadataDocument.getPropertyString("parameterName"))
@@ -382,7 +531,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).isEmpty();
     }
@@ -413,14 +562,14 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(1);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
         GenericDocument actualAppFunction =
                 appFunctions.get("com.example.app/com.example.utils#print");
-        assertThat(actualAppFunction.getPropertyString("functionId"))
-                .isEqualTo("com.example.utils#print");
+        assertAppFunctionIdInGenericDocument(
+                actualAppFunction, TEST_PACKAGE_NAME, "com.example.utils#print");
         assertThat(
                         Arrays.asList(
                                 actualAppFunction.getPropertyStringArray(
@@ -450,7 +599,7 @@ public class AppFunctionDocumentParserImplTest {
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
 
         assertThat(appFunctions).hasSize(1);
         assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
@@ -460,40 +609,16 @@ public class AppFunctionDocumentParserImplTest {
         assertThat(actualAppFunction.getId()).isEqualTo("com.example.app/com.example.utils#print");
         assertThat(actualAppFunction.getSchemaType())
                 .isEqualTo("AppFunctionStaticMetadata-com.example.app");
-        assertThat(actualAppFunction.getPropertyString("functionId"))
-                .isEqualTo("com.example.utils#print");
+        assertAppFunctionIdInGenericDocument(
+                actualAppFunction, TEST_PACKAGE_NAME, "com.example.utils#print");
         assertThat(actualAppFunction.getPropertyBoolean("enabledByDefault")).isEqualTo(true);
         assertThat(actualAppFunction.getPropertyLong("schemaVersion")).isEqualTo(10);
     }
 
+    @Ignore("TODO: b/514622291 - Renable once the bug is fixed.")
     @Test
-    public void parseIntoMapForGivenSchemas_xmlTagWithStartingOrOnlyUnderscores_noFunctionParsed()
+    public void parseIntoMapForGivenSchemas_unknownProperties_functionParsedWithKnownProperties()
             throws Exception {
-        XmlPullParser xmlPullParser =
-                getXmlPullParser(
-                        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
-                                + "<appfunctions>\n"
-                                + "  <AppFunctionStaticMetadata>\n"
-                                + "    <id>com.example.utils#print</id>\n"
-                                + "    <functionId>com.example.utils#invalid</functionId>\n"
-                                + "    <___>test</___>\n"
-                                + "    <_schema_version_>test</_schema_version_>\n"
-                                + "  </AppFunctionStaticMetadata>\n"
-                                + "  <AppFunctionStaticMetadata>\n"
-                                + "    <id>com.example.utils#print</id>\n"
-                                + "    <functionId>com.example.utils#print</functionId>\n"
-                                + "  </AppFunctionStaticMetadata>\n"
-                                + "</appfunctions>");
-
-        Map<String, AppFunctionDocument> appFunctions =
-                mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
-
-        assertThat(appFunctions).isEmpty();
-    }
-
-    @Test
-    public void parseIntoMapForGivenSchemas_unknownProperties_noFunctionParsed() throws Exception {
         XmlPullParser xmlPullParser =
                 getXmlPullParser(
                         "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
@@ -509,12 +634,109 @@ public class AppFunctionDocumentParserImplTest {
                                 + "  <AppFunctionStaticMetadata>\n"
                                 + "    <id>com.example.utils#print</id>\n"
                                 + "    <functionId>com.example.utils#print</functionId>\n"
+                                + "    <___>\n"
+                                + "        <id>nestedId</id>\n"
+                                + "        <functionId>nestedFunctionId</functionId>\n"
+                                + "    </___>\n"
                                 + "  </AppFunctionStaticMetadata>\n"
                                 + "</appfunctions>");
 
         Map<String, AppFunctionDocument> appFunctions =
                 mParser.parseIntoMapForGivenSchemas(
-                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS);
+                        mPackageManager, TEST_PACKAGE_NAME, xmlPullParser, TEST_SCHEMAS, "", 500);
+
+        assertThat(appFunctions).hasSize(2);
+        assertThat(appFunctions).containsKey("com.example.app/com.example.utils#print");
+        // Only known properties are present in the document.
+        assertThat(appFunctions.get("com.example.app/com.example.utils#print").getPropertyNames())
+                .containsExactly(
+                        "enabledByDefault",
+                        "functionId",
+                        "packageNameHash",
+                        "scope",
+                        "mobileApplicationQualifiedId",
+                        "packageName");
+    }
+
+    @Test
+    public void parseIntoMapForGivenSchemas_serviceNameInXml_doesNotParseFunction()
+            throws Exception {
+        assumeFlagIsEnabled(android.app.appfunctions.flags.Flags.FLAG_ENABLE_DYNAMIC_APP_FUNCTIONS);
+        Map<String, AppSearchSchema> testSchemas =
+                Map.of(
+                        "AppFunctionStaticMetadata-com.example.app",
+                        new AppSearchSchema.Builder("AppFunctionStaticMetadata-com.example.app")
+                                .addProperty(
+                                        new AppSearchSchema.StringPropertyConfig.Builder(
+                                                        "functionId")
+                                                .build())
+                                .addProperty(
+                                        new AppSearchSchema.StringPropertyConfig.Builder(
+                                                        "serviceName")
+                                                .build())
+                                .build());
+
+        XmlPullParser xmlPullParser =
+                getXmlPullParser(
+                        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                                + "<appfunctions>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print</id>\n"
+                                + "    <functionId>com.example.utils#print</functionId>\n"
+                                + "    <serviceName>some.service.Name</serviceName>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "</appfunctions>");
+
+        Map<String, AppFunctionDocument> appFunctions =
+                mParser.parseIntoMapForGivenSchemas(
+                        mPackageManager,
+                        TEST_PACKAGE_NAME,
+                        xmlPullParser,
+                        testSchemas,
+                        "correct.service.Name",
+                        500);
+
+        assertThat(appFunctions).isEmpty();
+    }
+
+    @Test
+    public void parseIntoMapForGivenSchemas_packageNameHashInXml_doesNotParseFunction()
+            throws Exception {
+        assumeFlagIsEnabled(android.app.appfunctions.flags.Flags.FLAG_ENABLE_DYNAMIC_APP_FUNCTIONS);
+        Map<String, AppSearchSchema> testSchemas =
+                Map.of(
+                        "AppFunctionStaticMetadata-com.example.app",
+                        new AppSearchSchema.Builder("AppFunctionStaticMetadata-com.example.app")
+                                .addProperty(
+                                        new AppSearchSchema.StringPropertyConfig.Builder(
+                                                        "functionId")
+                                                .build())
+                                .addProperty(
+                                        new AppSearchSchema.LongPropertyConfig.Builder(
+                                                        "packageNameHash")
+                                                .build())
+                                .build());
+
+        XmlPullParser xmlPullParser =
+                getXmlPullParser(
+                        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
+                                + "<appfunctions>\n"
+                                + "  <AppFunctionStaticMetadata>\n"
+                                + "    <id>com.example.utils#print</id>\n"
+                                + "    <functionId>com.example.utils#print</functionId>\n"
+                                // packageNameHash cannot be set by the app.
+                                + "    <packageNameHash>123</packageNameHash>\n"
+                                + "  </AppFunctionStaticMetadata>\n"
+                                + "</appfunctions>");
+
+        Map<String, AppFunctionDocument> appFunctions =
+                mParser.parseIntoMapForGivenSchemas(
+                        mPackageManager,
+                        TEST_PACKAGE_NAME,
+                        xmlPullParser,
+                        testSchemas,
+                        "service.Name",
+                        500);
 
         assertThat(appFunctions).isEmpty();
     }

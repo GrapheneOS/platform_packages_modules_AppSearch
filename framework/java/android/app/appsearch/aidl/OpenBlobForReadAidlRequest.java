@@ -17,6 +17,7 @@
 package android.app.appsearch.aidl;
 
 import android.annotation.ElapsedRealtimeLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchBlobHandle;
@@ -32,9 +33,8 @@ import java.util.Objects;
 
 /**
  * Encapsulates a request to make a binder call to open a batch of blob from AppSearch to read.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "OpenBlobForReadAidlRequestCreator")
 public class OpenBlobForReadAidlRequest extends AbstractSafeParcelable {
     @NonNull

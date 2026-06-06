@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
 import android.app.appsearch.stats.SchemaMigrationStats;
 
 import com.android.server.appsearch.external.localstorage.stats.CallStats;
@@ -27,7 +28,6 @@ import com.android.server.appsearch.external.localstorage.stats.QueryStats;
 import com.android.server.appsearch.external.localstorage.stats.RemoveStats;
 import com.android.server.appsearch.external.localstorage.stats.SearchSessionStats;
 import com.android.server.appsearch.external.localstorage.stats.SetSchemaStats;
-import com.android.server.appsearch.external.localstorage.stats.VmInitializationStats;
 
 import org.jspecify.annotations.NonNull;
 
@@ -40,9 +40,8 @@ import java.util.List;
  * (for example {@link CallStats})
  *
  * <p>All implementations of this interface must be thread safe.
- *
- * @hide
  */
+@Hide
 public interface AppSearchLogger {
     /** Logs {@link CallStats} */
     default void logStats(@NonNull CallStats stats) {
@@ -109,11 +108,6 @@ public interface AppSearchLogger {
 
     /** Logs {@link PersistToDiskStats} */
     default void logStats(@NonNull PersistToDiskStats stats) {
-        // no-op
-    }
-
-    /** Logs {@link VmInitializationStats} */
-    default void logStats(@NonNull VmInitializationStats stats) {
         // no-op
     }
 

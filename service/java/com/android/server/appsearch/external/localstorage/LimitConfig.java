@@ -16,12 +16,13 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
+
 
 /**
  * Defines limits placed on users of AppSearch and enforced by {@link AppSearchImpl}.
- *
- * @hide
  */
+@Hide
 public interface LimitConfig {
     /**
      * The maximum number of bytes a single document is allowed to be.

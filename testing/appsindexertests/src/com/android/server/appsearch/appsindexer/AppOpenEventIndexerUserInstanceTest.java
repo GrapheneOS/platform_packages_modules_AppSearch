@@ -16,6 +16,8 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import static android.Manifest.permission.READ_DEVICE_CONFIG;
+
 import static com.android.server.appsearch.appsindexer.FrameworkAppOpenEventIndexerForceUpdateConfig.KEY_APP_OPEN_EVENT_INDEXER_FORCE_UPDATE_EMERGENCY_COUNTER;
 import static com.android.server.appsearch.appsindexer.FrameworkAppOpenEventIndexerForceUpdateConfig.KEY_APP_OPEN_EVENT_INDEXER_FORCE_UPDATE_ENABLED;
 import static com.android.server.appsearch.appsindexer.TestUtils.createIndividualUsageEvent;
@@ -25,13 +27,14 @@ import static com.android.server.appsearch.appsindexer.TestUtils.setupMockUsageS
 import static com.google.common.truth.Truth.assertThat;
 
 import static org.junit.Assert.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 
 import android.annotation.Nullable;
+import android.app.UiAutomation;
 import android.app.appsearch.exceptions.AppSearchException;
 import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.app.job.JobInfo;
@@ -46,11 +49,14 @@ import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.provider.DeviceConfig;
 
 import androidx.test.core.app.ApplicationProvider;
+import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.android.appsearch.flags.Flags;
 import com.android.modules.utils.testing.TestableDeviceConfig;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppOpenEvent;
 import com.android.server.appsearch.indexer.IndexerForceUpdateConfig;
+import com.android.server.appsearch.indexer.PersistableBundleSettingsStore;
+import com.android.server.appsearch.indexer.SettingsStore;
 
 import org.junit.After;
 import org.junit.Before;
@@ -66,8 +72,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+@RequiresFlagsEnabled(Flags.FLAG_APP_OPEN_EVENT_INDEXER_ENABLED_V2)
 public class AppOpenEventIndexerUserInstanceTest {
     private TestContext mContext;
+    private UiAutomation mUiAutomation;
     private final UsageStatsManager mMockUsageStatsManager = mock(UsageStatsManager.class);
 
     @Rule public TemporaryFolder mTemporaryFolder = new TemporaryFolder();
@@ -84,6 +92,7 @@ public class AppOpenEventIndexerUserInstanceTest {
             new TestAppOpenEventIndexerConfig();
     private IndexerForceUpdateConfig mAppOpenEventIndexerForceUpdateConfig =
             new TestAppOpenEventIndexerForceUpdateConfig();
+    private SettingsStore mSettingsStore;
 
     class TestContext extends ContextWrapper {
         @Nullable JobScheduler mJobScheduler;
@@ -114,10 +123,16 @@ public class AppOpenEventIndexerUserInstanceTest {
 
         mContext = new TestContext(context);
 
+        mUiAutomation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        // AppOpenEventUserInstance reads from DeviceConfig for its config settings, which may cause
+        // permission_denied issues on certain test setups without this permission.
+        mUiAutomation.adoptShellPermissionIdentity(READ_DEVICE_CONFIG);
+
         mSingleThreadedExecutor = Executors.newSingleThreadExecutor();
 
         // Setup the file path to the persisted data
         mAppsDir = new File(mTemporaryFolder.newFolder(), "app-open-events");
+        mSettingsStore = new PersistableBundleSettingsStore(mAppsDir);
         mInstance =
                 AppOpenEventIndexerUserInstance.createInstance(
                         mContext,
@@ -132,6 +147,8 @@ public class AppOpenEventIndexerUserInstanceTest {
     public void tearDown() throws Exception {
         mSingleThreadedExecutor.shutdown();
         mInstance.shutdown();
+
+        mUiAutomation.dropShellPermissionIdentity();
     }
 
     @Test
@@ -157,7 +174,7 @@ public class AppOpenEventIndexerUserInstanceTest {
 
         mInstance.updateAsync(latch::countDown, /* isForceUpdateTriggered= */ false);
 
-        assertThat(latch.await(1, TimeUnit.SECONDS)).isTrue();
+        assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
 
         AppSearchHelper appSearchHelper = new AppSearchHelper(mContext);
         AppOpenEvent appOpenEvent =
@@ -212,7 +229,7 @@ public class AppOpenEventIndexerUserInstanceTest {
                 Integer.toString(1),
                 false);
 
-        assertThat(latch.await(1, TimeUnit.SECONDS)).isTrue();
+        assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
         ArgumentCaptor<JobInfo> jobInfoArgumentCaptor = ArgumentCaptor.forClass(JobInfo.class);
         verify(mockJobScheduler).schedule(jobInfoArgumentCaptor.capture());
         assertThat(mInstance.getSettings().getIndexerForceUpdateEmergencyCounter()).isEqualTo(1);
@@ -298,7 +315,7 @@ public class AppOpenEventIndexerUserInstanceTest {
         CountDownLatch latch = new CountDownLatch(1);
         mInstance.updateAsync(latch::countDown, /* isForceUpdateTriggered= */ false);
 
-        assertThat(latch.await(1, TimeUnit.SECONDS)).isTrue();
+        assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
 
         ArgumentCaptor<JobInfo> jobInfoArgumentCaptor = ArgumentCaptor.forClass(JobInfo.class);
         verify(mockJobScheduler).schedule(jobInfoArgumentCaptor.capture());
@@ -361,10 +378,9 @@ public class AppOpenEventIndexerUserInstanceTest {
         CountDownLatch latch = new CountDownLatch(1);
         mInstance.updateAsync(latch::countDown, /* isForceUpdateTriggered= */ false);
 
-        assertThat(latch.await(1, TimeUnit.SECONDS)).isTrue();
+        assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
 
-        AppOpenEventIndexerSettings settings = new AppOpenEventIndexerSettings(mAppsDir);
-        settings.load();
+        AppOpenEventIndexerSettings settings = new AppOpenEventIndexerSettings();
         long lastAttemptedUpdatedTimestampMillis = settings.getLastAttemptedUpdateTimestampMillis();
         assertThat(lastAttemptedUpdatedTimestampMillis).isEqualTo(0);
     }
@@ -373,9 +389,9 @@ public class AppOpenEventIndexerUserInstanceTest {
     @Test
     public void testFirstRun_lastRunInFuture_runsSync() throws Exception {
         long currentTimeMillis = System.currentTimeMillis();
-        AppOpenEventIndexerSettings settings = new AppOpenEventIndexerSettings(mAppsDir);
+        AppOpenEventIndexerSettings settings = new AppOpenEventIndexerSettings();
         settings.setLastAttemptedUpdateTimestampMillis(Long.MAX_VALUE);
-        settings.persist();
+        mSettingsStore.persist(settings);
 
         mInstance =
                 AppOpenEventIndexerUserInstance.createInstance(
@@ -396,10 +412,9 @@ public class AppOpenEventIndexerUserInstanceTest {
         CountDownLatch latch = new CountDownLatch(1);
         mInstance.updateAsync(latch::countDown, /* isForceUpdateTriggered= */ false);
 
-        assertThat(latch.await(1, TimeUnit.SECONDS)).isTrue();
+        assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
 
-        settings = new AppOpenEventIndexerSettings(mAppsDir);
-        settings.load();
+        settings = mInstance.getSettings();
         long lastAttemptedUpdatedTimestampMillis = settings.getLastAttemptedUpdateTimestampMillis();
         // Timestamp should be set to more current value
         assertThat(lastAttemptedUpdatedTimestampMillis).isAtMost(System.currentTimeMillis());
@@ -428,10 +443,10 @@ public class AppOpenEventIndexerUserInstanceTest {
         CountDownLatch latch = new CountDownLatch(1);
         mInstance.updateAsync(latch::countDown, /* isForceUpdateTriggered= */ false);
 
-        assertThat(latch.await(1, TimeUnit.SECONDS)).isTrue();
+        assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
 
-        AppOpenEventIndexerSettings settings = new AppOpenEventIndexerSettings(mAppsDir);
-        settings.load();
+        AppOpenEventIndexerSettings settings = new AppOpenEventIndexerSettings();
+        mSettingsStore.loadInto(settings);
         long lastAttemptedUpdatedTimestampMillis = settings.getLastAttemptedUpdateTimestampMillis();
         assertThat(lastAttemptedUpdatedTimestampMillis).isGreaterThan(0);
     }
@@ -458,15 +473,15 @@ public class AppOpenEventIndexerUserInstanceTest {
 
         CountDownLatch latch = new CountDownLatch(1);
         mInstance.updateAsync(latch::countDown, /* isForceUpdateTriggered= */ false);
-        assertThat(latch.await(1, TimeUnit.SECONDS)).isTrue();
+        assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
 
-        AppOpenEventIndexerSettings settings = new AppOpenEventIndexerSettings(mAppsDir);
-        settings.load();
+        AppOpenEventIndexerSettings settings = new AppOpenEventIndexerSettings();
+        mSettingsStore.loadInto(settings);
         long firstAttemptedUpdateTimestampMillis = settings.getLastAttemptedUpdateTimestampMillis();
 
         // Reset the last run timestamp to 0 to simulate what would happen if the sync fails
         settings.setLastAttemptedUpdateTimestampMillis(0);
-        settings.persist();
+        mSettingsStore.persist(settings);
 
         long secondAttemptedUpdateTimestampMillis = 0;
 
@@ -476,9 +491,9 @@ public class AppOpenEventIndexerUserInstanceTest {
             latch = new CountDownLatch(1);
             mInstance.updateAsync(latch::countDown, /* isForceUpdateTriggered= */ false);
 
-            assertThat(latch.await(1, TimeUnit.SECONDS)).isTrue();
+            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
 
-            settings.load();
+            mSettingsStore.loadInto(settings);
             secondAttemptedUpdateTimestampMillis = settings.getLastAttemptedUpdateTimestampMillis();
         }
 

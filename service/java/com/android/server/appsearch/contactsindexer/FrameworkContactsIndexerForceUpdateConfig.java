@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.contactsindexer;
 
+import android.annotation.Hide;
 import android.provider.DeviceConfig;
 
 import com.android.internal.annotations.VisibleForTesting;
@@ -28,9 +29,8 @@ import com.android.server.appsearch.indexer.IndexerForceUpdateConfig;
  * <p>It contains all the keys for flags related to Contacts Indexer Force Update Configuration.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class FrameworkContactsIndexerForceUpdateConfig implements IndexerForceUpdateConfig {
 
     @VisibleForTesting static final boolean DEFAULT_CONTACTS_INDEXER_FORCE_UPDATE_ENABLED = false;

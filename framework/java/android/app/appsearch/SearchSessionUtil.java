@@ -13,10 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
+// @exportToGMSCore:skipFile()
 package android.app.appsearch;
 
 import android.annotation.CallbackExecutor;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.aidl.AppSearchBatchResultParcel;
 import android.app.appsearch.aidl.AppSearchResultParcel;
@@ -34,9 +35,8 @@ import java.util.function.Consumer;
 
 /**
  * Contains util methods used in both {@link GlobalSearchSession} and {@link AppSearchSession}.
- *
- * @hide
  */
+@Hide
 public class SearchSessionUtil {
     private static final String TAG = "AppSearchSessionUtil";
 

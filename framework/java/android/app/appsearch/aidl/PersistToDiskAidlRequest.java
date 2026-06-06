@@ -17,6 +17,7 @@
 package android.app.appsearch.aidl;
 
 import android.annotation.ElapsedRealtimeLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
 import android.app.appsearch.safeparcel.SafeParcelable;
@@ -28,9 +29,8 @@ import java.util.Objects;
 
 /**
  * Encapsulates a request to make a binder call to persist all update/delete requests to the disk.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "PersistToDiskAidlRequestCreator")
 public class PersistToDiskAidlRequest extends AbstractSafeParcelable {
     @NonNull

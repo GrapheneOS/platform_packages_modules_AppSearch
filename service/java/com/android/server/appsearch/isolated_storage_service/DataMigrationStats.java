@@ -15,6 +15,7 @@
  */
 package com.android.server.appsearch.isolated_storage_service;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.os.PersistableBundle;
@@ -25,9 +26,8 @@ import java.util.Arrays;
 
 /**
  * Holds stats for data migration.
- *
- * @hide
  */
+@Hide
 public class DataMigrationStats {
     private static final String DATA_MIGRATION_RUN_COUNTER = "data_migration_run_counter";
 

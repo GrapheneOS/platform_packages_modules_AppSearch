@@ -17,6 +17,7 @@
 package android.app.appsearch.aidl;
 
 import android.annotation.ElapsedRealtimeLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.InternalVisibilityConfig;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
@@ -32,9 +33,8 @@ import java.util.Objects;
 /**
  * Encapsulates a request to make a binder call to set visibility configs to all blob namespaces in
  * a database to AppSearch
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "SetBlobVisibilityAidlRequestCreator")
 public final class SetBlobVisibilityAidlRequest extends AbstractSafeParcelable {
     @NonNull

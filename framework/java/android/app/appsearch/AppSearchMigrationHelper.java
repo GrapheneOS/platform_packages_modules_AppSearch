@@ -18,8 +18,10 @@ package android.app.appsearch;
 
 import static android.app.appsearch.AppSearchResult.RESULT_INVALID_SCHEMA;
 import static android.os.ParcelFileDescriptor.MODE_READ_ONLY;
+import static android.os.ParcelFileDescriptor.MODE_TRUNCATE;
 import static android.os.ParcelFileDescriptor.MODE_WRITE_ONLY;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.WorkerThread;
@@ -61,9 +63,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>It will query and migrate {@link GenericDocument} in given type to a new version.
  * Application-specific cache directory is used to store the temporary files created during
  * migration.
- *
- * @hide
  */
+@Hide
 public class AppSearchMigrationHelper implements Closeable {
     private final IAppSearchManager mService;
     private final AppSearchAttributionSource mCallerAttributionSource;
@@ -140,7 +141,7 @@ public class AppSearchMigrationHelper implements Closeable {
                         /* suffix= */ null,
                         mTempDirectoryForSchemaMigration);
         try (ParcelFileDescriptor fileDescriptor =
-                ParcelFileDescriptor.open(queryFile, MODE_WRITE_ONLY)) {
+                ParcelFileDescriptor.open(queryFile, MODE_WRITE_ONLY | MODE_TRUNCATE)) {
             CountDownLatch latch = new CountDownLatch(1);
             AtomicReference<AppSearchResult<Void>> resultReference = new AtomicReference<>();
             mService.writeSearchResultsToFile(

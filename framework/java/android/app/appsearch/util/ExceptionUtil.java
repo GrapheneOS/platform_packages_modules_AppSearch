@@ -16,15 +16,15 @@
 
 package android.app.appsearch.util;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.os.RemoteException;
 import android.util.Log;
 
 /**
  * Utilities for handling exceptions.
- *
- * @hide
  */
+@Hide
 public final class ExceptionUtil {
 
     private static final String TAG = "AppSearchExceptionUtil";

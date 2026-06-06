@@ -17,6 +17,7 @@
 package android.app.appsearch.ast;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.StringDef;
 
 import com.android.appsearch.flags.Flags;
@@ -36,11 +37,11 @@ import java.lang.annotation.RetentionPolicy;
  */
 @FlaggedApi(Flags.FLAG_ENABLE_ABSTRACT_SYNTAX_TREES)
 public interface FunctionNode extends Node {
+
     /**
      * Enums representing functions available to use in the query language.
-     *
-     * @hide
      */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @StringDef({
         FUNCTION_NAME_GET_SEARCH_STRING_PARAMETER,

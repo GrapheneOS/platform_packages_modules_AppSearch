@@ -64,6 +64,7 @@ java_sdk_library {
     static_libs: [
         // This list must be kept in sync with jarjar.txt
         "appsearch_flags_java_lib",
+        "android.app.appfunctions.exported-flags-aconfig-java",
         "modules-utils-preconditions",
     ],
     optimize: {
@@ -71,9 +72,8 @@ java_sdk_library {
         optimize: true,
         shrink: true,
         shrink_resources: true,
-        // Enable R8 compat mode. R8 full mode implicitly adds -allowaccessmodification,
-        // which may cause non-public fields and methods to become public.
-        proguard_compatibility: true,
+        protect_api_surface: true,
+        ignore_warnings: false,
         proguard_flags_files: ["proguard.flags"],
     },
     plugins: [
@@ -92,8 +92,10 @@ java_sdk_library {
     apex_available: ["com.android.appsearch"],
     impl_library_visibility: [
         "//cts/tests/appsearch:__subpackages__",
+        "//packages/apps/PersonalContext:__subpackages__",
         "//packages/modules/AppSearch/service:__subpackages__",
         "//packages/modules/AppSearch/testing:__subpackages__",
+        "//vendor:__subpackages__",
     ],
     aconfig_declarations: [
         "appsearch_aconfig_flags",

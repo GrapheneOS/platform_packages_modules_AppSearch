@@ -16,6 +16,8 @@
 
 package com.android.server.appsearch.appsindexer.appsearchtypes;
 
+import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isAppLevelAppFunctionsEnabled;
+
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.StringRes;
@@ -43,12 +45,49 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
     public static final String APP_FUNCTION_NAMESPACE = "app_functions";
     public static final String PROPERTY_FUNCTION_ID = "functionId";
     public static final String PROPERTY_SCHEMA_NAME = "schemaName";
+    public static final String PROPERTY_SERVICE_NAME = "serviceName";
     public static final String PROPERTY_SCHEMA_VERSION = "schemaVersion";
     public static final String PROPERTY_SCHEMA_CATEGORY = "schemaCategory";
     public static final String PROPERTY_DISPLAY_NAME_STRING_RES = "displayNameStringRes";
     public static final String PROPERTY_ENABLED_BY_DEFAULT = "enabledByDefault";
     public static final String PROPERTY_RESTRICT_CALLERS_WITH_EXECUTE_APP_FUNCTIONS =
             "restrictCallersWithExecuteAppFunctions";
+    public static final String PROPERTY_SCOPE = "scope";
+
+    /**
+     * The hash of the package name of the app that owns the function.
+     *
+     * <p>This is to allow the search to sort the results by the package name.
+     */
+    public static final String PROPERTY_PACKAGE_NAME_HASH = "packageNameHash";
+
+    // TODO: b/479798651 - Use constants from the AppFunctionMetadata API once it's available.
+    public static final String SCOPE_GLOBAL = "global";
+    public static final String SCOPE_ACTIVITY = "activity";
+
+    /** Service name for app functions which are defined on the application level. */
+    public static final String APPLICATION_LEVEL_SERVICE_NAME = "@null";
+
+    public static final AppSearchSchema.StringPropertyConfig SERVICE_PROPERTY_CONFIG =
+            new AppSearchSchema.StringPropertyConfig.Builder(PROPERTY_SERVICE_NAME)
+                    .setCardinality(AppSearchSchema.StringPropertyConfig.CARDINALITY_OPTIONAL)
+                    .setIndexingType(AppSearchSchema.StringPropertyConfig.INDEXING_TYPE_EXACT_TERMS)
+                    .setTokenizerType(AppSearchSchema.StringPropertyConfig.TOKENIZER_TYPE_VERBATIM)
+                    .build();
+
+    public static final AppSearchSchema.StringPropertyConfig SCOPE_PROPERTY_CONFIG =
+            new AppSearchSchema.StringPropertyConfig.Builder(PROPERTY_SCOPE)
+                    .setCardinality(AppSearchSchema.StringPropertyConfig.CARDINALITY_OPTIONAL)
+                    .setIndexingType(AppSearchSchema.StringPropertyConfig.INDEXING_TYPE_EXACT_TERMS)
+                    .setTokenizerType(AppSearchSchema.StringPropertyConfig.TOKENIZER_TYPE_VERBATIM)
+                    .build();
+
+    public static final AppSearchSchema.LongPropertyConfig PACKAGE_NAME_HASH_PROPERTY_CONFIG =
+            new AppSearchSchema.LongPropertyConfig.Builder(PROPERTY_PACKAGE_NAME_HASH)
+                    .setCardinality(AppSearchSchema.LongPropertyConfig.CARDINALITY_OPTIONAL)
+                    .setScoringEnabled(true)
+                    .build();
+
     public static final AppSearchSchema PARENT_TYPE_APPSEARCH_SCHEMA =
             createAppFunctionSchemaForPackage(/* packageName= */ null);
 
@@ -59,6 +98,10 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
      * @param packageName The package name to create a schema for. Will create the base schema if it
      *     is null.
      */
+    // LINT.IfChange
+    // IMPORTANT: Any new properties added here must be added to AppFunctionSchemaParser as well
+    // to automatically include them in child types of this schema, preventing apps build with older
+    // dynamic schema to become incompatible.
     @NonNull
     public static AppSearchSchema createAppFunctionSchemaForPackage(@Nullable String packageName) {
         AppSearchSchema.Builder builder =
@@ -70,6 +113,13 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
             // This is a child schema, setting the parent type.
             builder.addParentType(SCHEMA_TYPE);
         }
+
+        if (isAppLevelAppFunctionsEnabled()) {
+            builder.addProperty(SERVICE_PROPERTY_CONFIG);
+            builder.addProperty(SCOPE_PROPERTY_CONFIG);
+            builder.addProperty(PACKAGE_NAME_HASH_PROPERTY_CONFIG);
+        }
+
         return builder.addProperty(
                         new AppSearchSchema.StringPropertyConfig.Builder(PROPERTY_FUNCTION_ID)
                                 .setCardinality(AppSearchSchema.PropertyConfig.CARDINALITY_OPTIONAL)
@@ -142,6 +192,8 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
                 .build();
     }
 
+    // LINT.ThenChange(/packages/modules/AppSearch/service/java/com/android/server/appsearch/appsindexer/AppFunctionSchemaParser.java)
+
     public AppFunctionStaticMetadata(@NonNull GenericDocument genericDocument) {
         super(genericDocument);
     }
@@ -156,6 +208,11 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
     @NonNull
     public String getPackageName() {
         return Objects.requireNonNull(getPropertyString(PROPERTY_PACKAGE_NAME));
+    }
+
+    /** Returns the hash of the package name of the package that owns this function. */
+    public long getPackageNameHash() {
+        return getPropertyLong(PROPERTY_PACKAGE_NAME_HASH);
     }
 
     /**
@@ -220,6 +277,34 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
         return getPropertyString(PROPERTY_MOBILE_APPLICATION_QUALIFIED_ID);
     }
 
+    /**
+     * Returns the scope of the function.
+     *
+     * <p>It can be either {@link #SCOPE_GLOBAL} or {@link #SCOPE_ACTIVITY}.
+     *
+     * <p>Functions that are defined at the service level in the manifest will default to {@link
+     * #SCOPE_GLOBAL} scope. While functions defined at the application level would explicitly need
+     * to specify the scope.
+     *
+     * @see android.app.appfunctions.AppFunctionMetadata#getScope()
+     */
+    @Nullable
+    public String getScope() {
+        return getPropertyString(PROPERTY_SCOPE);
+    }
+
+    /**
+     * Returns the service name for the function derived from the enclosing service tag where the
+     * function defining XML is specified.
+     *
+     * <p>If the function is defined at the application level, this will be {@link
+     * #APPLICATION_LEVEL_SERVICE_NAME}.
+     */
+    @Nullable
+    public String getServiceName() {
+        return getPropertyString(PROPERTY_SERVICE_NAME);
+    }
+
     /** Whether a parent type should be set for {@link AppFunctionStaticMetadata}. */
     public static boolean shouldSetParentType() {
         // While added to the SDK in V, addParentTypes() is safe to call on versions above U (Icing
@@ -249,9 +334,26 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
                 @NonNull String functionId,
                 @NonNull String indexerPackageName) {
             super(packageName, Objects.requireNonNull(functionId), indexerPackageName, SCHEMA_TYPE);
-            setPropertyString(PROPERTY_FUNCTION_ID, functionId);
+            // v1 indexer mandates adding <function_id> tag in the XML and a corresponding GD
+            // property because this has usage in previous legacy releases of app function library,
+            // while v2 indexer doesn't. In v2 indexer documents of type other than functions can
+            // also be indexed hence it was replaced by GenericDocument#id.
+            if (!functionId.isEmpty()) {
+                setPropertyString(PROPERTY_FUNCTION_ID, functionId);
+            }
             // Default values of properties.
             setPropertyBoolean(PROPERTY_ENABLED_BY_DEFAULT, true);
+            if (isAppLevelAppFunctionsEnabled()) {
+                super.setPropertyLong(PROPERTY_PACKAGE_NAME_HASH, packageName.hashCode());
+            }
+        }
+
+        public Builder setId(@NonNull String id) {
+            super.setId(id);
+            // In older platform versions, the runtime metadata sync depends on functionId being
+            // present in the document hence this needs to be set explicitly.
+            setPropertyString(PROPERTY_FUNCTION_ID, id.substring(id.indexOf('/') + 1));
+            return this;
         }
 
         /**
@@ -304,6 +406,47 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
         }
 
         /**
+         * Sets the classpath for the service that executes this function.
+         *
+         * @param serviceName The service classpath, or the string {@link
+         *     #APPLICATION_LEVEL_SERVICE_NAME} if no service is required.
+         */
+        @NonNull
+        public Builder setServiceName(@NonNull String serviceName) {
+            Objects.requireNonNull(serviceName);
+
+            if (APPLICATION_LEVEL_SERVICE_NAME.equals(serviceName)) {
+                // Application level functions should always be disabled by default. They are only
+                // enabled when registered in runtime. Override the constructor set default value.
+                setPropertyBoolean(PROPERTY_ENABLED_BY_DEFAULT, false);
+            } else {
+                // Service level functions were launched in A16, hence we default to global scope
+                // for them, however functions defined at the application level (to be launched in
+                // next version) need to explicitly specify the scope.
+                setScope(SCOPE_GLOBAL);
+            }
+
+            if (!serviceName.isEmpty()) {
+                // Use the superclass method to set the service name property. The override method
+                // throws an exception if the service name is set. This is to avoid the service name
+                // being accidentally overridden in the XML.
+                super.setPropertyString(PROPERTY_SERVICE_NAME, serviceName);
+            }
+            return this;
+        }
+
+        /**
+         * Sets the scope of the function.
+         *
+         * @param scope The scope of the function.
+         */
+        @NonNull
+        public Builder setScope(@NonNull String scope) {
+            setPropertyString(PROPERTY_SCOPE, scope);
+            return this;
+        }
+
+        /**
          * Sets whether this app function restricts the callers with only the EXECUTE_APP_FUNCTIONS
          * permission.
          *
@@ -321,10 +464,82 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
             return this;
         }
 
-        /** Creates the {@link AppFunctionStaticMetadata} GenericDocument. */
+        @NonNull
+        @Override
+        public Builder setPropertyLong(@NonNull String propertyName, long... values) {
+            if (isAppLevelAppFunctionsEnabled()
+                    && propertyName.equals(PROPERTY_PACKAGE_NAME_HASH)) {
+                throw new IllegalArgumentException(
+                        "Package name hash cannot be set via the XML. It is derived from the"
+                                + " package name directly.");
+            }
+            return super.setPropertyLong(propertyName, values);
+        }
+
+        @NonNull
+        @Override
+        public Builder setPropertyString(@NonNull String propertyName, @NonNull String... values) {
+            if (isAppLevelAppFunctionsEnabled() && propertyName.equals(PROPERTY_SERVICE_NAME)) {
+                throw new IllegalArgumentException(
+                        "Service name cannot be set via the XML. It is derived from the enclosing"
+                                + " service tag where the function defining XML is specified.");
+            }
+            return super.setPropertyString(propertyName, values);
+        }
+
+        /**
+         * Creates the {@link AppFunctionStaticMetadata} GenericDocument.
+         *
+         * @throws IllegalStateException if the built document is invalid.
+         */
         @NonNull
         public AppFunctionStaticMetadata build() {
-            return new AppFunctionStaticMetadata(super.build());
+            AppFunctionStaticMetadata appFunctionStaticMetadata =
+                    new AppFunctionStaticMetadata(super.build());
+            if (isAppLevelAppFunctionsEnabled() && !isScopeValid(appFunctionStaticMetadata)) {
+                throw new IllegalStateException(
+                        "Invalid scope: " + appFunctionStaticMetadata.getScope());
+            }
+            // Ensure XML doesn't override the value in an invalid way.
+            if (isAppLevelAppFunctionsEnabled()
+                    && !isEnabledByDefaultValid(appFunctionStaticMetadata)) {
+                throw new IllegalStateException(
+                        "App level app functions must be disabled by default.");
+            }
+            return appFunctionStaticMetadata;
+        }
+
+        /**
+         * Checks if the enabled by default property is valid.
+         *
+         * <p>The enabled by default property must be false for application level functions.
+         */
+        private static boolean isEnabledByDefaultValid(
+                @NonNull AppFunctionStaticMetadata appFunctionStaticMetadata) {
+            return !APPLICATION_LEVEL_SERVICE_NAME.equals(
+                            appFunctionStaticMetadata.getServiceName())
+                    || !appFunctionStaticMetadata.getEnabledByDefault();
+        }
+
+        /**
+         * Checks if the scope is valid.
+         *
+         * <p>The scope must be either {@link #SCOPE_GLOBAL} or {@link #SCOPE_ACTIVITY}. Activity
+         * scope is only valid for application level app functions.
+         */
+        private static boolean isScopeValid(
+                @NonNull AppFunctionStaticMetadata appFunctionStaticMetadata) {
+            final String scope = appFunctionStaticMetadata.getScope();
+            if (SCOPE_GLOBAL.equals(scope)) {
+                return true;
+            }
+            if (SCOPE_ACTIVITY.equals(scope)) {
+                // Activity scope is only valid for application level app functions.
+                return APPLICATION_LEVEL_SERVICE_NAME.equals(
+                        appFunctionStaticMetadata.getServiceName());
+            }
+            // Other scope types are not supported, or scope is not set.
+            return false;
         }
     }
 }

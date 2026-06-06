@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.converter;
 
+import android.annotation.Hide;
 import android.app.appsearch.FeatureConstants;
 import android.app.appsearch.SearchSuggestionSpec;
 
@@ -37,9 +38,8 @@ import java.util.Set;
 
 /**
  * Translates a {@link SearchSuggestionSpec} into icing search protos.
- *
- * @hide
  */
+@Hide
 public final class SearchSuggestionSpecToProtoConverter {
     private final String mSuggestionQueryExpression;
     private final SearchSuggestionSpec mSearchSuggestionSpec;

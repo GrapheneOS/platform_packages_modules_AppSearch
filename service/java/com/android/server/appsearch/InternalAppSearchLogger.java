@@ -16,19 +16,21 @@
 
 package com.android.server.appsearch;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 
 import com.android.server.appsearch.appsindexer.AppOpenEventStats;
+import com.android.server.appsearch.appsindexer.AppsUpdateStats;
 import com.android.server.appsearch.external.localstorage.AppSearchLogger;
+import com.android.server.appsearch.stats.VmInitializationStats;
 import com.android.server.appsearch.util.ApiCallRecord;
 
 import java.util.List;
 
 /**
  * A non-public interface for implementing AppSearch logging based operations stats.
- *
- * @hide
  */
+@Hide
 public interface InternalAppSearchLogger extends AppSearchLogger {
 
     /** Removes any cached data for the package when the app gets uninstalled. */
@@ -37,5 +39,12 @@ public interface InternalAppSearchLogger extends AppSearchLogger {
     /** Returns a copy of the recorded {@link ApiCallRecord}. */
     List<ApiCallRecord> getLastCalledApis();
 
+    /** Logs {@link AppsUpdateStats} for AppsIndexer. */
+    void logStats(@NonNull AppsUpdateStats appsUpdateStats);
+
+    /** Logs {@link AppOpenEventStats} for AppOpenEventIndexer. */
     void logStats(@NonNull AppOpenEventStats appOpenEventStats);
+
+    /** Logs {@link VmInitializationStats} */
+    void logStats(@NonNull VmInitializationStats stats);
 }

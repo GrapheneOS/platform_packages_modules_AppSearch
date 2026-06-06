@@ -16,6 +16,9 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isHandlingMultipleAppFunctionXmlEnabled;
+
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.WorkerThread;
@@ -38,6 +41,7 @@ import com.android.appsearch.flags.Flags;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionDocument;
 import com.android.server.appsearch.appsindexer.appsearchtypes.MobileApplication;
+import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionServiceState;
 
 import java.io.Closeable;
 import java.util.ArrayList;
@@ -51,9 +55,8 @@ import java.util.Set;
  * Interactions with PackageManager and AppSearch.
  *
  * <p>This class is NOT thread-safe.
- *
- * @hide
  */
+@Hide
 public final class AppsIndexerImpl implements Closeable {
     static final String TAG = "AppSearchAppIndxrImpl";
 
@@ -131,8 +134,8 @@ public final class AppsIndexerImpl implements Closeable {
         // First loop, determine the status of apps
         for (Map.Entry<PackageInfo, ResolveInfos> packageEntry : packagesToIndex.entrySet()) {
             PackageInfo packageInfo = packageEntry.getKey();
-            ResolveInfo appFunctionServiceResolveInfo =
-                    packageEntry.getValue().getAppFunctionServiceInfo();
+            AppFunctionResolveInfo appFunctionResolveInfo =
+                    packageEntry.getValue().getAppFunctionResolveInfo();
             packagesToIndexIdSet.add(packageInfo.packageName);
 
             // Update the most recent timestamp as we iterate
@@ -142,12 +145,9 @@ public final class AppsIndexerImpl implements Closeable {
 
             long storedAppUpdateTime = -1;
 
-            boolean storedIsAppFunctionServiceEnabled = false;
-
             MobileApplication appDetails = previouslyIndexedAppDetails.get(packageInfo.packageName);
             if (appDetails != null) {
                 storedAppUpdateTime = appDetails.getUpdatedTimestamp();
-                storedIsAppFunctionServiceEnabled = appDetails.isAppFunctionServiceEnabled();
             }
 
             if (storedAppUpdateTime == -1) {
@@ -159,8 +159,8 @@ public final class AppsIndexerImpl implements Closeable {
                             packageManager,
                             packageInfo,
                             storedAppUpdateTime,
-                            appFunctionServiceResolveInfo,
-                            storedIsAppFunctionServiceEnabled)
+                            appFunctionResolveInfo,
+                            appDetails)
                     || isFullUpdateRequired) {
                 // Package last update timestamp discrepancy between AppSearch and PackageManager
                 // or app indexer code was updated. Add this to the list of updated
@@ -191,9 +191,9 @@ public final class AppsIndexerImpl implements Closeable {
         Map<String, Map<String, AppSearchSchema>> dynamicAppFunctionSchemasForPackages = null;
         if (Flags.enableAppFunctionsSchemaParser()) {
             // TODO(b/382254638): Skip XML parsing for packages that were not updated by using
-            // AppSearchSessio#getSchema.
+            // AppSearchSession#getSchema.
             dynamicAppFunctionSchemasForPackages =
-                    AppsUtil.getDynamicAppFunctionSchemasForPackages(
+                    AppFunctionsIndexerUtil.getDynamicAppFunctionSchemasForPackages(
                             packageManager,
                             packagesToIndex,
                             mAppsIndexerConfig.getMaxAllowedAppFunctionSchemasPerPackage());
@@ -202,7 +202,7 @@ public final class AppsIndexerImpl implements Closeable {
         // Parse and build all necessary AppFunctionStaticMetadata from PackageManager.
         Map<String, Map<String, ? extends AppFunctionDocument>>
                 currentAppFunctionsForAddedUpdatedPackages =
-                        AppsUtil.buildAppFunctionDocumentsIntoMap(
+                        AppFunctionsIndexerUtil.buildAppFunctionDocumentsIntoMap(
                                 packageManager,
                                 packagesToBeAddedOrUpdated,
                                 /* indexerPackageName= */ mContext.getPackageName(),
@@ -265,7 +265,7 @@ public final class AppsIndexerImpl implements Closeable {
                 long beforePutTimestamp = SystemClock.elapsedRealtime();
                 List<MobileApplication> mobileApplications =
                         AppsUtil.buildAppsFromPackageInfos(
-                                packageManager, packagesToBeAddedOrUpdated);
+                                mContext, packageManager, packagesToBeAddedOrUpdated);
 
                 AppSearchBatchResult<String, Void> result =
                         mAppSearchHelper.indexApps(
@@ -372,39 +372,105 @@ public final class AppsIndexerImpl implements Closeable {
     }
 
     /**
-     * Returns true if the package update time is not equal to stored app update time or if
-     * AppFunctionService enabled state is not the same as the stored one.
+     * Returns true if the package update time is not equal to stored app update time or if any of
+     * the app function services are updated within the package.
      *
      * @param packageManager PackageManager instance.
      * @param packageInfo Current information of the package with last update time.
      * @param storedAppUpdateTime The update time stored for the package in appsearch.
      * @param appFunctionServiceResolveInfo Current resolve info for the AppFunctionService in the
      *     package.
-     * @param storedIsAppFunctionServiceEnabled Stored enabled state for the AppFunctionService in
-     *     apppsearch.
+     * @param application Application info for the package currently stored in appsearch.
      */
     private static boolean isPackageUpdatedOrChanged(
             PackageManager packageManager,
             @NonNull PackageInfo packageInfo,
             long storedAppUpdateTime,
-            @Nullable ResolveInfo appFunctionServiceResolveInfo,
-            boolean storedIsAppFunctionServiceEnabled) {
+            @Nullable AppFunctionResolveInfo appFunctionResolveInfo,
+            @Nullable MobileApplication application) {
         if (packageInfo.lastUpdateTime != storedAppUpdateTime) {
             return true;
         }
 
-        if (!Flags.enableIndexerRunOnAppFunctionComponentChange()) {
+        if (isHandlingMultipleAppFunctionXmlEnabled()) {
+            return isAnyAppFunctionServiceUpdated(
+                    packageManager, appFunctionResolveInfo, application);
+        }
+
+        return isSingleAppFunctionServiceUpdated(
+                packageManager, appFunctionResolveInfo, application);
+    }
+
+    private static boolean isAnyAppFunctionServiceUpdated(
+            PackageManager packageManager,
+            @Nullable AppFunctionResolveInfo appFunctionResolveInfo,
+            @Nullable MobileApplication application) {
+
+        AppFunctionServiceState[] appFunctionServiceStates =
+                application == null ? null : application.getAppFunctionServiceStates();
+        int numAppFunctionServiceStates =
+                appFunctionServiceStates == null ? 0 : appFunctionServiceStates.length;
+
+        List<ResolveInfo> currentResolveInfos =
+                appFunctionResolveInfo == null
+                        ? null
+                        : appFunctionResolveInfo.getAppFunctionServiceResolveInfos();
+        int numCurrentResolveInfos =
+                currentResolveInfos == null ? 0 : currentResolveInfos.size();
+
+        // If the count differs, something has definitely changed (added or removed services).
+        if (numCurrentResolveInfos != numAppFunctionServiceStates) {
+            return true;
+        }
+
+        if (numCurrentResolveInfos == 0) {
             return false;
         }
 
-        if (appFunctionServiceResolveInfo == null) {
+        Map<String, AppFunctionServiceState> storedStateMap = new ArrayMap<>();
+        for (int i = 0; i < numAppFunctionServiceStates; i++) {
+            storedStateMap.put(appFunctionServiceStates[i].getId(), appFunctionServiceStates[i]);
+        }
+
+        for (int i = 0; i < numCurrentResolveInfos; i++) {
+            String serviceName = currentResolveInfos.get(i).serviceInfo.name;
+            boolean isNowEnabled =
+                    AppsUtil.isAppFunctionServiceEnabled(
+                            packageManager, currentResolveInfos.get(i));
+
+            AppFunctionServiceState storedState = storedStateMap.get(serviceName);
+
+            // If the service wasn't in our stored states, or the enabled status changed, it's
+            // updated.
+            if (storedState == null || isNowEnabled != storedState.isEnabled()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean isSingleAppFunctionServiceUpdated(
+            PackageManager packageManager,
+            @Nullable AppFunctionResolveInfo appFunctionResolveInfo,
+            @Nullable MobileApplication application) {
+        boolean storedIsAppFunctionServiceEnabled = false;
+
+        if (application != null) {
+            storedIsAppFunctionServiceEnabled = application.isAppFunctionServiceEnabled();
+        }
+
+        if (appFunctionResolveInfo == null
+                || appFunctionResolveInfo.getAppFunctionServiceResolveInfos().isEmpty()) {
             // appFunctionServiceResolveInfo being null means the service is disabled/does not
             // exist, hence the package status is determined by the stored state.
             return storedIsAppFunctionServiceEnabled;
         }
 
         boolean isAppFunctionServiceEnabled =
-                AppsUtil.isAppFunctionServiceEnabled(packageManager, appFunctionServiceResolveInfo);
+                AppsUtil.isAppFunctionServiceEnabled(
+                        packageManager,
+                        appFunctionResolveInfo.getAppFunctionServiceResolveInfos().get(0));
         return isAppFunctionServiceEnabled != storedIsAppFunctionServiceEnabled;
     }
 
@@ -441,14 +507,15 @@ public final class AppsIndexerImpl implements Closeable {
             packageIdentifiers.add(packageIdentifier);
             // Check if the package was updated and all app functions were removed. The map only
             // contains entries for packages that updated or newly added, for packages with no
-            // change we would rely solely on presence of AppFunctionServiceInfo to decide if it's
-            // an app function package.
+            // change we would rely solely on presence of AppFunctionServiceInfo or
+            // AppFunctionAppLevelProperty to decide if it's an app function package.
             boolean appFunctionsRemoved =
                     currentAppFunctionsForAddedUpdatedPackages.containsKey(packageInfo.packageName)
                             && currentAppFunctionsForAddedUpdatedPackages
                                     .get(packageInfo.packageName)
                                     .isEmpty();
-            if (entry.getValue().getAppFunctionServiceInfo() != null && !appFunctionsRemoved) {
+            boolean hasAppFunctions = entry.getValue().getAppFunctionResolveInfo() != null;
+            if (hasAppFunctions && !appFunctionsRemoved) {
                 packageIdentifiersWithAppFunctions.add(packageIdentifier);
             }
         }

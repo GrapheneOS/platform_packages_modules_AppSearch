@@ -19,6 +19,7 @@ package com.android.server.appsearch.appsindexer;
 import static android.os.Process.INVALID_UID;
 
 import android.annotation.BinderThread;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.exceptions.AppSearchException;
@@ -48,9 +49,8 @@ import java.util.Objects;
  * Manages the per device-user AppsIndexer instance to index apps into AppSearch.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public final class AppsIndexerManagerService extends SystemService {
     private static final String TAG = "AppSearchAppsIndexerManagerS";
 
@@ -135,7 +135,13 @@ public final class AppsIndexerManagerService extends SystemService {
         appChangedFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
         appChangedFilter.addAction(Intent.ACTION_PACKAGE_REPLACED);
         appChangedFilter.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
+        if (Flags.enableAppsIndexerLocaleChangeFullUpdate()) {
+            appChangedFilter.addAction(Intent.ACTION_LOCALE_CHANGED);
+        }
         appChangedFilter.addDataScheme("package");
+        if (Flags.enableAppsIndexerReceiverHighPriority()) {
+            appChangedFilter.setPriority(IntentFilter.SYSTEM_HIGH_PRIORITY);
+        }
 
         mContext.registerReceiverForAllUsers(
                 new AppsProviderChangedReceiver(),
@@ -160,7 +166,8 @@ public final class AppsIndexerManagerService extends SystemService {
          * Return true if the entire package was changed, or if the AppFunction Component was
          * changed, false otherwise.
          */
-        private boolean shouldRunIndexerOnPackageChange(@NonNull Intent intent) {
+        private boolean shouldRunIndexerOnPackageChange(
+                @NonNull Intent intent, @NonNull UserHandle userHandle) {
             Objects.requireNonNull(intent);
             String[] changedComponents =
                     intent.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST);
@@ -184,23 +191,22 @@ public final class AppsIndexerManagerService extends SystemService {
                 // If the state of AppFunctionService component is changed within the package,
                 // indexer should be rerun. AppFunctionService component is identified by checking
                 // if it matches the app function intent filter.
-                if (Flags.enableIndexerRunOnAppFunctionComponentChange()) {
-                    Intent appFunctionServiceIntent =
-                            new Intent("android.app.appfunctions.AppFunctionService")
-                                    .setPackage(changedPackage);
-                    // Include disabled components in the query because if this broadcast is
-                    // disabling AppFunctionService, the component may already be disabled and would
-                    // otherwise be skipped
-                    List<ResolveInfo> services =
-                            mContext.getPackageManager()
-                                    .queryIntentServices(
-                                            appFunctionServiceIntent,
-                                            /* flags= */ PackageManager.MATCH_DISABLED_COMPONENTS);
+                Intent appFunctionServiceIntent =
+                        new Intent("android.app.appfunctions.AppFunctionService")
+                                .setPackage(changedPackage);
+                // Include disabled components in the query because if this broadcast is
+                // disabling AppFunctionService, the component may already be disabled and would
+                // otherwise be skipped
+                List<ResolveInfo> services =
+                        mContext.createContextAsUser(userHandle, /* flags= */ 0)
+                                .getPackageManager()
+                                .queryIntentServices(
+                                        appFunctionServiceIntent,
+                                        /* flags= */ PackageManager.MATCH_DISABLED_COMPONENTS);
 
-                    for (int j = 0; j < services.size(); j++) {
-                        if (changedComponent.equals(services.get(j).serviceInfo.name)) {
-                            return true;
-                        }
+                for (int j = 0; j < services.size(); j++) {
+                    if (changedComponent.equals(services.get(j).serviceInfo.name)) {
+                        return true;
                     }
                 }
             }
@@ -210,17 +216,23 @@ public final class AppsIndexerManagerService extends SystemService {
         /** Handles intents related to package changes. */
         @Override
         public void onReceive(@NonNull Context context, @NonNull Intent intent) {
+            int uid = intent.getIntExtra(Intent.EXTRA_UID, INVALID_UID);
+            if (uid == INVALID_UID) {
+                Log.w(TAG, "uid is missing in the intent: " + intent);
+                return;
+            }
+            UserHandle userHandle = UserHandle.getUserHandleForUid(uid);
             try {
                 Objects.requireNonNull(context);
                 Objects.requireNonNull(intent);
 
                 switch (intent.getAction()) {
                     case Intent.ACTION_PACKAGE_CHANGED:
-                        if (!shouldRunIndexerOnPackageChange(intent)) {
+                        if (!shouldRunIndexerOnPackageChange(intent, userHandle)) {
                             // If it was just a component change, do not run the indexer
                             return;
                         }
-                        // fall through
+                    // fall through
                     case Intent.ACTION_PACKAGE_ADDED:
                     case Intent.ACTION_PACKAGE_REPLACED:
                     case Intent.ACTION_PACKAGE_FULLY_REMOVED:
@@ -234,14 +246,9 @@ public final class AppsIndexerManagerService extends SystemService {
                         // TODO(b/275592563): handle more efficiently based on package event type
                         // TODO(b/275592563): determine if batching is necessary in the case of
                         //  rapid updates
-
-                        int uid = intent.getIntExtra(Intent.EXTRA_UID, INVALID_UID);
-                        if (uid == INVALID_UID) {
-                            Log.w(TAG, "uid is missing in the intent: " + intent);
-                            return;
+                        if (LogUtil.DEBUG) {
+                            Log.d(TAG, "userid in package receiver: " + uid);
                         }
-                        Log.d(TAG, "userid in package receiver: " + uid);
-                        UserHandle userHandle = UserHandle.getUserHandleForUid(uid);
                         mLocalService.doUpdateForUser(userHandle, /* unused= */ null);
                         break;
                     default:

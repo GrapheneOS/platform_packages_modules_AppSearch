@@ -305,10 +305,9 @@ flag {
 flag {
     name: "enable_delete_propagation_type"
     namespace: "appsearch"
-    description: "Enables delete propagation type related APIs."
+    description: "Enables delete propagation type related APIs. This flag is deprecated and all APIs should use enable_delete_propagation_rw."
     bug: "376913014"
     is_fixed_read_only: true
-    is_exported: true
 }
 
 flag {
@@ -487,26 +486,6 @@ flag {
 }
 
 flag {
-    name: "enable_query_visibility_documents"
-    namespace: "appsearch"
-    description: "Improve load visibility store performance."
-    bug: "404622915"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
-}
-
-flag {
-    name: "enable_batch_get"
-    namespace: "appsearch"
-    description: "Uses the new batch get API from Icing."
-    bug: "401245769"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
-}
-
-flag {
     name: "enable_strict_page_byte_size_limit"
     namespace: "appsearch"
     description: "Enables strict byte size enforcement on a result page."
@@ -531,37 +510,10 @@ flag {
 }
 
 flag {
-    name: "enable_smaller_decompression_buffer_size"
-    namespace: "appsearch"
-    description: "Enables gzip decompression buffer size memory optimization."
-    bug: "405420968"
-}
-
-flag {
     name: "enable_new_optimize_strategy_for_active_result_states"
     namespace: "appsearch"
     description: "Enables new optimize strategy for active result states."
     bug: "409070736"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
-}
-
-flag {
-    name: "enable_storage_info_cache"
-    namespace: "appsearch"
-    description: "Enables the StorageInfo cache in AppSearchImpl."
-    bug: "395156359"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
-}
-
-flag {
-    name: "enable_indexer_run_on_app_function_component_change"
-    namespace: "appsearch"
-    description: "Enables running apps indexer when app function component within an app changes."
-    bug: "409611864"
     metadata {
         purpose: PURPOSE_BUGFIX
     }
@@ -585,6 +537,7 @@ flag {
     metadata {
         purpose: PURPOSE_BUGFIX
     }
+    is_exported: true
 }
 
 flag {
@@ -602,26 +555,6 @@ flag {
     namespace: "appsearch"
     description: "Enables using batch put for set visibility documents to Icing."
     bug: "404622915"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
-}
-
-flag {
-    name: "enable_user_instance_futures"
-    namespace: "appsearch"
-    description: "Enables using futures to create user instances."
-    bug: "415031127"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
-}
-
-flag {
-    name: "enable_database_scoped_schema_operations"
-    namespace: "appsearch"
-    description: "Enable database-scoped set and get schema operations for AppSearch internal impl."
-    bug: "337913932"
     metadata {
         purpose: PURPOSE_BUGFIX
     }
@@ -649,16 +582,7 @@ flag {
     namespace: "appsearch"
     description: "Enables the AppSearchResult#RESULT_UNAVAILABLE."
     bug: "404210068"
-}
-
-flag {
-    name: "enable_enterprise_visible_to_config"
-    namespace: "appsearch"
-    description: "Enable checking VisibleToConfig for schema visibility when querying with enterprise global search session."
-    bug: "417289133"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
+    is_exported: true
 }
 
 flag {
@@ -683,23 +607,6 @@ flag {
 }
 
 flag {
-    name: "enable_wiping_out_system_server_data_after_migration"
-    namespace: "appsearch"
-    description: "Enable wiping out old icing directory after data has been migrated to the VM."
-    bug: "422162268"
-}
-
-flag {
-    name: "enable_close_appsearch_on_creation_failure"
-    namespace: "appsearch"
-    description: "Enable closing the instance of AppSearchImpl if we manage to create it, but we fail to fully create the user instance."
-    bug: "418422820"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
-}
-
-flag {
     name: "enable_indexer_force_update"
     namespace: "appsearch"
     description: "Enable a forced update for appsearch indexers"
@@ -720,13 +627,6 @@ flag {
 }
 
 flag {
-    name: "enable_remove_doc_count_batching_for_batch_put"
-    namespace: "appsearch"
-    description: "Remove the upper layer batching with document number to improve batchPut performance"
-    bug: "433822099"
-}
-
-flag {
     name: "enable_no_op_manual_persist"
     namespace: "appsearch"
     description: "Makes manual persist to disk calls a no-op."
@@ -738,34 +638,6 @@ flag {
     namespace: "appsearch"
     description: "Separates executors into read and write threadpools"
     bug: "382519820"
-}
-
-flag {
-    name: "enable_api_call_stats_tracking"
-    namespace: "appsearch"
-    description: "the number of the last API calls appsearch is tracking."
-    bug: "246778338"
-}
-
-flag {
-    name: "enable_passing_filter_to_children"
-    namespace: "appsearch"
-    description: "Enables passing down filters to child iterators for optimized DocHitInfo retrieval"
-    bug: "395156795"
-}
-
-flag {
-    name: "enable_reduce_check_optimize_for_set_schema"
-    namespace: "appsearch"
-    description: "Only check optimize if we have deleted or incompatible types for setSchema, and forceOverride is true."
-    bug: "435251329"
-}
-
-flag {
-    name: "enable_remove_by_id_uses_query"
-    namespace: "appsearch"
-    description: "Enable using removeByQuery to implement removeById."
-    bug: "401245772"
 }
 
 flag {
@@ -797,16 +669,6 @@ flag {
 }
 
 flag {
-    name: "enable_apps_indexer_use_first_resolve_info"
-    namespace: "appsearch"
-    description: "Uses the first resolve info per package instead of the last"
-    bug: "437400697"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
-}
-
-flag {
     name: "enable_apps_indexer_locale_change_full_update"
     namespace: "appsearch"
     description: "Triggers a full update when the locale changes"
@@ -816,11 +678,245 @@ flag {
     }
 }
 
- flag {
-    name: "enable_schema_migration_executor_dead_lock_fix"
+flag {
+    name: "enable_throttling_check_optimize_info"
     namespace: "appsearch"
-    description: "Enable the executor dead lock fix for the get schema call in schema migration job."
-    bug: "436282573"
+    description: "Reduces the number of times we check optimize info."
+    bug: "435251329"
+}
+
+flag {
+    name: "enable_apps_indexer_multilingual_names"
+    namespace: "appsearch"
+    description: "Gets labels across all languages for an app and adds them to alternate names"
+    bug: "441550876"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "disable_action_package_removed_pruning"
+    namespace: "appsearch"
+    description: "Kill switch to stop handling action_package_removed intents with REPLACING and DATA_REMOVED as package uninstalls."
+    bug: "443737331"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "enable_sharded_embedding_storage"
+    namespace: "appsearch"
+    description: "Enables sharded embedding storage, which separates embeddings with different model signatures, dimensions, or schema types into different files."
+    bug: "436237337"
+}
+
+flag {
+    name: "enable_directly_write_commit_remove_blob_response"
+    namespace: "appsearch"
+    description: "Enable directly write data to parcel data for remove and commit blob"
+    bug: "444290368"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "enable_proto_indexer_settings_storage"
+    namespace: "appsearch"
+    description: "Persist indexer settings as a proto using AtomicFile"
+    bug: "413737868"
+}
+
+flag {
+    name: "enable_schedule_maintenance_job"
+    namespace: "appsearch"
+    description: "Enables schedule the appsearch maintenance job in the job scheduler service."
+    bug: "408269409"
+}
+
+flag {
+    name: "enable_optimize_improvements"
+    namespace: "appsearch"
+    description: " Controls whether a few minor improvements to Optimize and Index Merge are enabled."
+    bug: "455903084"
+}
+
+flag {
+    name: "enable_repeated_field_joins"
+    namespace: "appsearch"
+    description: " Enables repeated field for join API."
+    bug: "457496944"
+}
+
+flag {
+    name: "enable_private_compute_core_uid_access"
+    namespace: "appsearch"
+    description: "Enables visibility access for Private Compute Core UIDs."
+    bug: "463863587"
+    is_exported: true
+}
+
+flag {
+    name: "enable_delete_propagation_rw"
+    namespace: "appsearch"
+    description: "Enables delete propagation API. It replaces the original read-only flag enable_delete_propagation_type."
+    bug: "376913014"
+    is_exported: true
+}
+
+flag {
+    name: "enable_schemas_wipeout_account_property_paths"
+    namespace: "appsearch"
+    description: "Enables wipe out documents under specific property paths when an account is removed."
+    bug: "413089233"
+    is_exported: true
+}
+
+flag {
+    name: "enable_non_existent_qualified_id_join"
+    namespace: "appsearch"
+    description: "Enables indexing non existent parent qualified id in the join index."
+    bug: "446180684"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "enable_app_function_service_permission_check"
+    namespace: "appsearch"
+    description: "Enables checking the app function service permission when indexing an appfunction package."
+    bug: "467994958"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "enable_skip_set_schema_type_equality_check"
+    namespace: "appsearch"
+    description: "Enables skipping the schema type equality check during SetSchema."
+    bug: "434218554"
+}
+
+flag {
+    name: "always_set_enabled_by_default_to_true"
+    namespace: "appsearch"
+    description: "Set enabledByDefault to true for App Functions v2 definition format."
+    bug: "469386543"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "enable_aiseal_isolated_storage"
+    namespace: "appsearch"
+    description: "Use AiSeal isolated storage service for storing user data."
+    bug: "465465109"
+}
+
+flag {
+    name: "enable_restrict_visibility_on_empty_permissions"
+    namespace: "appsearch"
+    description: "Prevents an empty set in addRequiredPermissionsForSchemaTypeVisibility from granting visibility to all packages."
+    bug: "460807276"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "enable_max_page_bytes_limit_in_host"
+    namespace: "appsearch"
+    description: "Limits all search result pages fetches from Icing to 512 KiB. This limit was already in force on Aegis-enabled devices."
+    bug: "483777142"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "enable_isolated_storage_connection_fix"
+    namespace: "appsearch"
+    description: "Enables service cleanup to avoid exhausting the binder connection limit."
+    bug: "477214001"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "enable_handling_multiple_app_function_xml"
+    namespace: "appsearch"
+    description: "Enables handling multiple app function xml files from services and app level resources."
+    bug: "468288106"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "enable_contacts_indexer_extended_properties"
+    namespace: "appsearch"
+    description: "Enables setting and populating more fields in ContactIndexer's Person and ContactPoint schemas."
+    bug: "388074595"
+}
+
+flag {
+    name: "enable_client_side_pagination"
+    namespace: "appsearch"
+    description: "Enable client-side pagination."
+    bug: "492234192"
+}
+
+flag {
+    name: "enable_schema_definition_deduping"
+    namespace: "appsearch"
+    description: "Enables deduping schema types' property definitions when storing SchemaTypeConfigs in the schema store"
+    bug: "448166747"
+}
+
+flag {
+    name: "enable_embedding_approximate_nearest_neighbor"
+    is_exported: true
+    namespace: "appsearch"
+    description: "Enables embedding approximate nearest neighbor"
+    bug: "448886757"
+}
+
+
+flag {
+    name: "enable_app_functions_package_level_limit"
+    namespace: "appsearch"
+    description: "Enforces max app functions limit at package level across all XML resources."
+    bug: "507799764"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "enable_embedding_pre_quantized_data"
+    is_exported: true
+    namespace: "appsearch"
+    description: "Enables embedding pre-quantized data"
+    bug: "515098538"
+}
+flag {
+name: "enable_user_instance_creation_backoff"
+    namespace: "appsearch"
+    description: "Enables exponential backoff when user instance creation repeatedly fails."
+    bug: "503276727"
+}
+
+flag {
+    name: "enable_apps_indexer_receiver_high_priority"
+    namespace: "appsearch"
+    description: "Sets system high priority on the apps indexer broadcast receiver."
+    bug: "517841088"
     metadata {
         purpose: PURPOSE_BUGFIX
     }

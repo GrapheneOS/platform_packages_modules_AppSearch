@@ -18,13 +18,11 @@ package com.android.server.appsearch.external.localstorage.converter;
 
 import static com.google.common.truth.Truth.assertThat;
 
-import static org.junit.Assume.assumeTrue;
-
 import android.app.appsearch.PropertyPath;
 import android.app.appsearch.SearchResult;
 import android.app.appsearch.SearchResultPage;
+import android.util.ArraySet;
 
-import com.android.appsearch.flags.Flags;
 import com.android.server.appsearch.external.localstorage.AppSearchConfigImpl;
 import com.android.server.appsearch.external.localstorage.LocalStorageIcingOptionsConfig;
 import com.android.server.appsearch.external.localstorage.SchemaCache;
@@ -44,6 +42,7 @@ import org.junit.Test;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 
 public class SnippetTest {
     private static final String PACKAGE_NAME = "packageName";
@@ -107,12 +106,15 @@ public class SnippetTest {
                         .build();
 
         // Making ResultReader and getting Snippet values.
+        Set<String> resultSchemas = new ArraySet<>();
         SearchResultPage searchResultPage =
                 SearchResultToProtoConverter.toSearchResultPage(
                         searchResultProto,
                         new SchemaCache(SCHEMA_MAP),
                         new AppSearchConfigImpl(
-                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()));
+                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
+                        resultSchemas);
+        assertThat(resultSchemas).containsExactly("schema1");
         assertThat(searchResultPage.getResults()).hasSize(1);
         SearchResult.MatchInfo match = searchResultPage.getResults().get(0).getMatchInfos().get(0);
         assertThat(match.getPropertyPath()).isEqualTo(propertyKeyString);
@@ -128,27 +130,22 @@ public class SnippetTest {
                 .isEqualTo(new SearchResult.MatchRange(/* lower= */ 26, /* upper= */ 32));
         assertThat(match.getSnippet()).isEqualTo(window);
 
-        if (Flags.enableEmbeddingMatchInfo()) {
-            assertThat(match.getTextMatch()).isNotNull();
-            assertThat(match.getTextMatch().getFullText()).isEqualTo(propertyValueString);
-            assertThat(match.getTextMatch().getExactMatch()).isEqualTo(exactMatch);
-            assertThat(match.getTextMatch().getExactMatchRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 29, /* upper= */ 32));
-            assertThat(match.getTextMatch().getSubmatch()).isEqualTo("foo");
-            assertThat(match.getTextMatch().getSubmatchRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 29, /* upper= */ 32));
-            assertThat(match.getTextMatch().getFullText()).isEqualTo(propertyValueString);
-            assertThat(match.getTextMatch().getSnippetRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 26, /* upper= */ 32));
-            assertThat(match.getTextMatch().getSnippet()).isEqualTo(window);
-        }
+        assertThat(match.getTextMatch()).isNotNull();
+        assertThat(match.getTextMatch().getFullText()).isEqualTo(propertyValueString);
+        assertThat(match.getTextMatch().getExactMatch()).isEqualTo(exactMatch);
+        assertThat(match.getTextMatch().getExactMatchRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 29, /* upper= */ 32));
+        assertThat(match.getTextMatch().getSubmatch()).isEqualTo("foo");
+        assertThat(match.getTextMatch().getSubmatchRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 29, /* upper= */ 32));
+        assertThat(match.getTextMatch().getFullText()).isEqualTo(propertyValueString);
+        assertThat(match.getTextMatch().getSnippetRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 26, /* upper= */ 32));
+        assertThat(match.getTextMatch().getSnippet()).isEqualTo(window);
     }
 
     @Test
     public void testEmbeddingSnippet() throws Exception {
-        assumeTrue(Flags.enableSchemaEmbeddingPropertyConfig());
-        assumeTrue(Flags.enableEmbeddingMatchInfo());
-
         final String propertyKeyEmbedding = "embedding1[1]";
         final String id = "id1";
         final double semanticScore = 1.3f;
@@ -200,12 +197,15 @@ public class SnippetTest {
                         .build();
 
         // Making ResultReader and getting Snippet values.
+        Set<String> resultSchemas = new ArraySet<>();
         SearchResultPage searchResultPage =
                 SearchResultToProtoConverter.toSearchResultPage(
                         searchResultProto,
                         new SchemaCache(SCHEMA_MAP),
                         new AppSearchConfigImpl(
-                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()));
+                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
+                        resultSchemas);
+        assertThat(resultSchemas).containsExactly("schema1");
         assertThat(searchResultPage.getResults()).hasSize(1);
         SearchResult.MatchInfo match = searchResultPage.getResults().get(0).getMatchInfos().get(0);
         assertThat(match.getPropertyPath()).isEqualTo(propertyKeyEmbedding);
@@ -219,9 +219,6 @@ public class SnippetTest {
 
     @Test
     public void testHybridSnippet() throws Exception {
-        assumeTrue(Flags.enableSchemaEmbeddingPropertyConfig());
-        assumeTrue(Flags.enableEmbeddingMatchInfo());
-
         final String id = "id1";
         final String propertyKeyString = "content";
         final String propertyValueString =
@@ -301,12 +298,15 @@ public class SnippetTest {
                         .build();
 
         // Making ResultReader and getting Snippet values.
+        Set<String> resultSchemas = new ArraySet<>();
         SearchResultPage searchResultPage =
                 SearchResultToProtoConverter.toSearchResultPage(
                         searchResultProto,
                         new SchemaCache(SCHEMA_MAP),
                         new AppSearchConfigImpl(
-                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()));
+                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
+                        resultSchemas);
+        assertThat(resultSchemas).containsExactly("schema1");
         assertThat(searchResultPage.getResults()).hasSize(1);
 
         // TextMatchInfo
@@ -363,12 +363,15 @@ public class SnippetTest {
                                         .setDocument(documentProto))
                         .build();
 
+        Set<String> resultSchemas = new ArraySet<>();
         SearchResultPage searchResultPage =
                 SearchResultToProtoConverter.toSearchResultPage(
                         searchResultProto,
                         new SchemaCache(SCHEMA_MAP),
                         new AppSearchConfigImpl(
-                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()));
+                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
+                        resultSchemas);
+        assertThat(resultSchemas).containsExactly("schema1");
         assertThat(searchResultPage.getResults()).hasSize(1);
         assertThat(searchResultPage.getResults().get(0).getMatchInfos()).isEmpty();
     }
@@ -432,12 +435,15 @@ public class SnippetTest {
                         .build();
 
         // Making ResultReader and getting Snippet values.
+        Set<String> resultSchemas = new ArraySet<>();
         SearchResultPage searchResultPage =
                 SearchResultToProtoConverter.toSearchResultPage(
                         searchResultProto,
                         new SchemaCache(SCHEMA_MAP),
                         new AppSearchConfigImpl(
-                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()));
+                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
+                        resultSchemas);
+        assertThat(resultSchemas).containsExactly("schema1");
         assertThat(searchResultPage.getResults()).hasSize(1);
         SearchResult.MatchInfo match1 = searchResultPage.getResults().get(0).getMatchInfos().get(0);
         assertThat(match1.getPropertyPath()).isEqualTo("senderName");
@@ -452,19 +458,17 @@ public class SnippetTest {
                 .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 9));
         assertThat(match1.getSnippet()).isEqualTo("Test Name");
 
-        if (Flags.enableEmbeddingMatchInfo()) {
-            assertThat(match1.getTextMatch()).isNotNull();
-            assertThat(match1.getTextMatch().getFullText()).isEqualTo("Test Name Jr.");
-            assertThat(match1.getTextMatch().getExactMatchRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
-            assertThat(match1.getTextMatch().getExactMatch()).isEqualTo("Test");
-            assertThat(match1.getTextMatch().getSubmatchRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
-            assertThat(match1.getTextMatch().getSubmatch()).isEqualTo("Test");
-            assertThat(match1.getTextMatch().getSnippetRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 9));
-            assertThat(match1.getTextMatch().getSnippet()).isEqualTo("Test Name");
-        }
+        assertThat(match1.getTextMatch()).isNotNull();
+        assertThat(match1.getTextMatch().getFullText()).isEqualTo("Test Name Jr.");
+        assertThat(match1.getTextMatch().getExactMatchRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
+        assertThat(match1.getTextMatch().getExactMatch()).isEqualTo("Test");
+        assertThat(match1.getTextMatch().getSubmatchRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
+        assertThat(match1.getTextMatch().getSubmatch()).isEqualTo("Test");
+        assertThat(match1.getTextMatch().getSnippetRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 9));
+        assertThat(match1.getTextMatch().getSnippet()).isEqualTo("Test Name");
 
         SearchResult.MatchInfo match2 = searchResultPage.getResults().get(0).getMatchInfos().get(1);
         assertThat(match2.getPropertyPath()).isEqualTo("senderEmail");
@@ -479,19 +483,17 @@ public class SnippetTest {
                 .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 20));
         assertThat(match2.getSnippet()).isEqualTo("TestNameJr@gmail.com");
 
-        if (Flags.enableEmbeddingMatchInfo()) {
-            assertThat(match2.getTextMatch()).isNotNull();
-            assertThat(match2.getTextMatch().getFullText()).isEqualTo("TestNameJr@gmail.com");
-            assertThat(match2.getTextMatch().getExactMatchRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 20));
-            assertThat(match2.getTextMatch().getExactMatch()).isEqualTo("TestNameJr@gmail.com");
-            assertThat(match2.getTextMatch().getSubmatchRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
-            assertThat(match2.getTextMatch().getSubmatch()).isEqualTo("Test");
-            assertThat(match2.getTextMatch().getSnippetRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 20));
-            assertThat(match2.getTextMatch().getSnippet()).isEqualTo("TestNameJr@gmail.com");
-        }
+        assertThat(match2.getTextMatch()).isNotNull();
+        assertThat(match2.getTextMatch().getFullText()).isEqualTo("TestNameJr@gmail.com");
+        assertThat(match2.getTextMatch().getExactMatchRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 20));
+        assertThat(match2.getTextMatch().getExactMatch()).isEqualTo("TestNameJr@gmail.com");
+        assertThat(match2.getTextMatch().getSubmatchRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
+        assertThat(match2.getTextMatch().getSubmatch()).isEqualTo("Test");
+        assertThat(match2.getTextMatch().getSnippetRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 20));
+        assertThat(match2.getTextMatch().getSnippet()).isEqualTo("TestNameJr@gmail.com");
     }
 
     @Test
@@ -564,12 +566,15 @@ public class SnippetTest {
                         .build();
 
         // Making ResultReader and getting Snippet values.
+        Set<String> resultSchemas = new ArraySet<>();
         SearchResultPage searchResultPage =
                 SearchResultToProtoConverter.toSearchResultPage(
                         searchResultProto,
                         new SchemaCache(SCHEMA_MAP),
                         new AppSearchConfigImpl(
-                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()));
+                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
+                        resultSchemas);
+        assertThat(resultSchemas).containsExactly("schema1");
         assertThat(searchResultPage.getResults()).hasSize(1);
         SearchResult.MatchInfo match1 = searchResultPage.getResults().get(0).getMatchInfos().get(0);
         assertThat(match1.getPropertyPath()).isEqualTo("sender.name");
@@ -585,19 +590,17 @@ public class SnippetTest {
                 .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 9));
         assertThat(match1.getSnippet()).isEqualTo("Test Name");
 
-        if (Flags.enableEmbeddingMatchInfo()) {
-            assertThat(match1.getTextMatch()).isNotNull();
-            assertThat(match1.getTextMatch().getFullText()).isEqualTo("Test Name Jr.");
-            assertThat(match1.getTextMatch().getExactMatchRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
-            assertThat(match1.getTextMatch().getExactMatch()).isEqualTo("Test");
-            assertThat(match1.getTextMatch().getSubmatchRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
-            assertThat(match1.getTextMatch().getSubmatch()).isEqualTo("Test");
-            assertThat(match1.getTextMatch().getSnippetRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 9));
-            assertThat(match1.getTextMatch().getSnippet()).isEqualTo("Test Name");
-        }
+        assertThat(match1.getTextMatch()).isNotNull();
+        assertThat(match1.getTextMatch().getFullText()).isEqualTo("Test Name Jr.");
+        assertThat(match1.getTextMatch().getExactMatchRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
+        assertThat(match1.getTextMatch().getExactMatch()).isEqualTo("Test");
+        assertThat(match1.getTextMatch().getSubmatchRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
+        assertThat(match1.getTextMatch().getSubmatch()).isEqualTo("Test");
+        assertThat(match1.getTextMatch().getSnippetRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 9));
+        assertThat(match1.getTextMatch().getSnippet()).isEqualTo("Test Name");
 
         SearchResult.MatchInfo match2 = searchResultPage.getResults().get(0).getMatchInfos().get(1);
         assertThat(match2.getPropertyPath()).isEqualTo("sender.email[1]");
@@ -613,18 +616,16 @@ public class SnippetTest {
                 .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 21));
         assertThat(match2.getSnippet()).isEqualTo("TestNameJr2@gmail.com");
 
-        if (Flags.enableEmbeddingMatchInfo()) {
-            assertThat(match2.getTextMatch()).isNotNull();
-            assertThat(match2.getTextMatch().getFullText()).isEqualTo("TestNameJr2@gmail.com");
-            assertThat(match2.getTextMatch().getExactMatchRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 21));
-            assertThat(match2.getTextMatch().getExactMatch()).isEqualTo("TestNameJr2@gmail.com");
-            assertThat(match2.getTextMatch().getSubmatchRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
-            assertThat(match2.getTextMatch().getSubmatch()).isEqualTo("Test");
-            assertThat(match2.getTextMatch().getSnippetRange())
-                    .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 21));
-            assertThat(match2.getTextMatch().getSnippet()).isEqualTo("TestNameJr2@gmail.com");
-        }
+        assertThat(match2.getTextMatch()).isNotNull();
+        assertThat(match2.getTextMatch().getFullText()).isEqualTo("TestNameJr2@gmail.com");
+        assertThat(match2.getTextMatch().getExactMatchRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 21));
+        assertThat(match2.getTextMatch().getExactMatch()).isEqualTo("TestNameJr2@gmail.com");
+        assertThat(match2.getTextMatch().getSubmatchRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 4));
+        assertThat(match2.getTextMatch().getSubmatch()).isEqualTo("Test");
+        assertThat(match2.getTextMatch().getSnippetRange())
+                .isEqualTo(new SearchResult.MatchRange(/* lower= */ 0, /* upper= */ 21));
+        assertThat(match2.getTextMatch().getSnippet()).isEqualTo("TestNameJr2@gmail.com");
     }
 }

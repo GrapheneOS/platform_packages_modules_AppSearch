@@ -16,6 +16,7 @@
 
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.safeparcel.PackageIdentifierParcel;
@@ -23,7 +24,8 @@ import android.app.appsearch.safeparcel.PackageIdentifierParcel;
 import java.util.Objects;
 
 /** This class represents a uniquely identifiable package. */
-// TODO(b/384721898): Switch to JSpecify annotations
+// TODO(b/384721898): Switching to JSpecify annotations changes APIs once synced to platform.
+//  Do not switch unless you've checked that no APIs are affected.
 @SuppressWarnings("JSpecifyNullness")
 public class PackageIdentifier {
     private final @NonNull PackageIdentifierParcel mPackageIdentifierParcel;
@@ -50,7 +52,7 @@ public class PackageIdentifier {
         mPackageIdentifierParcel = new PackageIdentifierParcel(packageName, sha256Certificate);
     }
 
-    /** @hide */
+    @Hide
     public PackageIdentifier(@NonNull PackageIdentifierParcel packageIdentifierParcel) {
         mPackageIdentifierParcel = Objects.requireNonNull(packageIdentifierParcel);
     }
@@ -58,9 +60,8 @@ public class PackageIdentifier {
     /**
      * Returns the {@link PackageIdentifierParcel} holding the values for this {@link
      * PackageIdentifier}.
-     *
-     * @hide
      */
+    @Hide
     public @NonNull PackageIdentifierParcel getPackageIdentifierParcel() {
         return mPackageIdentifierParcel;
     }

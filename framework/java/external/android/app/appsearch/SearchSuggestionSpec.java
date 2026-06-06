@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.IntRange;
 import android.annotation.NonNull;
@@ -53,7 +54,8 @@ import java.util.Set;
  * @see AppSearchSession#searchSuggestion
  */
 @SafeParcelable.Class(creator = "SearchSuggestionSpecCreator")
-// TODO(b/384721898): Switch to JSpecify annotations
+// TODO(b/384721898): Switching to JSpecify annotations changes APIs once synced to platform.
+//  Do not switch unless you've checked that no APIs are affected.
 @SuppressWarnings({"HiddenSuperclass", "JSpecifyNullness"})
 public final class SearchSuggestionSpec extends AbstractSafeParcelable {
 
@@ -86,7 +88,7 @@ public final class SearchSuggestionSpec extends AbstractSafeParcelable {
     @Field(id = 7, getter = "getSearchStringParameters")
     private final @NonNull List<String> mSearchStringParameters;
 
-    /** @hide */
+    @Hide
     @Constructor
     public SearchSuggestionSpec(
             @Param(id = 1) @NonNull List<String> filterNamespaces,
@@ -112,9 +114,8 @@ public final class SearchSuggestionSpec extends AbstractSafeParcelable {
 
     /**
      * Ranking Strategy for {@link SearchSuggestionResult}.
-     *
-     * @hide
      */
+    @Hide
     @IntDef(
             value = {
                 SUGGESTION_RANKING_STRATEGY_NONE,

@@ -15,6 +15,8 @@
  */
 package com.android.server.appsearch.appsindexer;
 
+import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isAppLevelAppFunctionsEnabled;
+
 import android.annotation.NonNull;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.AppSearchSchema.DocumentPropertyConfig;
@@ -26,6 +28,7 @@ import android.content.res.AssetManager;
 import android.util.ArrayMap;
 import android.util.Log;
 
+import com.android.appsearch.flags.Flags;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionDocument;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionStaticMetadata;
 
@@ -50,20 +53,16 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
     private static final String XML_TAG_APPFUNCTION = "appfunction";
     private static final String XML_TAG_APPFUNCTIONS_ROOT = "appfunctions";
     private static final String XML_TAG_ID = "id";
+    private static final String XML_TAG_FUNCTION_ID = "functionId";
     private static final String SNAKE_CASE_SEPARATOR = "_";
 
     @NonNull private final String mIndexerPackageName;
-    private final int mMaxAppFunctions;
-
     /**
      * @param indexerPackageName the name of the package performing the indexing. This should be the
      *     same as the package running the apps indexer.
-     * @param config the app indexer config used to enforce various limits during parsing.
      */
-    public AppFunctionDocumentParserImpl(
-            @NonNull String indexerPackageName, AppsIndexerConfig config) {
+    public AppFunctionDocumentParserImpl(@NonNull String indexerPackageName) {
         mIndexerPackageName = Objects.requireNonNull(indexerPackageName);
-        mMaxAppFunctions = config.getMaxAppFunctionsPerPackage();
     }
 
     @NonNull
@@ -71,13 +70,25 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
     public Map<String, AppFunctionStaticMetadata> parseIntoMap(
             @NonNull PackageManager packageManager,
             @NonNull String packageName,
-            @NonNull String assetFilePath) {
+            @NonNull String assetFilePath,
+            @NonNull String serviceName,
+            int maxAppFunctions) {
         Objects.requireNonNull(packageManager);
         Objects.requireNonNull(packageName);
         Objects.requireNonNull(assetFilePath);
+        Objects.requireNonNull(serviceName);
         try {
-            return parseAppFunctionsIntoMap(
-                    initializeParser(packageManager, packageName, assetFilePath), packageName);
+            XmlPullParserFactory factory = XmlPullParserFactory.newInstance();
+            factory.setNamespaceAware(true);
+            XmlPullParser parser = factory.newPullParser();
+            AssetManager assetManager =
+                    packageManager.getResourcesForApplication(packageName).getAssets();
+            try (InputStreamReader isr = new InputStreamReader(assetManager.open(assetFilePath))) {
+                parser.setInput(isr);
+                return parseAppFunctionsIntoMap(parser, packageName, serviceName, maxAppFunctions);
+            }
+        } catch (AppFunctionLimitExceededException ex) {
+            throw ex;
         } catch (Exception ex) {
             // The code parses an XML file from another app's assets, using a broad try-catch to
             // handle potential errors since the XML structure might be unpredictable.
@@ -92,27 +103,6 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
     }
 
     /**
-     * Initializes an {@link XmlPullParser} to parse xml based on the packageName and assetFilePath.
-     */
-    @NonNull
-    private XmlPullParser initializeParser(
-            @NonNull PackageManager packageManager,
-            @NonNull String packageName,
-            @NonNull String assetFilePath)
-            throws XmlPullParserException, PackageManager.NameNotFoundException, IOException {
-        Objects.requireNonNull(packageManager);
-        Objects.requireNonNull(packageName);
-        Objects.requireNonNull(assetFilePath);
-        XmlPullParserFactory factory = XmlPullParserFactory.newInstance();
-        factory.setNamespaceAware(true);
-        XmlPullParser parser = factory.newPullParser();
-        AssetManager assetManager =
-                packageManager.getResourcesForApplication(packageName).getAssets();
-        parser.setInput(new InputStreamReader(assetManager.open(assetFilePath)));
-        return parser;
-    }
-
-    /**
      * Parses a sequence of `appfunction` elements from the XML into a map of function ids to their
      * corresponding {@link AppFunctionStaticMetadata}.
      *
@@ -120,7 +110,10 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
      */
     @NonNull
     private Map<String, AppFunctionStaticMetadata> parseAppFunctionsIntoMap(
-            @NonNull XmlPullParser parser, @NonNull String packageName)
+            @NonNull XmlPullParser parser,
+            @NonNull String packageName,
+            @NonNull String serviceName,
+            int maxAppFunctions)
             throws XmlPullParserException, IOException {
         Map<String, AppFunctionStaticMetadata> appFunctions = new ArrayMap<>();
 
@@ -129,11 +122,19 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
         while (eventType != XmlPullParser.END_DOCUMENT) {
             String tagName = parser.getName();
             if (eventType == XmlPullParser.START_TAG && XML_TAG_APPFUNCTION.equals(tagName)) {
-                AppFunctionStaticMetadata appFunction = parseAppFunction(parser, packageName);
+                AppFunctionStaticMetadata appFunction =
+                        parseAppFunction(parser, packageName, serviceName);
                 appFunctions.put(appFunction.getId(), appFunction);
-                if (appFunctions.size() >= mMaxAppFunctions) {
-                    Log.d(TAG, "Exceeding the max number of app functions: " + packageName);
+                if (!Flags.enableAppFunctionsPackageLevelLimit()
+                        && appFunctions.size() >= maxAppFunctions) {
+                    if (LogUtil.DEBUG) {
+                        Log.d(TAG, "Exceeding the max number of app functions: " + packageName);
+                    }
                     return appFunctions;
+                } else if (Flags.enableAppFunctionsPackageLevelLimit()
+                        && appFunctions.size() > maxAppFunctions) {
+                    throw new AppFunctionLimitExceededException(
+                            "Exceeding the max number of app functions: " + packageName);
                 }
             }
             eventType = parser.next();
@@ -150,7 +151,7 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
      */
     @NonNull
     private AppFunctionStaticMetadata parseAppFunction(
-            @NonNull XmlPullParser parser, @NonNull String packageName)
+            @NonNull XmlPullParser parser, @NonNull String packageName, @NonNull String serviceName)
             throws XmlPullParserException, IOException {
         String functionId = null;
         String schemaName = null;
@@ -166,6 +167,7 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
                     && !XML_TAG_APPFUNCTION.equals(parser.getName())) {
                 String tagName = parser.getName();
                 switch (tagName) {
+                    case "id":
                     case "function_id":
                         functionId = parser.nextText().trim();
                         break;
@@ -217,6 +219,9 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
         if (displayNameStringRes != null) {
             builder.setDisplayNameStringRes(displayNameStringRes);
         }
+        if (isAppLevelAppFunctionsEnabled()) {
+            builder.setServiceName(serviceName);
+        }
         return builder.build();
     }
 
@@ -226,14 +231,18 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
             @NonNull PackageManager packageManager,
             @NonNull String packageName,
             @NonNull XmlPullParser xmlPullParser,
-            @NonNull Map<String, AppSearchSchema> schemas) {
-        Objects.requireNonNull(packageManager);
+            @NonNull Map<String, AppSearchSchema> schemas,
+            @NonNull String serviceName,
+            int maxAppFunctions) {
         Objects.requireNonNull(packageName);
         Objects.requireNonNull(xmlPullParser);
         Objects.requireNonNull(schemas);
-
+        Objects.requireNonNull(serviceName);
         try {
-            return parseAppFunctionsIntoMapForGivenSchemas(xmlPullParser, packageName, schemas);
+            return parseAppFunctionsIntoMapForGivenSchemas(
+                    xmlPullParser, packageName, schemas, serviceName, maxAppFunctions);
+        } catch (AppFunctionLimitExceededException ex) {
+            throw ex;
         } catch (Exception ex) {
             // The code parses an XML file from another app's assets, using a broad try-catch to
             // handle potential errors since the XML structure might be unpredictable.
@@ -246,11 +255,14 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
     private Map<String, AppFunctionDocument> parseAppFunctionsIntoMapForGivenSchemas(
             @NonNull XmlPullParser parser,
             @NonNull String packageName,
-            @NonNull Map<String, AppSearchSchema> schemas)
+            @NonNull Map<String, AppSearchSchema> schemas,
+            @NonNull String serviceName,
+            int maxAppFunctions)
             throws XmlPullParserException, IOException {
         Objects.requireNonNull(parser);
         Objects.requireNonNull(packageName);
         Objects.requireNonNull(schemas);
+        Objects.requireNonNull(serviceName);
 
         Map<String, AppFunctionDocument> appFnMetadatas = new ArrayMap<>();
 
@@ -271,9 +283,8 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
                     AppFunctionDocument.getSchemaNameForPackage(packageName, schemaType);
             if (eventType == XmlPullParser.START_TAG && schemas.containsKey(schemaNameForPackage)) {
                 // Id of the document will be set after parsing the value from xml.
-                AppFunctionDocument.Builder appFnDocBuilder =
-                        new AppFunctionDocument.Builder(
-                                packageName, "", mIndexerPackageName, schemaType);
+                AppFunctionDocument.Builder<?> appFnDocBuilder =
+                        getAppFnDocBuilder(packageName, schemaType, serviceName);
                 buildGenericDocumentFromXmlElement(
                         parser,
                         packageName,
@@ -283,16 +294,41 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
 
                 AppFunctionDocument appFunctionDocument = appFnDocBuilder.build();
                 appFnMetadatas.put(appFunctionDocument.getId(), appFunctionDocument);
-                if (appFnMetadatas.size() >= mMaxAppFunctions) {
+                if (!Flags.enableAppFunctionsPackageLevelLimit()
+                        && appFnMetadatas.size() >= maxAppFunctions) {
                     if (LogUtil.DEBUG) {
                         Log.d(TAG, "Exceeding the max number of app functions: " + packageName);
                     }
                     return appFnMetadatas;
+                } else if (Flags.enableAppFunctionsPackageLevelLimit()
+                        && appFnMetadatas.size() > maxAppFunctions) {
+                    throw new AppFunctionLimitExceededException(
+                            "Exceeding the max number of app functions: " + packageName);
                 }
             }
             eventType = parser.next();
         }
         return appFnMetadatas;
+    }
+
+    @NonNull
+    private AppFunctionDocument.Builder<?> getAppFnDocBuilder(
+            @NonNull String packageName, @NonNull String schemaType, @NonNull String serviceName) {
+        // isAppLevelAppFunctionsEnabled is false on platforms below Android 17, hence to backport
+        // this feature to older platforms, we added a new flag.
+        if (schemaType.equals(AppFunctionStaticMetadata.SCHEMA_TYPE)
+                && (isAppLevelAppFunctionsEnabled() || Flags.alwaysSetEnabledByDefaultToTrue())) {
+            AppFunctionStaticMetadata.Builder builder =
+                    new AppFunctionStaticMetadata.Builder(
+                            packageName, /* functionId= */ "", mIndexerPackageName);
+            if (isAppLevelAppFunctionsEnabled()) {
+                builder.setServiceName(serviceName);
+            }
+            return builder;
+        }
+
+        return new AppFunctionDocument.Builder<>(
+                packageName, /* documentId= */ "", mIndexerPackageName, schemaType);
     }
 
     /**
@@ -341,7 +377,19 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
                                     toLowerCamelCase(parser.getName(), SNAKE_CASE_SEPARATOR));
                     PropertyConfig propertyConfig =
                             qualifiedPropertyNamesToPropertyConfig.get(currentPropertyPath);
-                    if (propertyConfig instanceof DocumentPropertyConfig) {
+
+                    if (parser.getName().equals(XML_TAG_ID)
+                            // Provides compat with v1 format that used function_id tag for denoting
+                            // id.
+                            || (isAppLevelAppFunctionsEnabled()
+                                    && toLowerCamelCase(parser.getName(), SNAKE_CASE_SEPARATOR)
+                                            .equals(XML_TAG_FUNCTION_ID))) {
+                        String id = parser.nextText().trim();
+                        if (!id.isEmpty()) {
+                            docBuilder.setId(packageName + "/" + id);
+                            wasDocIdSet = true;
+                        }
+                    } else if (propertyConfig instanceof DocumentPropertyConfig) {
                         String nestedSchemaType =
                                 ((DocumentPropertyConfig) propertyConfig).getSchemaType();
                         GenericDocument.Builder nestedDoc =
@@ -362,21 +410,16 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
                         primitivePropertyValues
                                 .computeIfAbsent(currentPropertyPath, k -> new ArrayList<>())
                                 .add(parser.nextText().trim());
-                    } else if (parser.getName().equals(XML_TAG_ID)) {
-                        String id = parser.nextText().trim();
-                        if (!id.isEmpty()) {
-                            docBuilder.setId(packageName + "/" + id);
-                            wasDocIdSet = true;
-                        }
                     } else {
-                        // Unrecognized start tag, throw an exception.
-                        throw new IllegalStateException(
-                                "Found a start tag not defined by schema "
-                                        + schemaType
-                                        + ": "
-                                        + parser.getName()
-                                        + ". Check the corresponding schema file specified by "
-                                        + "android.app.appfunctions.schema.");
+                        if (LogUtil.DEBUG) {
+                            Log.d(
+                                    TAG,
+                                    "Unknown property: "
+                                            + parser.getName()
+                                            + " for schema: "
+                                            + schemaType);
+                        }
+                        skipTagAndItsSubTree(parser);
                     }
                     break;
 
@@ -410,6 +453,29 @@ public class AppFunctionDocumentParserImpl implements AppFunctionDocumentParser 
         }
 
         throw new IllegalStateException("Code should never reach here.");
+    }
+
+    /**
+     * Skips an unknown tag and its subtree until the corresponding end tag is reached.
+     *
+     * <p>When this function is called, the parser should point to the START_TAG of the unknown
+     * element, and would point to its corresponding END_TAG once this function completes.
+     */
+    private static void skipTagAndItsSubTree(@NonNull XmlPullParser parser)
+            throws XmlPullParserException, IOException {
+        int depth = 1;
+        while (depth != 0) {
+            switch (parser.next()) {
+                case XmlPullParser.END_TAG:
+                    depth--;
+                    break;
+                case XmlPullParser.START_TAG:
+                    depth++;
+                    break;
+                case XmlPullParser.END_DOCUMENT:
+                    throw new XmlPullParserException("Malformed XML: Unexpected end of document");
+            }
+        }
     }
 
     /**

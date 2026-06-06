@@ -16,11 +16,16 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.getAppFunctionAppProperty;
+import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isAppLevelAppFunctionsEnabled;
+import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isHandlingMultipleAppFunctionXmlEnabled;
+
+import android.Manifest;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.annotation.SuppressLint;
+import android.app.appfunctions.AppFunctionService;
 import android.app.appsearch.AppSearchEnvironmentFactory;
-import android.app.appsearch.AppSearchSchema;
-import android.app.appsearch.GenericDocument;
 import android.app.appsearch.util.LogUtil;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
@@ -34,37 +39,46 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.Signature;
-import android.content.res.AssetManager;
+import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Build;
 import android.text.TextUtils;
 import android.util.ArrayMap;
+import android.util.ArraySet;
 import android.util.Log;
 
 import com.android.appsearch.flags.Flags;
-import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionDocument;
-import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionStaticMetadata;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppOpenEvent;
 import com.android.server.appsearch.appsindexer.appsearchtypes.MobileApplication;
+import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionServiceState;
 
-import org.xmlpull.v1.XmlPullParser;
-import org.xmlpull.v1.XmlPullParserException;
-import org.xmlpull.v1.XmlPullParserFactory;
-
-import java.io.IOException;
-import java.io.InputStreamReader;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
 /** Utility class for pulling apps details from package manager. */
 public final class AppsUtil {
     public static final String TAG = "AppSearchAppsUtil";
+
+    @SuppressLint(
+            // AppFunctionService.SERVICE_INTERFACE is only available on API 36+. But it's just a
+            // string literal so it should be fine to use.
+            "NewApi")
+    private static final String APP_FUNCTION_SERVICE_INTERFACE =
+            AppFunctionService.SERVICE_INTERFACE;
+
+    @SuppressLint(
+            // Manifest.permission.BIND_APP_FUNCTION_SERVICE is only available on API 36+. But it's
+            // just a string literal so it should be fine to use.
+            "NewApi")
+    private static final String APP_FUNCTION_SERVICE_PERMISSION_STRING =
+            Manifest.permission.BIND_APP_FUNCTION_SERVICE;
 
     private AppsUtil() {}
 
@@ -137,6 +151,47 @@ public final class AppsUtil {
     }
 
     /**
+     * Queries the {@link PackageManager} for app function services.
+     *
+     * @param packageManager The {@link PackageManager} to query.
+     * @return A map where the key is the package name and the value is a list of {@link
+     *     ResolveInfo} objects for the app function services in that package.
+     */
+    @NonNull
+    private static Map<String, List<ResolveInfo>> getAppFunctionServiceInfos(
+            @NonNull PackageManager packageManager) {
+        Map<String, List<ResolveInfo>> packageNameToAppFunctionServiceInfos = new ArrayMap<>();
+        Intent appFunctionServiceIntent = new Intent(APP_FUNCTION_SERVICE_INTERFACE);
+        List<ResolveInfo> services =
+                packageManager.queryIntentServices(appFunctionServiceIntent, /* flags= */ 0);
+        for (int i = 0; i < services.size(); i++) {
+            ResolveInfo resolveInfo = services.get(i);
+            if (resolveInfo.serviceInfo == null) {
+                continue;
+            }
+
+            if (Flags.enableAppFunctionServicePermissionCheck()
+                    && !APP_FUNCTION_SERVICE_PERMISSION_STRING.equals(
+                            resolveInfo.serviceInfo.permission)) {
+                continue;
+            }
+            // Only available on API 37+.
+            if (isHandlingMultipleAppFunctionXmlEnabled()) {
+                packageNameToAppFunctionServiceInfos
+                        .computeIfAbsent(
+                                resolveInfo.serviceInfo.packageName, k -> new ArrayList<>())
+                        .add(resolveInfo);
+            } else {
+                // We keep this for backward compatibility with API < 37.
+                packageNameToAppFunctionServiceInfos.put(
+                        resolveInfo.serviceInfo.packageName,
+                        Collections.singletonList(resolveInfo));
+            }
+        }
+        return packageNameToAppFunctionServiceInfos;
+    }
+
+    /**
      * Gets {@link PackageInfo}s for packages that have a launch activity or has app functions,
      * along with their corresponding {@link ResolveInfo}. This is useful for building schemas as
      * well as determining which packages to set schemas for.
@@ -172,25 +227,13 @@ public final class AppsUtil {
         for (int i = 0; i < activities.size(); i++) {
             ResolveInfo resolveInfo = activities.get(i);
             String packageName = resolveInfo.activityInfo.packageName;
-            if (!Flags.enableAppsIndexerUseFirstResolveInfo()
-                    || !packageNameToLauncher.containsKey(packageName)) {
-                // Only put if we haven't found one previously, or flag isn't enabled
+            if (!packageNameToLauncher.containsKey(packageName)) {
+                // Only put if we haven't found one previously
                 packageNameToLauncher.put(packageName, resolveInfo);
             }
         }
-
-        // This is to workaround the android lint check.
-        // AppFunctionService.SERVICE_INTERFACE is defined in API 36 but also it is just a string
-        // literal.
-        Intent appFunctionServiceIntent = new Intent("android.app.appfunctions.AppFunctionService");
-        Map<String, ResolveInfo> packageNameToAppFunctionServiceInfo = new ArrayMap<>();
-        List<ResolveInfo> services =
-                packageManager.queryIntentServices(appFunctionServiceIntent, /* flags= */ 0);
-        for (int i = 0; i < services.size(); i++) {
-            ResolveInfo resolveInfo = services.get(i);
-            packageNameToAppFunctionServiceInfo.put(
-                    resolveInfo.serviceInfo.packageName, resolveInfo);
-        }
+        Map<String, List<ResolveInfo>> packageNameToAppFunctionServiceInfos =
+                getAppFunctionServiceInfos(packageManager);
 
         Map<PackageInfo, ResolveInfos> packagesToIndex = new ArrayMap<>();
         for (int i = 0; i < packageInfos.size(); i++) {
@@ -203,13 +246,20 @@ public final class AppsUtil {
                 builder.setLaunchActivityResolveInfo(launchActivityResolveInfo);
             }
 
-            ResolveInfo appFunctionServiceInfo =
-                    packageNameToAppFunctionServiceInfo.get(packageInfo.packageName);
-            if (appFunctionServiceInfo != null) {
-                builder.setAppFunctionServiceResolveInfo(appFunctionServiceInfo);
+            List<ResolveInfo> appFunctionServiceInfos =
+                    packageNameToAppFunctionServiceInfos.getOrDefault(
+                            packageInfo.packageName, Collections.emptyList());
+
+            AppFunctionResolveInfo appFunctionResolveInfo =
+                    AppFunctionResolveInfo.create(
+                            packageManager, packageInfo.packageName, appFunctionServiceInfos);
+            if (appFunctionResolveInfo != null) {
+                builder.setAppFunctionResolveInfo(appFunctionResolveInfo);
             }
 
-            if (launchActivityResolveInfo != null || appFunctionServiceInfo != null) {
+            boolean shouldIndexPackage =
+                    launchActivityResolveInfo != null || appFunctionResolveInfo != null;
+            if (shouldIndexPackage) {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
                     // Populate signatures for P- devices.
                     try {
@@ -227,8 +277,8 @@ public final class AppsUtil {
     }
 
     /**
-     * Uses {@link PackageManager} and a Map of {@link PackageInfo}s to {@link ResolveInfos}s to
-     * build AppSearch {@link MobileApplication} documents. Info from both are required to build app
+     * Uses {@link Context} and a Map of {@link PackageInfo}s to {@link ResolveInfos}s to build
+     * AppSearch {@link MobileApplication} documents. Info from both are required to build app
      * documents.
      *
      * @param packageInfos a mapping of {@link PackageInfo}s and their corresponding {@link
@@ -236,148 +286,23 @@ public final class AppsUtil {
      */
     @NonNull
     public static List<MobileApplication> buildAppsFromPackageInfos(
+            @NonNull Context context,
             @NonNull PackageManager packageManager,
             @NonNull Map<PackageInfo, ResolveInfos> packageInfos) {
+        Objects.requireNonNull(context);
         Objects.requireNonNull(packageManager);
         Objects.requireNonNull(packageInfos);
 
         List<MobileApplication> mobileApplications = new ArrayList<>();
         for (Map.Entry<PackageInfo, ResolveInfos> entry : packageInfos.entrySet()) {
             MobileApplication mobileApplication =
-                    createMobileApplication(packageManager, entry.getKey(), entry.getValue());
+                    createMobileApplication(
+                            context, packageManager, entry.getKey(), entry.getValue());
             if (mobileApplication != null) {
                 mobileApplications.add(mobileApplication);
             }
         }
         return mobileApplications;
-    }
-
-    /**
-     * Uses {@link PackageManager} and a Map of {@link PackageInfo}s to {@link ResolveInfos}s to
-     * build AppSearch {@link GenericDocument} objects. Info from both are required to build app
-     * documents.
-     *
-     * <p>App documents will be returned as a mapping of packages to a mapping of document ids to
-     * documents. This is useful for determining what has changed during an update.
-     *
-     * <p>The parser will parse app function documents based on schemas if schemasPerPackage is not
-     * null or the map of schemas for a package is not empty, else it will default to predefined
-     * schema properties created by {@link
-     * AppFunctionStaticMetadata#createAppFunctionSchemaForPackage} to create the {@link
-     * AppFunctionStaticMetadata} documents.
-     *
-     * @param packageInfos a mapping of {@link PackageInfo}s and their corresponding {@link
-     *     ResolveInfo} for the packages launch activity.
-     * @param indexerPackageName the name of the package performing the indexing. This should be the
-     *     same as the package running the apps indexer so that qualified ids are correctly created.
-     * @param config the app indexer config used to enforce various limits during parsing.
-     * @param schemasPerPackage a mapping of packages to a mapping of schema types to their
-     *     corresponding {@link AppSearchSchema} objects, or null if there are no schemas to
-     *     consider.
-     * @return A mapping of packages to a mapping of document ids to AppFunction GenericDocuments
-     *     conforming the schemas for the corresponding package.
-     */
-    public static Map<String, Map<String, ? extends AppFunctionDocument>>
-            buildAppFunctionDocumentsIntoMap(
-                    @NonNull PackageManager packageManager,
-                    @NonNull Map<PackageInfo, ResolveInfos> packageInfos,
-                    @NonNull String indexerPackageName,
-                    AppsIndexerConfig config,
-                    @Nullable Map<String, Map<String, AppSearchSchema>> schemasPerPackage) {
-        AppFunctionDocumentParser parser =
-                new AppFunctionDocumentParserImpl(indexerPackageName, config);
-        return buildAppFunctionDocumentsIntoMap(
-                packageManager, packageInfos, parser, schemasPerPackage);
-    }
-
-    /**
-     * Similar to the above {@link #buildAppFunctionStaticMetadata}, but allows the caller to
-     * provide a custom parser. This is for testing purposes.
-     *
-     * @see #buildAppFunctionDocumentsIntoMap(PackageManager, Map, String, AppsIndexerConfig, Map)
-     */
-    private static Map<String, Map<String, ? extends AppFunctionDocument>>
-            buildAppFunctionDocumentsIntoMap(
-                    @NonNull PackageManager packageManager,
-                    @NonNull Map<PackageInfo, ResolveInfos> packageInfos,
-                    @NonNull AppFunctionDocumentParser parser,
-                    @Nullable Map<String, Map<String, AppSearchSchema>> schemasPerPackage) {
-        Objects.requireNonNull(packageManager);
-        Objects.requireNonNull(packageInfos);
-        Objects.requireNonNull(parser);
-        Map<String, Map<String, ? extends AppFunctionDocument>> appFunctions = new ArrayMap<>();
-        for (Map.Entry<PackageInfo, ResolveInfos> entry : packageInfos.entrySet()) {
-            PackageInfo packageInfo = entry.getKey();
-            ResolveInfo resolveInfo = entry.getValue().getAppFunctionServiceInfo();
-            if (resolveInfo == null) continue;
-            boolean isDynamicSchemaDefined =
-                    schemasPerPackage != null
-                            && !schemasPerPackage
-                                    .getOrDefault(packageInfo.packageName, Collections.emptyMap())
-                                    .isEmpty();
-            // Choose appropriate property name based on schema type
-            String xmlPropertyName =
-                    isDynamicSchemaDefined
-                            ? "android.app.appfunctions.v2"
-                            : "android.app.appfunctions";
-            PackageManager.Property xmlProperty;
-            try {
-                xmlProperty =
-                        packageManager.getProperty(
-                                xmlPropertyName,
-                                new ComponentName(
-                                        resolveInfo.serviceInfo.packageName,
-                                        resolveInfo.serviceInfo.name));
-            } catch (PackageManager.NameNotFoundException e) {
-                Log.w(TAG, "Failed to get property for: " + packageInfo.packageName, e);
-                continue;
-            }
-
-            if (!isDynamicSchemaDefined && xmlProperty.isString()) {
-                Map<String, ? extends AppFunctionDocument> parsedMap =
-                        parser.parseIntoMap(
-                                packageManager,
-                                packageInfo.packageName,
-                                Objects.requireNonNull(xmlProperty.getString()));
-                appFunctions.put(packageInfo.packageName, parsedMap);
-                continue;
-            }
-
-            // Parse with dynamic schema
-            try {
-                Resources resources =
-                        packageManager.getResourcesForApplication(packageInfo.packageName);
-                XmlPullParser xmlPullParser;
-
-                if (xmlProperty.isResourceId()) {
-                    xmlPullParser = resources.getXml(xmlProperty.getResourceId());
-                } else if (xmlProperty.isString()) {
-                    AssetManager assetManager = resources.getAssets();
-                    xmlPullParser = XmlPullParserFactory.newInstance().newPullParser();
-                    xmlPullParser.setInput(
-                            new InputStreamReader(
-                                    assetManager.open(
-                                            Objects.requireNonNull(xmlProperty.getString()))));
-                } else {
-                    continue;
-                }
-
-                Map<String, ? extends AppFunctionDocument> parsedMap =
-                        parser.parseIntoMapForGivenSchemas(
-                                packageManager,
-                                packageInfo.packageName,
-                                xmlPullParser,
-                                schemasPerPackage.get(packageInfo.packageName));
-                appFunctions.put(packageInfo.packageName, parsedMap);
-
-            } catch (PackageManager.NameNotFoundException
-                    | XmlPullParserException
-                    | IOException e) {
-                Log.w(TAG, "Failed to parse dynamic XML for: " + packageInfo.packageName, e);
-            }
-        }
-
-        return appFunctions;
     }
 
     /**
@@ -453,9 +378,11 @@ public final class AppsUtil {
      */
     @Nullable
     private static MobileApplication createMobileApplication(
+            @NonNull Context context,
             @NonNull PackageManager packageManager,
             @NonNull PackageInfo packageInfo,
             @NonNull ResolveInfos resolveInfos) {
+        Objects.requireNonNull(context);
         Objects.requireNonNull(packageManager);
         Objects.requireNonNull(packageInfo);
         Objects.requireNonNull(resolveInfos);
@@ -467,15 +394,37 @@ public final class AppsUtil {
 
         MobileApplication.Builder builder =
                 new MobileApplication.Builder(packageInfo.packageName, certificate)
-                        // TODO(b/275592563): Populate with nicknames from various sources
                         .setCreationTimestampMillis(packageInfo.firstInstallTime)
                         .setUpdatedTimestampMs(packageInfo.lastUpdateTime);
 
-        ResolveInfo appFunctionServiceResolveInfo = resolveInfos.getAppFunctionServiceInfo();
-        if (Flags.enableIndexerRunOnAppFunctionComponentChange()
-                && appFunctionServiceResolveInfo != null) {
-            builder.setIsAppFunctionServiceEnabled(
-                    isAppFunctionServiceEnabled(packageManager, appFunctionServiceResolveInfo));
+        AppFunctionResolveInfo appFunctionResolveInfo = resolveInfos.getAppFunctionResolveInfo();
+        if (appFunctionResolveInfo != null
+                && !appFunctionResolveInfo.getAppFunctionServiceResolveInfos().isEmpty()) {
+
+            if (isHandlingMultipleAppFunctionXmlEnabled()) {
+                List<ResolveInfo> appFunctionServiceResolveInfos =
+                        appFunctionResolveInfo.getAppFunctionServiceResolveInfos();
+                int numAppFunctionServiceResolveInfos = appFunctionServiceResolveInfos.size();
+                AppFunctionServiceState[] appFunctionServiceStates =
+                        new AppFunctionServiceState[numAppFunctionServiceResolveInfos];
+                for (int i = 0; i < numAppFunctionServiceResolveInfos; i++) {
+                    ResolveInfo appFunctionServiceResolveInfo =
+                            appFunctionServiceResolveInfos.get(i);
+                    appFunctionServiceStates[i] =
+                            new AppFunctionServiceState.Builder(
+                                            appFunctionServiceResolveInfo.serviceInfo.name)
+                                    .setEnabled(
+                                            isAppFunctionServiceEnabled(
+                                                    packageManager, appFunctionServiceResolveInfo))
+                                    .build();
+                }
+                builder.setAppFunctionServiceStates(appFunctionServiceStates);
+            } else {
+                builder.setIsAppFunctionServiceEnabled(
+                        isAppFunctionServiceEnabled(
+                                packageManager,
+                                appFunctionResolveInfo.getAppFunctionServiceResolveInfos().get(0)));
+            }
         }
 
         ResolveInfo launchActivityResolveInfo = resolveInfos.getLaunchActivityResolveInfo();
@@ -494,42 +443,113 @@ public final class AppsUtil {
             builder.setIconUri(iconUri);
         }
 
+        // Use a Set to automatically handle duplicate alternate names.
+        final ArraySet<String> alternateNames = new ArraySet<>();
+
+        // Add multilingual names if the corresponding flag is enabled.
+        if (Flags.enableAppsIndexerMultilingualNames()) {
+            ArraySet<String> multiLingualNames =
+                    getMultilingualNames(
+                            context,
+                            packageInfo.packageName,
+                            launchActivityResolveInfo.activityInfo.applicationInfo.labelRes);
+            if (multiLingualNames != null) {
+                alternateNames.addAll(multiLingualNames);
+            }
+        }
+
+        // Add labels from the ResolveInfos.
+        // A package may have multiple ResolveInfos, and these can have different labels. All of
+        // these labels should be added to alternate names if they are different from the
+        // display name to better support matching.
+
+        Intent launchIntent = new Intent(Intent.ACTION_MAIN, null);
+        launchIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+        launchIntent.setPackage(packageInfo.packageName);
+        List<ResolveInfo> activities = packageManager.queryIntentActivities(launchIntent, 0);
+        for (int i = 0; i < activities.size(); i++) {
+            ResolveInfo resolveInfo = activities.get(i);
+            String alternateLabel = resolveInfo.loadLabel(packageManager).toString();
+            alternateNames.add(alternateLabel);
+        }
+
+        // Always add the application label for the default locale as a fallback. This can be
+        // different from the display name derived from the first ResolveInfo.
         String applicationLabel =
                 packageManager.getApplicationLabel(packageInfo.applicationInfo).toString();
-        if (Flags.enableAppsIndexerUseFirstResolveInfo()) {
-            // A package may have multiple ResolveInfos, and these can have different labels. All of
-            // these labels should be added to alternate names if they are different from the
-            // display name to better support matching.
-            List<String> alternateNames = new ArrayList<>();
+        alternateNames.add(applicationLabel);
 
-            Intent launchIntent = new Intent(Intent.ACTION_MAIN, null);
-            launchIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-            launchIntent.setPackage(packageInfo.packageName);
-            List<ResolveInfo> activities = packageManager.queryIntentActivities(launchIntent, 0);
-            for (int i = 0; i < activities.size(); i++) {
-                ResolveInfo resolveInfo = activities.get(i);
-                String alternateLabel = resolveInfo.loadLabel(packageManager).toString();
-                if (!applicationDisplayName.equals(alternateLabel)) {
-                    alternateNames.add(alternateLabel);
-                }
-            }
+        // Remove the primary display name itself, since it's not an "alternate" name.
+        alternateNames.remove(applicationDisplayName);
 
-            if (!applicationDisplayName.equals(applicationLabel)) {
-                // This can be different from applicationDisplayName, and should be indexed
-                alternateNames.add(applicationLabel);
-            }
+        if (!alternateNames.isEmpty()) {
             builder.setAlternateNames(alternateNames.toArray(new String[0]));
-        } else {
-            if (!applicationDisplayName.equals(applicationLabel)) {
-                // This can be different from applicationDisplayName, and should be indexed
-                builder.setAlternateNames(applicationLabel);
-            }
         }
 
         if (launchActivityResolveInfo.activityInfo.name != null) {
             builder.setClassName(launchActivityResolveInfo.activityInfo.name);
         }
         return builder.build();
+    }
+
+    /** Returns an set of alternate names from all available locales for an app. */
+    @NonNull
+    private static ArraySet<String> getMultilingualNames(
+            @NonNull Context context, @NonNull String packageName, int labelResId) {
+        Objects.requireNonNull(context);
+        Objects.requireNonNull(packageName);
+        ArraySet<String> foundLabels = new ArraySet<>();
+        if (labelResId == 0) {
+            return foundLabels;
+        }
+
+        try {
+            // Create a Context for the target package so we can get labels in various locales
+            Context appContext;
+            try {
+                appContext = context.createPackageContext(packageName, Context.CONTEXT_RESTRICTED);
+            } catch (PackageManager.NameNotFoundException e) {
+                Log.w(TAG, "Failed to create package context for " + packageName, e);
+                return foundLabels;
+            }
+
+            String[] locales = appContext.getAssets().getLocales();
+            if (locales == null || locales.length == 0) {
+                return foundLabels;
+            }
+
+            Configuration baseAppConfig = appContext.getResources().getConfiguration();
+
+            for (String localeTag : locales) {
+                if (localeTag == null || localeTag.isEmpty()) {
+                    continue;
+                }
+                try {
+                    Locale locale = Locale.forLanguageTag(localeTag.replace('_', '-'));
+                    Configuration localizedConfig = new Configuration(baseAppConfig);
+                    localizedConfig.setLocale(locale);
+
+                    // Create a context with the new configuration
+                    Context localizedContext =
+                            appContext.createConfigurationContext(localizedConfig);
+
+                    // Get Resources from the localized Context
+                    Resources localizedResources = localizedContext.getResources();
+
+                    // Get the string
+                    String translatedLabel = localizedResources.getString(labelResId);
+                    if (!TextUtils.isEmpty(translatedLabel)) {
+                        foundLabels.add(translatedLabel);
+                    }
+                } catch (Resources.NotFoundException e) {
+                    // This locale might not have a translation for this specific string
+                    Log.w(TAG, "Resource not found for locale " + localeTag + " in " + packageName);
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "An unexpected error getting multilingual names occurred.", e);
+        }
+        return foundLabels;
     }
 
     /**
@@ -551,67 +571,5 @@ public final class AppsUtil {
                         : currentAppFunctionServiceState
                                 == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
         return isAppFunctionServiceEnabled;
-    }
-
-    /**
-     * Creates dynamic app function schemas defined by the app per package.
-     *
-     * <p>Packages which don't have a AppFunctionService will not have an entry in the returned map.
-     *
-     * @param packageManager the {@link PackageManager} to use to get the schema file path.
-     * @param packageInfos a mapping of {@link PackageInfo}s and their corresponding {@link
-     *     ResolveInfo} for the packages launch activity.
-     * @param maxAllowedAppFunctionSchemasPerPackage the max number of schema definitions allowed
-     *     per package.
-     * @return A mapping of packages to a mapping of schema types to their corresponding {@link
-     *     AppSearchSchema} objects or an empty map for a package if there's an error during parsing
-     *     or no schema file is found.
-     */
-    @NonNull
-    public static Map<String, Map<String, AppSearchSchema>> getDynamicAppFunctionSchemasForPackages(
-            @NonNull PackageManager packageManager,
-            @NonNull Map<PackageInfo, ResolveInfos> packageInfos,
-            int maxAllowedAppFunctionSchemasPerPackage) {
-        Objects.requireNonNull(packageInfos);
-
-        Map<String, Map<String, AppSearchSchema>> schemasPerPackage = new ArrayMap<>();
-        AppFunctionSchemaParser parser =
-                new AppFunctionSchemaParser(maxAllowedAppFunctionSchemasPerPackage);
-        for (Map.Entry<PackageInfo, ResolveInfos> entry : packageInfos.entrySet()) {
-            PackageInfo packageInfo = entry.getKey();
-            ResolveInfo resolveInfo = entry.getValue().getAppFunctionServiceInfo();
-            if (resolveInfo == null) {
-                continue;
-            }
-
-            String assetFilePath = null;
-            try {
-                PackageManager.Property property =
-                        packageManager.getProperty(
-                                /* propertyName= */ "android.app.appfunctions.schema",
-                                new ComponentName(
-                                        resolveInfo.serviceInfo.packageName,
-                                        resolveInfo.serviceInfo.name));
-                assetFilePath = property.getString();
-            } catch (PackageManager.NameNotFoundException e) {
-                Log.w(
-                        TAG,
-                        "getDynamicAppFunctionSchemasForPackages: Failed to get schema "
-                                + "property for package: "
-                                + resolveInfo.serviceInfo.packageName,
-                        e);
-            }
-
-            if (assetFilePath != null) {
-                schemasPerPackage.put(
-                        packageInfo.packageName,
-                        parser.parseAndCreateSchemas(
-                                packageManager, packageInfo.packageName, assetFilePath));
-            } else {
-                schemasPerPackage.put(packageInfo.packageName, Collections.emptyMap());
-            }
-        }
-
-        return schemasPerPackage;
     }
 }

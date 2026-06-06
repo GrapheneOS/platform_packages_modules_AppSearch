@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
 import android.os.ParcelFileDescriptor;
 import android.os.ParcelFileDescriptor.OnCloseListener;
 
@@ -26,9 +27,8 @@ import java.io.IOException;
 /**
  * A custom {@link ParcelFileDescriptor} that provides an additional mechanism to register a {@link
  * ParcelFileDescriptor.OnCloseListener} which will be invoked when the file descriptor is closed.
- *
- * @hide
  */
+@Hide
 public interface AppSearchRevocableFileDescriptor {
 
     /**

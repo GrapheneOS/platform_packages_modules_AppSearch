@@ -16,6 +16,7 @@
 
 package android.app.appsearch.aidl;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.AppSearchResult;
@@ -46,8 +47,8 @@ import java.util.Objects;
  *
  * @deprecated This class is deprecated, you should use {@link AppSearchResultParcelV2}.
  * @param <ValueType> The type of result object for successful calls. Must be a parcelable type.
- * @hide
  */
+@Hide
 @Deprecated
 @SafeParcelable.Class(creator = "AppSearchResultParcelCreator", creatorIsFinal = false)
 public final class AppSearchResultParcel<ValueType> extends AbstractSafeParcelable {
@@ -315,7 +316,7 @@ public final class AppSearchResultParcel<ValueType> extends AbstractSafeParcelab
         return mResultCached;
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void writeToParcel(@NonNull Parcel dest, int flags) {
         // Serializes the whole object, So that we can use Parcel.writeBlob() to send data.

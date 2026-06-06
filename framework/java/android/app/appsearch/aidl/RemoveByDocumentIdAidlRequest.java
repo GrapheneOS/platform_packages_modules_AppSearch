@@ -17,6 +17,7 @@
 package android.app.appsearch.aidl;
 
 import android.annotation.ElapsedRealtimeLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.RemoveByDocumentIdRequest;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
@@ -29,9 +30,8 @@ import java.util.Objects;
 
 /**
  * Encapsulates a request to make a binder call to remove documents by id.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "RemoveByDocumentIdAidlRequestCreator")
 public class RemoveByDocumentIdAidlRequest extends AbstractSafeParcelable {
     @NonNull

@@ -17,12 +17,14 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.IntRange;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SuppressLint;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
+import android.app.appsearch.util.SchemaUtil;
 import android.util.ArrayMap;
 import android.util.ArraySet;
 
@@ -31,9 +33,11 @@ import com.android.internal.util.Preconditions;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -87,7 +91,8 @@ import java.util.Set;
  * @see AppSearchSession#setSchema
  * @see Migrator
  */
-// TODO(b/384721898): Switch to JSpecify annotations
+// TODO(b/384721898): Switching to JSpecify annotations changes APIs once synced to platform.
+//  Do not switch unless you've checked that no APIs are affected.
 @SuppressWarnings("JSpecifyNullness")
 public final class SetSchemaRequest {
 
@@ -96,8 +101,8 @@ public final class SetSchemaRequest {
      * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}
      *
      * @see android.Manifest.permission
-     * @hide
      */
+    @Hide
     @IntDef(
             value = {
                 READ_SMS,
@@ -110,6 +115,8 @@ public final class SetSchemaRequest {
                 MANAGED_PROFILE_CONTACTS_ACCESS,
                 EXECUTE_APP_FUNCTIONS,
                 PACKAGE_USAGE_STATS,
+                PRIVATE_COMPUTE_CORE_UID_ACCESS,
+                DISCOVER_APP_FUNCTIONS
             })
     @Retention(RetentionPolicy.SOURCE)
     public @interface AppSearchSupportedPermission {}
@@ -155,9 +162,8 @@ public final class SetSchemaRequest {
      * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility} to be visible to an
      * {@link EnterpriseGlobalSearchSession}. A call from a regular {@link GlobalSearchSession} will
      * not count as having this permission.
-     *
-     * @hide
      */
+    @Hide
     public static final int ENTERPRISE_ACCESS = 7;
 
     /**
@@ -166,9 +172,8 @@ public final class SetSchemaRequest {
      * to have managed profile contacts access from {@link android.app.admin.DevicePolicyManager} to
      * be visible. This permission indicates that the protected schema may expose managed profile
      * data for contacts search.
-     *
-     * @hide
      */
+    @Hide
     public static final int MANAGED_PROFILE_CONTACTS_ACCESS = 8;
 
     /**
@@ -180,25 +185,50 @@ public final class SetSchemaRequest {
      * <p>This is internally used by AppFunctions API to store app functions runtime metadata so it
      * is visible to packages holding {@link android.Manifest.permission#EXECUTE_APP_FUNCTIONS}
      * permission (currently associated with system assistant apps).
-     *
-     * @hide
      */
+    @Hide
     public static final int EXECUTE_APP_FUNCTIONS = 9;
 
     /**
      * @deprecated The corresponding permission is deprecated. Some documents are already persisted
      *     with this constant, therefore keeping the constant here for compatibility reasons.
-     * @hide
      */
-    public static final int EXECUTE_APP_FUNCTIONS_TRUSTED = 10;
+    @Hide
+    @Deprecated public static final int EXECUTE_APP_FUNCTIONS_TRUSTED = 10;
 
     /**
      * The {@link android.Manifest.permission#PACKAGE_USAGE_STATS} AppSearch supported in {@link
      * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}
-     *
-     * @hide
      */
+    @Hide
     public static final int PACKAGE_USAGE_STATS = 11;
+
+    /**
+     * The visibility access for Private Compute Core.
+     *
+     * <p>A schema with this permission requires callers to have a UID for which {@link
+     * android.os.Process#isPrivateComputeCoreUid} returns true to access the data.
+     *
+     * <p>This permission can be combined with other permissions in the same set. In such cases, the
+     * caller must both have a Private Compute Core UID and hold all other permissions in the set to
+     * gain access.
+     */
+    @FlaggedApi(Flags.FLAG_ENABLE_PRIVATE_COMPUTE_CORE_UID_ACCESS)
+    public static final int PRIVATE_COMPUTE_CORE_UID_ACCESS = 12;
+
+    /**
+     * The {@link android.Manifest.permission#DISCOVER_APP_FUNCTIONS} AppSearch supported in {@link
+     * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}.
+     */
+    @Hide
+    public static final int DISCOVER_APP_FUNCTIONS = 13;
+
+    /**
+     * The {@link android.Manifest.permission#EXECUTE_APP_FUNCTIONS_SYSTEM} AppSearch supported in
+     * {@link SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}.
+     */
+    @Hide
+    public static final int EXECUTE_APP_FUNCTIONS_SYSTEM = 14;
 
     private final Set<AppSearchSchema> mSchemas;
     private final Set<String> mSchemasNotDisplayedBySystem;
@@ -206,6 +236,7 @@ public final class SetSchemaRequest {
     private final Map<String, Set<Set<Integer>>> mSchemasVisibleToPermissions;
     private final Map<String, PackageIdentifier> mPubliclyVisibleSchemas;
     private final Map<String, Set<SchemaVisibilityConfig>> mSchemasVisibleToConfigs;
+    private final Map<String, Set<String>> mSchemasWipeoutAccountPropertyPaths;
     private final Map<String, Migrator> mMigrators;
     private final boolean mForceOverride;
     private final int mVersion;
@@ -217,6 +248,7 @@ public final class SetSchemaRequest {
             @NonNull Map<String, Set<Set<Integer>>> schemasVisibleToPermissions,
             @NonNull Map<String, PackageIdentifier> publiclyVisibleSchemas,
             @NonNull Map<String, Set<SchemaVisibilityConfig>> schemasVisibleToConfigs,
+            @NonNull Map<String, Set<String>> schemasWipeoutAccountPropertyPaths,
             @NonNull Map<String, Migrator> migrators,
             boolean forceOverride,
             int version) {
@@ -226,6 +258,8 @@ public final class SetSchemaRequest {
         mSchemasVisibleToPermissions = Objects.requireNonNull(schemasVisibleToPermissions);
         mPubliclyVisibleSchemas = Objects.requireNonNull(publiclyVisibleSchemas);
         mSchemasVisibleToConfigs = Objects.requireNonNull(schemasVisibleToConfigs);
+        mSchemasWipeoutAccountPropertyPaths =
+                Objects.requireNonNull(schemasWipeoutAccountPropertyPaths);
         mMigrators = Objects.requireNonNull(migrators);
         mForceOverride = forceOverride;
         mVersion = version;
@@ -323,6 +357,26 @@ public final class SetSchemaRequest {
     }
 
     /**
+     * Returns a map containing all schema types that have been configured for account wipeout,
+     * mapped to the specific property paths within those schemas that hold the account identifiers.
+     *
+     * <p>This method performs a deep copy to ensure the returned map and its contained sets are
+     * immutable from external modifications.
+     *
+     * @return A map where keys are schema type names, and values are sets of {@link PropertyPath}
+     *     strings configured for account wipeout for that schema type.
+     */
+    @FlaggedApi(Flags.FLAG_ENABLE_SCHEMAS_WIPEOUT_ACCOUNT_PROPERTY_PATHS)
+    public @NonNull Map<String, Set<String>> getSchemasWipeoutAccountPropertyPaths() {
+        Map<String, Set<String>> copy = new ArrayMap<>();
+        for (Map.Entry<String, Set<String>> entry :
+                mSchemasWipeoutAccountPropertyPaths.entrySet()) {
+            copy.put(entry.getKey(), new ArraySet<>(entry.getValue()));
+        }
+        return copy;
+    }
+
+    /**
      * Returns the map of {@link Migrator}, the key will be the schema type of the {@link Migrator}
      * associated with.
      */
@@ -336,9 +390,8 @@ public final class SetSchemaRequest {
      *
      * <p>A more efficient version of {@link #getSchemasVisibleToPackages}, but it returns a
      * modifiable map. This is not meant to be unhidden and should only be used by internal classes.
-     *
-     * @hide
      */
+    @Hide
     public @NonNull Map<String, Set<PackageIdentifier>> getSchemasVisibleToPackagesInternal() {
         return mSchemasVisibleToPackages;
     }
@@ -391,13 +444,15 @@ public final class SetSchemaRequest {
     /** Builder for {@link SetSchemaRequest} objects. */
     public static final class Builder {
         private static final int DEFAULT_VERSION = 1;
-        private ArraySet<AppSearchSchema> mSchemas = new ArraySet<>();
+        private ArrayMap<String, AppSearchSchema> mSchemas = new ArrayMap<>();
         private ArraySet<String> mSchemasNotDisplayedBySystem = new ArraySet<>();
         private ArrayMap<String, Set<PackageIdentifier>> mSchemasVisibleToPackages =
                 new ArrayMap<>();
         private ArrayMap<String, Set<Set<Integer>>> mSchemasVisibleToPermissions = new ArrayMap<>();
         private ArrayMap<String, PackageIdentifier> mPubliclyVisibleSchemas = new ArrayMap<>();
         private ArrayMap<String, Set<SchemaVisibilityConfig>> mSchemaVisibleToConfigs =
+                new ArrayMap<>();
+        private ArrayMap<String, Set<String>> mSchemasWipeoutAccountPropertyPaths =
                 new ArrayMap<>();
         private ArrayMap<String, Migrator> mMigrators = new ArrayMap<>();
         private boolean mForceOverride = false;
@@ -410,7 +465,9 @@ public final class SetSchemaRequest {
         /** Creates a {@link SetSchemaRequest.Builder} from the given {@link SetSchemaRequest}. */
         @FlaggedApi(Flags.FLAG_ENABLE_ADDITIONAL_BUILDER_COPY_CONSTRUCTORS)
         public Builder(@NonNull SetSchemaRequest request) {
-            mSchemas.addAll(request.mSchemas);
+            for (AppSearchSchema schema : request.mSchemas) {
+                mSchemas.put(schema.getSchemaType(), schema);
+            }
             mSchemasNotDisplayedBySystem.addAll(request.mSchemasNotDisplayedBySystem);
             for (Map.Entry<String, Set<PackageIdentifier>> entry :
                     request.mSchemasVisibleToPackages.entrySet()) {
@@ -421,6 +478,11 @@ public final class SetSchemaRequest {
             for (Map.Entry<String, Set<SchemaVisibilityConfig>> entry :
                     request.mSchemasVisibleToConfigs.entrySet()) {
                 mSchemaVisibleToConfigs.put(entry.getKey(), new ArraySet<>(entry.getValue()));
+            }
+            for (Map.Entry<String, Set<String>> entry :
+                    request.mSchemasWipeoutAccountPropertyPaths.entrySet()) {
+                mSchemasWipeoutAccountPropertyPaths.put(
+                        entry.getKey(), new ArraySet<>(entry.getValue()));
             }
             mMigrators.putAll(request.mMigrators);
             mForceOverride = request.mForceOverride;
@@ -450,7 +512,9 @@ public final class SetSchemaRequest {
         public @NonNull Builder addSchemas(@NonNull Collection<AppSearchSchema> schemas) {
             Objects.requireNonNull(schemas);
             resetIfBuilt();
-            mSchemas.addAll(schemas);
+            for (AppSearchSchema schema : schemas) {
+                mSchemas.put(schema.getSchemaType(), schema);
+            }
             return this;
         }
 
@@ -534,9 +598,19 @@ public final class SetSchemaRequest {
                 @AppSearchSupportedPermission @NonNull Set<Integer> permissions) {
             Objects.requireNonNull(schemaType);
             Objects.requireNonNull(permissions);
+            if (AppSearchEnvironmentFactory.getEnvironmentInstance().getEnvironment()
+                    != AppSearchEnvironment.FRAMEWORK_ENVIRONMENT) {
+                Preconditions.checkArgument(
+                        !permissions.isEmpty(), "The set of required permissions cannot be empty");
+            }
             for (int permission : permissions) {
-                Preconditions.checkArgumentInRange(
-                        permission, READ_SMS, PACKAGE_USAGE_STATS, "permission");
+                if (android.app.appfunctions.flags.Flags.enableAppFunctionPermissionV2()) {
+                    Preconditions.checkArgumentInRange(
+                            permission, READ_SMS, EXECUTE_APP_FUNCTIONS_SYSTEM, "permission");
+                } else {
+                    Preconditions.checkArgumentInRange(
+                            permission, READ_SMS, PRIVATE_COMPUTE_CORE_UID_ACCESS, "permission");
+                }
             }
             resetIfBuilt();
             Set<Set<Integer>> visibleToPermissions = mSchemasVisibleToPermissions.get(schemaType);
@@ -703,6 +777,77 @@ public final class SetSchemaRequest {
         }
 
         /**
+         * Configures the property paths within a specific schema type that are associated with a
+         * account, enabling AppSearch to automatically wipe out {@link GenericDocument}s when that
+         * account is removed.
+         *
+         * <p>To enable AppSearch to automatically wipe out documents when an account is removed,
+         * you must use this API to configure the account property paths for the relevant schema
+         * type. If this configuration is not set for a schema type, AppSearch will not
+         * automatically delete any {@link GenericDocument}s of that type, even if the account
+         * associated with the document is removed from the system. Documents will only be deleted
+         * if the app explicitly calls for their removal.
+         *
+         * <p>The property path must point to a {@link
+         * android.app.appsearch.AppSearchSchema.DocumentPropertyConfig} which is AppSearch built-in
+         * account. The property path could point to the nested document.
+         *
+         * <p>When putting a {@link GenericDocument} into AppSearch, all accounts identified by the
+         * given {@code accountPropertyPaths} within that document must already exist. AppSearch
+         * will reject the document if any account specified by these paths is not recognized.
+         *
+         * <p>Subsequent calls for the same {@code schemaType} are additive. When {@code
+         * autoWipeout} is {@code true}, new paths are merged into the existing configuration; when
+         * {@code false}, the specified paths are removed. This allows you to incrementally manage
+         * multiple account-associated fields within a single schema.
+         *
+         * @param schemaType The name of the schema type being configured (e.g., "Email").
+         * @param accountPropertyPaths A Set of property paths (e.g., "sender.account") point to the
+         *     field containing the account identifier.
+         * @param autoWipeout If {@code true}, enables automatic account wipeout for the given
+         *     paths. If {@code false}, disables it.
+         * @return This {@code Builder} instance.
+         * @throws NullPointerException if {@code schemaType} or {@code accountPropertyPaths} is
+         *     null.
+         */
+        // Merged list available from getSchemasWipeoutAccountPropertyPaths
+        // TODO(b/413089233) improve the java doc to explain the use cases if a documents were
+        //  previously indexed, then the schema is re-set with this call being the only change.
+        @CanIgnoreReturnValue
+        @SuppressLint("MissingGetterMatchingBuilder")
+        @FlaggedApi(Flags.FLAG_ENABLE_SCHEMAS_WIPEOUT_ACCOUNT_PROPERTY_PATHS)
+        public @NonNull Builder setSchemaTypeWipeoutAccountPropertyPaths(
+                @NonNull String schemaType,
+                @NonNull Set<PropertyPath> accountPropertyPaths,
+                boolean autoWipeout) {
+            Objects.requireNonNull(schemaType);
+            Objects.requireNonNull(accountPropertyPaths);
+            resetIfBuilt();
+            List<String> propertyPathsList = new ArrayList<>(accountPropertyPaths.size());
+            for (PropertyPath propertyPath : accountPropertyPaths) {
+                propertyPathsList.add(propertyPath.toString());
+            }
+
+            if (autoWipeout) {
+                Set<String> accountProperties = mSchemasWipeoutAccountPropertyPaths.get(schemaType);
+                if (accountProperties == null) {
+                    accountProperties = new ArraySet<>();
+                    mSchemasWipeoutAccountPropertyPaths.put(schemaType, accountProperties);
+                }
+                accountProperties.addAll(propertyPathsList);
+            } else {
+                Set<String> accountProperties = mSchemasWipeoutAccountPropertyPaths.get(schemaType);
+                if (accountProperties != null) {
+                    accountProperties.removeAll(propertyPathsList);
+                    if (accountProperties.isEmpty()) {
+                        mSchemasWipeoutAccountPropertyPaths.remove(schemaType);
+                    }
+                }
+            }
+            return this;
+        }
+
+        /**
          * Sets the {@link Migrator} associated with the given SchemaType.
          *
          * <p>The {@link Migrator} migrates all {@link GenericDocument}s under given schema type
@@ -843,9 +988,10 @@ public final class SetSchemaRequest {
             referencedSchemas.addAll(mSchemasVisibleToPermissions.keySet());
             referencedSchemas.addAll(mPubliclyVisibleSchemas.keySet());
             referencedSchemas.addAll(mSchemaVisibleToConfigs.keySet());
+            referencedSchemas.addAll(mSchemasWipeoutAccountPropertyPaths.keySet());
 
-            for (AppSearchSchema schema : mSchemas) {
-                referencedSchemas.remove(schema.getSchemaType());
+            for (String schemaType : mSchemas.keySet()) {
+                referencedSchemas.remove(schemaType);
             }
             if (!referencedSchemas.isEmpty()) {
                 // We still have schema types that weren't seen in our mSchemas set. This means
@@ -857,14 +1003,18 @@ public final class SetSchemaRequest {
                 throw new IllegalArgumentException(
                         "Cannot set version to the request if schema is empty.");
             }
+
+            SchemaUtil.verifyPropertyPathSchemaTypes(
+                    mSchemas, mSchemasWipeoutAccountPropertyPaths, AppSearchAccount.SCHEMA_TYPE);
             mBuilt = true;
             return new SetSchemaRequest(
-                    mSchemas,
+                    new ArraySet<>(mSchemas.values()),
                     mSchemasNotDisplayedBySystem,
                     mSchemasVisibleToPackages,
                     mSchemasVisibleToPermissions,
                     mPubliclyVisibleSchemas,
                     mSchemaVisibleToConfigs,
+                    mSchemasWipeoutAccountPropertyPaths,
                     mMigrators,
                     mForceOverride,
                     mVersion);
@@ -892,8 +1042,18 @@ public final class SetSchemaRequest {
                 }
                 mSchemaVisibleToConfigs = schemaVisibleToConfigs;
 
-                mSchemas = new ArraySet<>(mSchemas);
+                mSchemas = new ArrayMap<>(mSchemas);
                 mSchemasNotDisplayedBySystem = new ArraySet<>(mSchemasNotDisplayedBySystem);
+
+                ArrayMap<String, Set<String>> schemasWipeoutAccountPropertyPaths =
+                        new ArrayMap<>(mSchemasWipeoutAccountPropertyPaths.size());
+                for (Map.Entry<String, Set<String>> entry :
+                        mSchemasWipeoutAccountPropertyPaths.entrySet()) {
+                    schemasWipeoutAccountPropertyPaths.put(
+                            entry.getKey(), new ArraySet<>(entry.getValue()));
+                }
+                mSchemasWipeoutAccountPropertyPaths = schemasWipeoutAccountPropertyPaths;
+
                 mMigrators = new ArrayMap<>(mMigrators);
                 mBuilt = false;
             }

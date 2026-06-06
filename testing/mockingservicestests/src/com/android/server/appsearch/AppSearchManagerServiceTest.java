@@ -25,6 +25,7 @@ import static android.system.OsConstants.O_WRONLY;
 import static com.android.internal.util.ConcurrentUtils.DIRECT_EXECUTOR;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_DENYLIST;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_ISOLATED_STORAGE_DISABLED;
+import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_ISOLATED_STORAGE_ENABLE_UNFREEZING_MIGRATION;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_RATE_LIMIT_API_COSTS;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_RATE_LIMIT_ENABLED;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_RATE_LIMIT_TASK_QUEUE_PER_PACKAGE_CAPACITY_PERCENTAGE;
@@ -35,23 +36,31 @@ import static com.google.common.truth.Truth.assertThat;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import android.Manifest;
+import android.aiseal.AiSealManager;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.app.AlarmManager;
 import android.app.UiAutomation;
 import android.app.admin.DevicePolicyManager;
+import android.app.appsearch.AppSearchAccount;
 import android.app.appsearch.AppSearchBatchResult;
 import android.app.appsearch.AppSearchEnvironmentFactory;
 import android.app.appsearch.AppSearchResult;
@@ -103,7 +112,10 @@ import android.app.appsearch.observer.ObserverSpec;
 import android.app.appsearch.safeparcel.GenericDocumentParcel;
 import android.app.appsearch.stats.SchemaMigrationStats;
 import android.app.appsearch.testutil.AppSearchTestUtils;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
 import android.app.role.RoleManager;
+import android.app.test.TestAlarmManager;
 import android.content.AttributionSource;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -111,10 +123,12 @@ import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.ParcelFileDescriptor;
+import android.os.Process;
 import android.os.RemoteException;
-import android.os.ServiceManager;
 import android.os.SystemClock;
 import android.os.UserHandle;
 import android.platform.test.annotations.RequiresFlagsDisabled;
@@ -126,11 +140,14 @@ import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.android.appsearch.flags.Flags;
 import com.android.dx.mockito.inline.extended.ExtendedMockito;
-import com.android.dx.mockito.inline.extended.StaticMockitoSessionBuilder;
 import com.android.modules.utils.testing.ExtendedMockitoRule;
-import com.android.modules.utils.testing.StaticMockFixture;
 import com.android.modules.utils.testing.TestableDeviceConfig;
-import com.android.server.LocalManagerRegistry;
+import com.android.server.appsearch.ServiceTestUtil.MockServiceManager;
+import com.android.server.appsearch.contactsindexer.AppSearchHelper;
+import com.android.server.appsearch.contactsindexer.appsearchtypes.ContactPoint;
+import com.android.server.appsearch.contactsindexer.appsearchtypes.ContactRelation;
+import com.android.server.appsearch.contactsindexer.appsearchtypes.Person;
+import com.android.server.appsearch.contactsindexer.appsearchtypes.SignificantDate;
 import com.android.server.appsearch.external.localstorage.stats.CallStats;
 import com.android.server.appsearch.external.localstorage.stats.QueryStats;
 import com.android.server.appsearch.external.localstorage.stats.SearchIntentStats;
@@ -140,7 +157,6 @@ import com.android.server.appsearch.external.localstorage.usagereporting.ClickAc
 import com.android.server.appsearch.external.localstorage.usagereporting.SearchActionGenericDocument;
 import com.android.server.appsearch.isolated_storage_service.IsolatedStorageServiceManager;
 import com.android.server.appsearch.util.ExecutorManager;
-import com.android.server.usage.StorageStatsManagerLocal;
 
 import libcore.io.IoBridge;
 
@@ -156,6 +172,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.io.File;
 import java.io.FileDescriptor;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -174,12 +191,15 @@ public class AppSearchManagerServiceTest {
     private final MockServiceManager mMockServiceManager = new MockServiceManager();
     private final RoleManager mRoleManager = mock(RoleManager.class);
     private final DevicePolicyManager mDevicePolicyManager = mock(DevicePolicyManager.class);
+    private TestAlarmManager mAlarmManager;
+    private final JobScheduler mMockJobScheduler = mock(JobScheduler.class);
 
     @Rule public final RuleChain mRuleChain = AppSearchTestUtils.createCommonTestRules();
 
     @Rule
     public ExtendedMockitoRule mExtendedMockitoRule = new ExtendedMockitoRule.Builder()
             .addStaticMockFixtures(() -> mMockServiceManager, TestableDeviceConfig::new)
+            .spyStatic(Process.class)
             .build();
 
     @Rule
@@ -201,10 +221,16 @@ public class AppSearchManagerServiceTest {
         Context context = ApplicationProvider.getApplicationContext();
         mUserHandle = context.getUser();
         mUiAutomation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        mAlarmManager = new TestAlarmManager();
         final boolean isIsolatedStorageAvailable = false;
         mContext =
                 new TestContext(
-                        context, mRoleManager, mDevicePolicyManager, isIsolatedStorageAvailable);
+                        context,
+                        mRoleManager,
+                        mDevicePolicyManager,
+                        mAlarmManager.getAlarmManager(),
+                        mMockJobScheduler,
+                        isIsolatedStorageAvailable);
 
         // Set a test environment that provides a temporary folder for AppSearch
         File mAppSearchDir = mTemporaryFolder.newFolder();
@@ -234,7 +260,13 @@ public class AppSearchManagerServiceTest {
         mUserInstance =
                 AppSearchUserInstanceManager.getInstance()
                         .getOrCreateUserInstance(
-                                mContext, mUserHandle, appSearchConfig, mExecutorManager, null);
+                                mContext,
+                                mUserHandle,
+                                appSearchConfig,
+                                mExecutorManager,
+                                null,
+                                /* enableIsolatedStorageReverseMigration= */ false,
+                                /* isIsolatedStorageAvailable= */ false);
         mLogger = spy(mUserInstance.getLogger());
         mUserInstance.setLoggerForTest(mLogger);
 
@@ -285,12 +317,16 @@ public class AppSearchManagerServiceTest {
         TestResultCallback callback = new TestResultCallback();
         mAppSearchManagerServiceStub.setSchema(
                 new SetSchemaAidlRequest(
-                AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
                         DATABASE_NAME,
-                /* schemaBundles= */ Collections.emptyList(),
-                /* visibilityBundles= */ Collections.emptyList(), /* forceOverride= */ false,
-                /* schemaVersion= */ 0, mUserHandle, BINDER_CALL_START_TIME,
-                SchemaMigrationStats.FIRST_CALL_GET_INCOMPATIBLE),
+                        /* schemaBundles= */ Collections.emptyList(),
+                        /* visibilityBundles= */ Collections.emptyList(),
+                        /* forceOverride= */ false,
+                        /* schemaVersion= */ 0,
+                        mUserHandle,
+                        BINDER_CALL_START_TIME,
+                        SchemaMigrationStats.FIRST_CALL_GET_INCOMPATIBLE,
+                        /* schemasWipeoutAccountPropertyPaths= */ new Bundle()),
                 callback);
         assertThat(callback.get().getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
         verifyCallStats(mContext.getPackageName(), DATABASE_NAME, CallStats.CALL_TYPE_SET_SCHEMA, callReceivedTimestampMillis);
@@ -419,6 +455,7 @@ public class AppSearchManagerServiceTest {
                                 DATABASE_NAME,
                                 schemas,
                                 /* visibilityDocuments= */ Collections.emptyList(),
+                                /* accountPropertyPaths= */ Collections.emptyMap(),
                                 /* forceOverride= */ false,
                                 /* version= */ 0,
                                 /* setSchemaStatsBuilder= */ null,
@@ -600,7 +637,8 @@ public class AppSearchManagerServiceTest {
                 AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
                 DATABASE_NAME, /* nextPageToken= */ 0,
                 AppSearchSchema.StringPropertyConfig.JOINABLE_VALUE_TYPE_QUALIFIED_ID, mUserHandle,
-                BINDER_CALL_START_TIME, /* isForEnterprise= */ false), callback);
+                BINDER_CALL_START_TIME, /* isForEnterprise= */ false,
+                /* maxResultsToRetrieveFromPage= */Integer.MAX_VALUE), callback);
         assertThat(callback.get().getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
         verifyCallStats(
                 mContext.getPackageName(), DATABASE_NAME, CallStats.CALL_TYPE_GET_NEXT_PAGE, callReceivedTimestampMillis);
@@ -623,7 +661,8 @@ public class AppSearchManagerServiceTest {
                 AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
                 /* databaseName= */ null, /* nextPageToken= */ 0,
                 AppSearchSchema.StringPropertyConfig.JOINABLE_VALUE_TYPE_QUALIFIED_ID, mUserHandle,
-                BINDER_CALL_START_TIME, /* isForEnterprise= */ false), callback);
+                BINDER_CALL_START_TIME, /* isForEnterprise= */ false,
+                /* maxResultsToRetrieveFromPage= */Integer.MAX_VALUE), callback);
         assertThat(callback.get().getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
         verifyCallStats(mContext.getPackageName(), CallStats.CALL_TYPE_GLOBAL_GET_NEXT_PAGE, callReceivedTimestampMillis);
         // getNextPage also logs QueryStats
@@ -762,6 +801,28 @@ public class AppSearchManagerServiceTest {
         } finally {
             mUiAutomation.dropShellPermissionIdentity();
         }
+    }
+
+    @Test
+    public void testRemoveByDocumentIdAddsErrorMessageWhenIdNotFound() throws Exception {
+        final long callReceivedTimestampMillis = System.currentTimeMillis();
+        TestBatchResultErrorCallback callback = new TestBatchResultErrorCallback();
+        mAppSearchManagerServiceStub.removeByDocumentId(
+                new RemoveByDocumentIdAidlRequest(
+                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                        DATABASE_NAME,
+                        new RemoveByDocumentIdRequest.Builder(NAMESPACE)
+                                .addIds(/* ids= */ Collections.singleton("123"))
+                                .build(),
+                        mUserHandle,
+                        BINDER_CALL_START_TIME),
+                callback);
+        assertThat(callback.get()).isNull();
+        assertThat(callback.getBatchResult().getFailures())
+                .containsExactly(
+                        "123",
+                        AppSearchResult.newFailedResult(
+                                RESULT_NOT_FOUND, "Document id '123' doesn't exist"));
     }
 
     @Test
@@ -1490,7 +1551,8 @@ public class AppSearchManagerServiceTest {
                 AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
                 /* databaseName= */ null,/* nextPageToken= */ 0,
                 AppSearchSchema.StringPropertyConfig.JOINABLE_VALUE_TYPE_QUALIFIED_ID, mUserHandle,
-                BINDER_CALL_START_TIME, /* isForEnterprise= */ true), callback);
+                BINDER_CALL_START_TIME, /* isForEnterprise= */ true,
+                /* maxResultsToRetrieveFromPage= */Integer.MAX_VALUE), callback);
         AppSearchResult<SearchResultPage> result =
                 (AppSearchResult<SearchResultPage>) callback.get();
         assertThat(result.getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
@@ -1512,6 +1574,86 @@ public class AppSearchManagerServiceTest {
     }
 
     @Test
+    public void testEnterpriseGetDocumentsInSystemPackage_transformsPerson() throws Exception {
+        // Set Person schema
+        List<AppSearchSchema> schemas = new ArrayList<>();
+        schemas.add(ContactPoint.getSchema());
+        schemas.add(Person.getSchema());
+        if (Flags.enableContactsIndexerExtendedProperties()) {
+            schemas.add(SignificantDate.SCHEMA);
+            schemas.add(ContactRelation.SCHEMA);
+            if (Flags.enableSchemasWipeoutAccountPropertyPaths()) {
+                schemas.add(AppSearchAccount.SCHEMA);
+            }
+        }
+        InternalSetSchemaResponse internalSetSchemaResponse =
+                mUserInstance
+                        .getAppSearchImpl()
+                        .setSchema(
+                                mContext.getPackageName(),
+                                AppSearchHelper.DATABASE_NAME,
+                                schemas,
+                                /* visibilityDocuments= */ Collections.emptyList(),
+                                /* accountPropertyPaths= */ Collections.emptyMap(),
+                                /* forceOverride= */ false,
+                                /* version= */ 0,
+                                /* setSchemaStatsBuilder= */ null,
+                                /* callStatsBuilder= */ null);
+        assertThat(internalSetSchemaResponse.isSuccess()).isTrue();
+
+        final String id = "1";
+        Person person = new Person.Builder(AppSearchHelper.NAMESPACE_NAME, id,
+                "Test Contact").setExternalUri(
+                Uri.parse("content://com.android.contacts/contacts/lookup/key/1")).setImageUri(
+                Uri.parse("imageUri")).setCreationTimestampMillis(123).build();
+        List<GenericDocumentParcel> genericDocumentParcels =
+                Arrays.asList(GenericDocumentParcel.fromGenericDocument(person));
+
+        TestBatchResultErrorCallback callback = new TestBatchResultErrorCallback();
+        mAppSearchManagerServiceStub.putDocuments(
+                new PutDocumentsAidlRequest(
+                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                        AppSearchHelper.DATABASE_NAME,
+                        new DocumentsParcel(
+                                Collections.emptyList(), genericDocumentParcels),
+                        mUserHandle,
+                        BINDER_CALL_START_TIME),
+                callback);
+        assertThat(callback.get()).isNull(); // null means there wasn't an error
+
+        callback = new TestBatchResultErrorCallback();
+        GetDocumentsAidlRequest request = spy(new GetDocumentsAidlRequest(
+                AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                mContext.getPackageName(), AppSearchHelper.DATABASE_NAME,
+                new GetByDocumentIdRequest.Builder(AppSearchHelper.NAMESPACE_NAME).addIds(/* ids= */
+                        Arrays.asList(id)).build(), mUserHandle,
+                BINDER_CALL_START_TIME, /* isForEnterprise= */ false));
+        // Pretend to be an enterprise request after getUserToQuery and isGlobalCall
+        when(request.isForEnterprise()).thenCallRealMethod().thenCallRealMethod().thenReturn(true);
+        // Pretend to be for the "android" package after isGlobalCall and batchGetDocuments
+        when(request.getTargetPackageName()).thenCallRealMethod().thenCallRealMethod().thenReturn(
+                "android");
+        mAppSearchManagerServiceStub.getDocuments(request, callback);
+        assertThat(callback.get()).isNull(); // null means there wasn't an error
+        AppSearchBatchResult<String, GenericDocumentParcel> batchResult =
+                (AppSearchBatchResult<String, GenericDocumentParcel>) callback.getBatchResult();
+        assertThat(batchResult.isSuccess()).isTrue();
+        Person expectedPerson =
+                new Person.Builder(AppSearchHelper.NAMESPACE_NAME, id, "Test Contact")
+                        .setExternalUri(Uri.parse(
+                                "content://com.android.contacts/contacts/lookup/c-key/1000000001"))
+                        .setImageUri(Uri.parse(
+                                "content://com.android.contacts/contacts_corp/1/photo"))
+                        .setCreationTimestampMillis(123)
+                        .build();
+        assertThat(batchResult.getSuccesses().get(id)).isEqualTo(
+                GenericDocumentParcel.fromGenericDocument(expectedPerson));
+    }
+
+    @Test
+    // Disable test when AiSeal flag enabled as isAiSealEnabled returns
+    // true making IsolatedStorage available.
+    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_AISEAL_ISOLATED_STORAGE)
     public void testIsolatedStorageNotAvailable() throws Exception {
         Context context = ApplicationProvider.getApplicationContext();
         ServiceAppSearchConfig appSearchConfig =
@@ -1520,6 +1662,11 @@ public class AppSearchManagerServiceTest {
                 DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_ISOLATED_STORAGE_DISABLED,
                 Boolean.toString(false),
+                false);
+        DeviceConfig.setProperty(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_ISOLATED_STORAGE_ENABLE_UNFREEZING_MIGRATION,
+                Boolean.toString(true),
                 false);
         assumeTrue(
                 IsolatedStorageServiceManager.isIsolatedStorageAvailable(context, appSearchConfig));
@@ -1538,6 +1685,8 @@ public class AppSearchManagerServiceTest {
                         context,
                         mRoleManager,
                         mDevicePolicyManager,
+                        mAlarmManager.getAlarmManager(),
+                        mMockJobScheduler,
                         /* isIsolatedStorageAvailable= */ true);
         assertThrows(
                 AppSearchException.class,
@@ -1548,7 +1697,9 @@ public class AppSearchManagerServiceTest {
                                         mUserHandle,
                                         appSearchConfig,
                                         mExecutorManager,
-                                        isolatedStorageServiceManager));
+                                        isolatedStorageServiceManager,
+                                        /* enableIsolatedStorageReverseMigration= */ false,
+                                        /* isIsolatedStorageAvailable= */ false));
     }
 
     @Test
@@ -1577,8 +1728,199 @@ public class AppSearchManagerServiceTest {
                         mUserHandle, BINDER_CALL_START_TIME), callback);
 
         // Verify write executor was used
-        verify(writeExecutorSpy, times(1)).execute(any());
+        verify(writeExecutorSpy, atLeastOnce()).execute(any());
         verify(readExecutorSpy, never()).execute(any());
+    }
+
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_DELETE_PROPAGATION_RW)
+    @Test
+    public void testPutDocuments_resetsHandleExpiredDocumentsAlarm() throws Exception {
+        setUpTestSchema(mContext.getPackageName(), DATABASE_NAME);
+
+        long currentTimeMillis = System.currentTimeMillis();
+        GenericDocument doc1 =
+                new GenericDocument.Builder<>("namespace", "id1", "type")
+                        .setCreationTimestampMillis(currentTimeMillis)
+                        .setTtlMillis(100000)
+                        .build();
+        GenericDocument doc2 =
+                new GenericDocument.Builder<>("namespace", "id2", "type")
+                        .setCreationTimestampMillis(currentTimeMillis)
+                        .setTtlMillis(50000)
+                        .build();
+        GenericDocument doc3 =
+                new GenericDocument.Builder<>("namespace", "id3", "type")
+                        .setCreationTimestampMillis(currentTimeMillis)
+                        .setTtlMillis(200000)
+                        .build();
+        TestBatchResultErrorCallback callback1 = new TestBatchResultErrorCallback();
+        mAppSearchManagerServiceStub.putDocuments(
+                new PutDocumentsAidlRequest(
+                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                        DATABASE_NAME,
+                        new DocumentsParcel(
+                                Arrays.asList(
+                                        GenericDocumentParcel.fromGenericDocument(doc1),
+                                        GenericDocumentParcel.fromGenericDocument(doc2),
+                                        GenericDocumentParcel.fromGenericDocument(doc3)),
+                                Collections.emptyList()),
+                        mUserHandle,
+                        BINDER_CALL_START_TIME),
+                callback1);
+
+        // No error.
+        assertThat(callback1.get()).isNull();
+        // Verify handle expired documents alarm was reset with the desired timestamp.
+        verify(mAlarmManager.getAlarmManager(), times(1))
+                .setWindow(
+                        eq(AlarmManager.RTC),
+                        eq(currentTimeMillis + 50000),
+                        anyLong(),
+                        eq("handleExpiredDocumentsAlarm_user" + mUserHandle.getIdentifier()),
+                        any(AlarmManager.OnAlarmListener.class),
+                        any(Handler.class));
+        reset(mAlarmManager.getAlarmManager());
+
+        // Add another document with larger expiration timestamp. Alarm should not be reset.
+        GenericDocument doc4 =
+                new GenericDocument.Builder<>("namespace", "id4", "type")
+                        .setCreationTimestampMillis(currentTimeMillis)
+                        .setTtlMillis(200000)
+                        .build();
+        TestBatchResultErrorCallback callback2 = new TestBatchResultErrorCallback();
+        mAppSearchManagerServiceStub.putDocuments(
+                new PutDocumentsAidlRequest(
+                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                        DATABASE_NAME,
+                        new DocumentsParcel(
+                                Collections.singletonList(
+                                        GenericDocumentParcel.fromGenericDocument(doc4)),
+                                Collections.emptyList()),
+                        mUserHandle,
+                        BINDER_CALL_START_TIME),
+                callback2);
+
+        // No error.
+        assertThat(callback2.get()).isNull();
+        // Verify handle expired documents alarm was not reset.
+        verify(mAlarmManager.getAlarmManager(), never())
+                .cancel(any(AlarmManager.OnAlarmListener.class));
+        verify(mAlarmManager.getAlarmManager(), never())
+                .setWindow(
+                        anyInt(),
+                        anyLong(),
+                        anyLong(),
+                        anyString(),
+                        any(AlarmManager.OnAlarmListener.class),
+                        any(Handler.class));
+        reset(mAlarmManager.getAlarmManager());
+
+        // Add another document with smaller expiration timestamp. Alarm should be reset.
+        GenericDocument doc5 =
+                new GenericDocument.Builder<>("namespace", "id5", "type")
+                        .setCreationTimestampMillis(currentTimeMillis)
+                        .setTtlMillis(20000)
+                        .build();
+        TestBatchResultErrorCallback callback3 = new TestBatchResultErrorCallback();
+        mAppSearchManagerServiceStub.putDocuments(
+                new PutDocumentsAidlRequest(
+                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                        DATABASE_NAME,
+                        new DocumentsParcel(
+                                Collections.singletonList(
+                                        GenericDocumentParcel.fromGenericDocument(doc5)),
+                                Collections.emptyList()),
+                        mUserHandle,
+                        BINDER_CALL_START_TIME),
+                callback3);
+
+        // No error.
+        assertThat(callback3.get()).isNull();
+        // Verify handle expired documents alarm was not reset.
+        verify(mAlarmManager.getAlarmManager(), times(1))
+                .cancel(any(AlarmManager.OnAlarmListener.class));
+        verify(mAlarmManager.getAlarmManager(), times(1))
+                .setWindow(
+                        eq(AlarmManager.RTC),
+                        eq(currentTimeMillis + 20000),
+                        anyLong(),
+                        eq("handleExpiredDocumentsAlarm_user" + mUserHandle.getIdentifier()),
+                        any(AlarmManager.OnAlarmListener.class),
+                        any(Handler.class));
+    }
+
+
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_EMBEDDING_APPROXIMATE_NEAREST_NEIGHBOR)
+    @Test
+    public void testPutDocuments_schedulesMaintainAnnIndexJob() throws Exception {
+        setUpTestSchema(mContext.getPackageName(), DATABASE_NAME);
+
+        long currentTimeMillis = System.currentTimeMillis();
+        GenericDocument doc1 =
+                new GenericDocument.Builder<>("namespace", "id1", "type")
+                        .setCreationTimestampMillis(currentTimeMillis)
+                        .build();
+
+        TestBatchResultErrorCallback callback1 = new TestBatchResultErrorCallback();
+        mAppSearchManagerServiceStub.putDocuments(
+                new PutDocumentsAidlRequest(
+                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                        DATABASE_NAME,
+                        new DocumentsParcel(
+                                Arrays.asList(
+                                        GenericDocumentParcel.fromGenericDocument(doc1)),
+                                Collections.emptyList()),
+                        mUserHandle,
+                        BINDER_CALL_START_TIME),
+                callback1);
+
+        // No error.
+        assertThat(callback1.get()).isNull();
+
+        int expectedJobId = AppSearchMaintenanceService.MIN_MAINTAIN_ANN_INDEX_JOB_ID
+                + mUserHandle.getIdentifier();
+        long expectedLatency =
+                ((ServiceAppSearchConfig) mUserInstance.getAppSearchImpl().getConfig())
+                        .getCachedMaintainAnnIndexDelayMillis();
+
+        // Verify maintain ann index job was scheduled.
+        verify(mMockJobScheduler, timeout(5000)).schedule(
+                argThat((JobInfo jobInfo) ->
+                        jobInfo.getId() == expectedJobId
+                                && jobInfo.getMinLatencyMillis() == expectedLatency));
+    }
+
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_EMBEDDING_APPROXIMATE_NEAREST_NEIGHBOR)
+    @Test
+    public void testSetSchema_schedulesMaintainAnnIndexJob() throws Exception {
+        TestResultCallback callback = new TestResultCallback();
+        mAppSearchManagerServiceStub.setSchema(
+                new SetSchemaAidlRequest(
+                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                        DATABASE_NAME,
+                        /* schemaBundles= */Collections.emptyList(),
+                        /* visibilityBundles= */Collections.emptyList(),
+                        /* forceOverride= */ false,
+                        /* schemaVersion= */ 0,
+                        mUserHandle,
+                        BINDER_CALL_START_TIME,
+                        SchemaMigrationStats.FIRST_CALL_GET_INCOMPATIBLE,
+                        /* schemasWipeoutAccountPropertyPaths= */ new Bundle()),
+                callback);
+
+        assertThat(callback.get().getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
+
+        int expectedJobId = AppSearchMaintenanceService.MIN_MAINTAIN_ANN_INDEX_JOB_ID
+                + mUserHandle.getIdentifier();
+        long expectedLatency =
+                ((ServiceAppSearchConfig) mUserInstance.getAppSearchImpl().getConfig())
+                        .getCachedMaintainAnnIndexDelayMillis();
+
+        // Verify maintain ann index job was scheduled.
+        verify(mMockJobScheduler, timeout(5000)).schedule(
+                argThat((JobInfo jobInfo) ->
+                        jobInfo.getId() == expectedJobId
+                                && jobInfo.getMinLatencyMillis() == expectedLatency));
     }
 
     @RequiresFlagsEnabled(Flags.FLAG_ENABLE_SEPARATE_READ_WRITE_EXECUTORS)
@@ -1635,8 +1977,12 @@ public class AppSearchManagerServiceTest {
                         DATABASE_NAME,
                         /* schemaBundles= */ Collections.emptyList(),
                         /* visibilityBundles= */ Collections.emptyList(),
-                        /* forceOverride= */ false, /* schemaVersion= */ 0, mUserHandle,
-                        BINDER_CALL_START_TIME, SchemaMigrationStats.FIRST_CALL_GET_INCOMPATIBLE),
+                        /* forceOverride= */ false,
+                        /* schemaVersion= */ 0,
+                        mUserHandle,
+                        BINDER_CALL_START_TIME,
+                        SchemaMigrationStats.FIRST_CALL_GET_INCOMPATIBLE,
+                        /* schemasWipeoutAccountPropertyPaths= */ new Bundle()),
                 callback);
 
         // Verify write executor was used
@@ -1673,6 +2019,68 @@ public class AppSearchManagerServiceTest {
         // Verify read executor was used
         verify(writeExecutorSpy, never()).execute(any());
         verify(readExecutorSpy, times(1)).execute(any());
+    }
+
+@Test
+    @RequiresFlagsEnabled(android.app.privatecompute.flags.Flags.FLAG_ENABLE_PCC_FRAMEWORK_SUPPORT)
+    public void testVerifyCallingPackage_pccUidMatch_success() throws Exception {
+        String definingPackageName = "com.pcc.defining.app";
+        int actualUid = AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid)
+                .getUid();
+        int definingUid = actualUid + 10;
+
+        PackageManager spyPackageManager = spy(mContext.getPackageManager());
+        doReturn(definingUid).when(spyPackageManager)
+                .getPackageUid(eq(definingPackageName), anyInt());
+        doReturn(definingUid).when(spyPackageManager).getAppUidForPrivateComputeCoreUid(actualUid);
+        mContext.mPackageManager = spyPackageManager;
+        mContext.mPackageName = definingPackageName;
+
+        // Force the OS to treat our actual test UID as a PCC UID
+        ExtendedMockito.doReturn(true).when(() -> Process.isPrivateComputeCoreUid(actualUid));
+
+        AppSearchAttributionSource attrSrc = AppSearchAttributionSource.createAttributionSource(
+                                                mContext, mCallingPid);
+        TestResultCallback callback = new TestResultCallback();
+
+        mAppSearchManagerServiceStub.initialize(
+                new InitializeAidlRequest(attrSrc, mUserHandle, BINDER_CALL_START_TIME),
+                callback);
+
+        // Success: actualUid is flagged as a PCC UID, maps to definingUid, which matches the
+        // package UID
+        assertThat(callback.get().getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
+    }
+
+    @Test
+    @RequiresFlagsEnabled(android.app.privatecompute.flags.Flags.FLAG_ENABLE_PCC_FRAMEWORK_SUPPORT)
+    public void testVerifyCallingPackage_pccUidMismatch_throwsSecurityException() throws Exception {
+        String claimedPackageName = "com.some.other.app";
+        int actualUid = AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid)
+                .getUid();
+        int definingUid = actualUid + 10;
+        int claimedUid = actualUid + 20;
+
+        PackageManager spyPackageManager = spy(mContext.getPackageManager());
+        doReturn(claimedUid).when(spyPackageManager).getPackageUid(
+                eq(claimedPackageName), anyInt());
+        doReturn(definingUid).when(spyPackageManager).getAppUidForPrivateComputeCoreUid(actualUid);
+        mContext.mPackageManager = spyPackageManager;
+        mContext.mPackageName = claimedPackageName;
+
+        ExtendedMockito.doReturn(true).when(() -> Process.isPrivateComputeCoreUid(actualUid));
+
+        AppSearchAttributionSource attrSrc = AppSearchAttributionSource.createAttributionSource(
+                        mContext, mCallingPid);
+        TestResultCallback callback = new TestResultCallback();
+
+        mAppSearchManagerServiceStub.initialize(
+                new InitializeAidlRequest(attrSrc, mUserHandle, BINDER_CALL_START_TIME),
+                callback);
+
+        assertThat(callback.get().isSuccess()).isFalse();
+        assertThat(callback.get().getErrorMessage()).contains("SecurityException");
+        assertThat(callback.get().getErrorMessage()).contains("Specified calling package");
     }
 
     private void verifyLocalCallsResults(int resultCode) throws Exception {
@@ -1714,12 +2122,16 @@ public class AppSearchManagerServiceTest {
         TestResultCallback callback = new TestResultCallback();
         mAppSearchManagerServiceStub.setSchema(
                 new SetSchemaAidlRequest(
-                AppSearchAttributionSource
-                    .createAttributionSource(mContext, mCallingPid), DATABASE_NAME,
-                /* schemaBundles= */ Collections.emptyList(),
-                /* visibilityBundles= */ Collections.emptyList(), /* forceOverride= */ false,
-                /* schemaVersion= */ 0, mUserHandle, BINDER_CALL_START_TIME,
-                SchemaMigrationStats.FIRST_CALL_GET_INCOMPATIBLE),
+                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
+                        DATABASE_NAME,
+                        /* schemaBundles= */ Collections.emptyList(),
+                        /* visibilityBundles= */ Collections.emptyList(),
+                        /* forceOverride= */ false,
+                        /* schemaVersion= */ 0,
+                        mUserHandle,
+                        BINDER_CALL_START_TIME,
+                        SchemaMigrationStats.FIRST_CALL_GET_INCOMPATIBLE,
+                        /* schemasWipeoutAccountPropertyPaths= */ new Bundle()),
                 callback);
         verifyCallResult(resultCode, CallStats.CALL_TYPE_SET_SCHEMA, callback.get());
     }
@@ -1828,7 +2240,8 @@ public class AppSearchManagerServiceTest {
                 DATABASE_NAME,
                 /* nextPageToken= */ 0,
                 AppSearchSchema.StringPropertyConfig.JOINABLE_VALUE_TYPE_QUALIFIED_ID, mUserHandle,
-                BINDER_CALL_START_TIME, /* isForEnterprise= */ false), callback);
+                BINDER_CALL_START_TIME, /* isForEnterprise= */ false,
+                /* maxResultsToRetrieveFromPage= */Integer.MAX_VALUE), callback);
         verifyCallResult(resultCode, CallStats.CALL_TYPE_GET_NEXT_PAGE, callback.get());
     }
 
@@ -1838,7 +2251,8 @@ public class AppSearchManagerServiceTest {
                 AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
                 /* databaseName= */ null, /* nextPageToken= */ 0,
                 AppSearchSchema.StringPropertyConfig.JOINABLE_VALUE_TYPE_QUALIFIED_ID, mUserHandle,
-                BINDER_CALL_START_TIME, /* isForEnterprise= */ false), callback);
+                BINDER_CALL_START_TIME, /* isForEnterprise= */ false,
+                /* maxResultsToRetrieveFromPage= */Integer.MAX_VALUE), callback);
         verifyCallResult(resultCode, CallStats.CALL_TYPE_GLOBAL_GET_NEXT_PAGE, callback.get());
     }
 
@@ -2078,6 +2492,7 @@ public class AppSearchManagerServiceTest {
                                 databaseName,
                                 schemas,
                                 /* visibilityDocuments= */ Collections.emptyList(),
+                                /* accountPropertyPaths= */ Collections.emptyMap(),
                                 /* forceOverride= */ false,
                                 /* version= */ 0,
                                 /* setSchemaStatsBuilder= */ null,
@@ -2109,6 +2524,7 @@ public class AppSearchManagerServiceTest {
                                 databaseName,
                                 /* schemas= */ Collections.emptyList(),
                                 /* visibilityDocuments= */ Collections.emptyList(),
+                                /* accountPropertyPaths= */ Collections.emptyMap(),
                                 /* forceOverride= */ true,
                                 /* version= */ 0,
                                 /* setSchemaStatsBuilder= */ null,
@@ -2116,35 +2532,11 @@ public class AppSearchManagerServiceTest {
         assertThat(internalSetSchemaResponse.isSuccess()).isTrue();
     }
 
-    private static class MockServiceManager implements StaticMockFixture {
-        ArgumentCaptor<IAppSearchManager.Stub> mStubCaptor = ArgumentCaptor.forClass(
-                IAppSearchManager.Stub.class);
-
-        @Override
-        public StaticMockitoSessionBuilder setUpMockedClasses(
-                @NonNull StaticMockitoSessionBuilder sessionBuilder) {
-            sessionBuilder.mockStatic(LocalManagerRegistry.class);
-            sessionBuilder.spyStatic(ServiceManager.class);
-            return sessionBuilder;
-        }
-
-        @Override
-        public void setUpMockBehaviors() {
-            ExtendedMockito.doReturn(mock(StorageStatsManagerLocal.class)).when(
-                    () -> LocalManagerRegistry.getManager(StorageStatsManagerLocal.class));
-            ExtendedMockito.doNothing().when(
-                    () -> ServiceManager.addService(anyString(), mStubCaptor.capture(),
-                            anyBoolean(), anyInt()));
-        }
-
-        @Override
-        public void tearDown() {
-        }
-    }
-
     private static final class TestContext extends ContextWrapper {
         private final RoleManager mRoleManager;
         private final DevicePolicyManager mDevicePolicyManager;
+        private final AlarmManager mAlarmManager;
+        private final JobScheduler mJobScheduler;
         private final boolean isIsolatedStorageAvailable;
 
         @Nullable private PackageManager mPackageManager;
@@ -2154,10 +2546,14 @@ public class AppSearchManagerServiceTest {
                 Context base,
                 RoleManager roleManager,
                 DevicePolicyManager devicePolicyManager,
+                AlarmManager alarmManager,
+                JobScheduler jobScheduler,
                 boolean isIsolatedStorageAvailable) {
             super(base);
             mRoleManager = roleManager;
             mDevicePolicyManager = devicePolicyManager;
+            mAlarmManager = alarmManager;
+            mJobScheduler = jobScheduler;
             this.isIsolatedStorageAvailable = isIsolatedStorageAvailable;
         }
 
@@ -2201,11 +2597,17 @@ public class AppSearchManagerServiceTest {
         @Nullable
         @Override
         public Object getSystemService(String name) {
+            if (Context.JOB_SCHEDULER_SERVICE.equals(name)) {
+                return mJobScheduler;
+            }
             if (Context.ROLE_SERVICE.equals(name)) {
                 return mRoleManager;
             }
             if (Context.DEVICE_POLICY_SERVICE.equals(name)) {
                 return mDevicePolicyManager;
+            }
+            if (Context.ALARM_SERVICE.equals(name)) {
+                return mAlarmManager;
             }
             /* TODO (b/399479359)
              * Force use of native icing for AppSearchManagerServiceTests, which mocks
@@ -2214,7 +2616,23 @@ public class AppSearchManagerServiceTest {
             if (Context.VIRTUALIZATION_SERVICE.equals(name) && !isIsolatedStorageAvailable) {
                 return null;
             }
+            // Mock AiSeal unavailability when isolated storage is disabled to ensure tests fall
+            // back to local Icing properly.
+            if ("aiseal".equals(name) && !isIsolatedStorageAvailable) {
+                return null;
+            }
             return super.getSystemService(name);
+        }
+
+        @Nullable
+        @Override
+        public String getSystemServiceName(Class<?> serviceClass) {
+            // AiSealManager is a new service and isn't inherently mapped to a string name in the
+            // mock ContextWrapper. We map it here explicitly so that our tests can intercept it.
+            if (AiSealManager.class.equals(serviceClass)) {
+                return "aiseal";
+            }
+            return super.getSystemServiceName(serviceClass);
         }
     };
 

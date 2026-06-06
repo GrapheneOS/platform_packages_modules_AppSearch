@@ -17,6 +17,7 @@
 package android.app.appsearch;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
@@ -38,7 +39,8 @@ import java.util.Set;
 
 /** The response class of {@link AppSearchSession#setSchema} */
 @SafeParcelable.Class(creator = "SetSchemaResponseCreator")
-// TODO(b/384721898): Switch to JSpecify annotations
+// TODO(b/384721898): Switching to JSpecify annotations changes APIs once synced to platform.
+//  Do not switch unless you've checked that no APIs are affected.
 @SuppressWarnings({"HiddenSuperclass", "JSpecifyNullness"})
 public final class SetSchemaResponse extends AbstractSafeParcelable {
 
@@ -185,9 +187,8 @@ public final class SetSchemaResponse extends AbstractSafeParcelable {
 
         /**
          * Creates a new {@link SetSchemaResponse.Builder} from the given SetSchemaResponse.
-         *
-         * @hide
          */
+        @Hide
         public Builder(@NonNull SetSchemaResponse setSchemaResponse) {
             Objects.requireNonNull(setSchemaResponse);
             mDeletedTypes.addAll(setSchemaResponse.getDeletedTypes());

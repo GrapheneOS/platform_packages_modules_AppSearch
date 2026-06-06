@@ -19,36 +19,54 @@ package com.android.server.appsearch;
 import static android.app.appsearch.AppSearchResult.RESULT_OK;
 import static android.app.appsearch.AppSearchResult.throwableToFailedResult;
 
+import android.accounts.Account;
+import android.accounts.AccountManager;
+import android.accounts.OnAccountsUpdateListener;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.app.AlarmManager;
 import android.app.appsearch.AppSearchEnvironmentFactory;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.exceptions.AppSearchException;
+import android.app.appsearch.util.ExceptionUtil;
 import android.app.appsearch.util.LogUtil;
 import android.content.Context;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.os.UserHandle;
 import android.util.ArrayMap;
+import android.util.ArraySet;
 import android.util.Log;
 
 import com.android.appsearch.flags.Flags;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.server.SystemService;
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
+import com.android.server.appsearch.external.localstorage.AppSearchLogger;
+import com.android.server.appsearch.external.localstorage.AppSearchUserPlugins;
+import com.android.server.appsearch.external.localstorage.LaunchVmFeatures;
+import com.android.server.appsearch.external.localstorage.stats.CallStats;
 import com.android.server.appsearch.external.localstorage.stats.InitializeStats;
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityChecker;
+import com.android.server.appsearch.isolated_storage_service.DataMigrationStats;
 import com.android.server.appsearch.isolated_storage_service.DataMigrationUtil;
 import com.android.server.appsearch.isolated_storage_service.IcingSearchEngine;
 import com.android.server.appsearch.isolated_storage_service.IsolatedStorageServiceManager;
 import com.android.server.appsearch.util.ExecutorManager;
 
 import com.google.android.icing.IcingSearchEngineInterface;
+import com.google.android.icing.proto.IcingSearchEngineOptions;
+import com.google.android.icing.proto.StatusProto;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -60,28 +78,20 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Manages the lifecycle of AppSearch classes that should only be initialized once per device-user
  * and make up the core of the AppSearch system.
- *
- * @hide
  */
+@Hide
 public final class AppSearchUserInstanceManager {
     private static final String TAG = "AppSearchUserInstanceMa";
 
     private static volatile AppSearchUserInstanceManager sAppSearchUserInstanceManager;
 
     private final ExecutorService mAppSearchUserInstanceExecutorService =
-            Flags.enableUserInstanceFutures()
-                    ? ExecutorManager.createDefaultExecutorService()
-                    : null;
-
-    private final ReentrantLock mInstanceMapLock = new ReentrantLock();
+            ExecutorManager.createDefaultExecutorService();
 
     private final ReentrantLock mFutureInstanceMapLock = new ReentrantLock();
 
-    @GuardedBy("mInstanceMapLock")
-    private final Map<UserHandle, AppSearchUserInstance> mInstancesLocked = new ArrayMap<>();
-
     @GuardedBy("mFutureInstanceMapLock")
-    private final Map<UserHandle, Future<AppSearchUserInstance>> mFutureInstancesLocked =
+    private final Map<UserHandle, AppSearchUserInstanceRecord> mFutureInstancesLocked =
             new ArrayMap<>();
 
     @GuardedBy("mStorageInfoLocked")
@@ -91,7 +101,38 @@ public final class AppSearchUserInstanceManager {
     private final Map<UserHandle, ScheduledFuture<?>> mPerUserMigrationFutureLocked =
             new ArrayMap();
 
-    public AppSearchUserInstanceManager() {}
+    /**
+     * A dedicated handler for processing background tasks, such as account updates and other
+     * I/O-intensive operations.
+     *
+     * <p>Since AppSearch is a mainline module, it cannot access the shared system {@code
+     * com.android.internal.os.BackgroundThread}. Therefore, a private instance is required to
+     * ensure these operations do not block the system server's main thread.
+     */
+    private final @Nullable Handler mBackgroundHandler;
+
+    private static final String BACKGROUND_HANDLER_THREAD_NAME = "AppSearchBackgroundThread";
+
+    /**
+     * The default delay for resetting handle expired documents alarm (via {@link
+     * HandleExpiredDocumentsAlarmListener}) during {@link AppSearchUserInstance} creation.
+     *
+     * <p>{@link AppSearchUserInstance} should schedule the 1st handle expired documents alarm after
+     * creation and initialization in order to kick off the background task cycle, and the task
+     * itself will keep rescheduling the next alarm for the next expiration time.
+     */
+    private static final long HANDLE_EXPIRED_DOCUMENTS_ALARM_RESET_AT_CREATION_DELAY_MILLIS =
+            60 * 1000; // 1 minute
+
+    public AppSearchUserInstanceManager() {
+        if (Flags.enableSchemasWipeoutAccountPropertyPaths()) {
+            HandlerThread handlerThread = new HandlerThread(BACKGROUND_HANDLER_THREAD_NAME);
+            handlerThread.start();
+            mBackgroundHandler = new Handler(handlerThread.getLooper());
+        } else {
+            mBackgroundHandler = null;
+        }
+    }
 
     /**
      * Gets an instance of AppSearchUserInstanceManager to be used.
@@ -129,26 +170,21 @@ public final class AppSearchUserInstanceManager {
             @NonNull UserHandle userHandle,
             @NonNull ServiceAppSearchConfig config,
             @NonNull ExecutorManager executorManager,
-            @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager)
+            @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager,
+            boolean enableIsolatedStorageReverseMigration,
+            boolean isIsolatedStorageAvailable)
             throws AppSearchException {
         Objects.requireNonNull(userContext);
         Objects.requireNonNull(userHandle);
         Objects.requireNonNull(config);
-        if (Flags.enableUserInstanceFutures()) {
-            return getOrCreateUserInstanceFuture(
-                    userContext,
-                    userHandle,
-                    config,
-                    executorManager,
-                    isolatedStorageServiceManager);
-        } else {
-            return internalGetOrCreateUserInstance(
-                    userContext,
-                    userHandle,
-                    config,
-                    executorManager,
-                    isolatedStorageServiceManager);
-        }
+        return getOrCreateUserInstanceFuture(
+                userContext,
+                userHandle,
+                config,
+                executorManager,
+                isolatedStorageServiceManager,
+                enableIsolatedStorageReverseMigration,
+                isIsolatedStorageAvailable);
     }
 
     /**
@@ -161,11 +197,7 @@ public final class AppSearchUserInstanceManager {
      */
     public void closeAndRemoveUserInstance(@NonNull UserHandle userHandle, boolean removeUserData) {
         Objects.requireNonNull(userHandle);
-        if (Flags.enableUserInstanceFutures()) {
-            closeAndRemoveUserInstanceFuture(userHandle, removeUserData);
-        } else {
-            internalCloseAndRemoveUserInstance(userHandle, removeUserData);
-        }
+        closeAndRemoveUserInstanceFuture(userHandle, removeUserData);
 
         synchronized (mStorageInfoLocked) {
             mStorageInfoLocked.remove(userHandle);
@@ -183,10 +215,13 @@ public final class AppSearchUserInstanceManager {
      */
     public void cancelUserCreation(UserHandle userHandle) {
         Objects.requireNonNull(userHandle);
-        Future<AppSearchUserInstance> instanceFuture;
+        Future<AppSearchUserInstance> instanceFuture = null;
         mFutureInstanceMapLock.lock();
         try {
-            instanceFuture = mFutureInstancesLocked.get(userHandle);
+            AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+            if (record != null) {
+                instanceFuture = record.getFuture();
+            }
         } finally {
             mFutureInstanceMapLock.unlock();
         }
@@ -232,10 +267,39 @@ public final class AppSearchUserInstanceManager {
     public AppSearchUserInstance getUserInstance(@NonNull UserHandle userHandle)
             throws CancellationException, InterruptedException, ExecutionException {
         Objects.requireNonNull(userHandle);
-        if (Flags.enableUserInstanceFutures()) {
-            return getUserInstanceFuture(userHandle);
-        } else {
-            return internalGetUserInstance(userHandle);
+        Future<AppSearchUserInstance> instanceFuture = null;
+        mFutureInstanceMapLock.lock();
+        try {
+            AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+            if (record != null) {
+                instanceFuture = record.getFuture();
+            }
+            if (instanceFuture == null) {
+                throw new IllegalStateException(
+                        "AppSearchUserInstanceFuture has never been created for: " + userHandle);
+            }
+        } finally {
+            mFutureInstanceMapLock.unlock();
+        }
+        try {
+            return instanceFuture.get();
+        } catch (ExecutionException e) {
+            throw new ExecutionException(
+                    "An exception occurred during AppSearchUserInstance creation for userHandle: "
+                            + userHandle,
+                    e.getCause());
+        } catch (InterruptedException e) {
+            throw new InterruptedException(
+                    "An interrupt occurred during AppSearchUserInstance creation for userHandle: "
+                            + userHandle
+                            + " with cause: "
+                            + e.getMessage());
+        } catch (CancellationException e) {
+            throw new CancellationException(
+                    "AppSearchUserInstance creation for: "
+                            + userHandle
+                            + " was cancelled with cause: "
+                            + e.getMessage());
         }
     }
 
@@ -243,7 +307,7 @@ public final class AppSearchUserInstanceManager {
      * Returns the initialized {@link AppSearchUserInstance} for the given user, or {@code null} if
      * no such instance exists.
      *
-     * This method will NOT block on creation of {@link AppSearchUserInstance} and will instead
+     * <p>This method will NOT block on creation of {@link AppSearchUserInstance} and will instead
      * return null;
      *
      * @param userHandle The multi-user handle of the device user calling AppSearch
@@ -251,14 +315,28 @@ public final class AppSearchUserInstanceManager {
     @Nullable
     public AppSearchUserInstance getUserInstanceOrNull(@NonNull UserHandle userHandle) {
         Objects.requireNonNull(userHandle);
-        AppSearchUserInstance instance;
-        if (Flags.enableUserInstanceFutures()) {
-            instance = getUserInstanceFutureOrNull(userHandle);
-
-        } else {
-            instance = internalGetUserInstanceOrNull(userHandle);
+        Future<AppSearchUserInstance> instanceFuture = null;
+        if (mFutureInstanceMapLock.tryLock()) {
+            try {
+                AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+                if (record != null) {
+                    instanceFuture = record.getFuture();
+                }
+            } finally {
+                mFutureInstanceMapLock.unlock();
+            }
         }
-        return instance;
+        if (instanceFuture != null && instanceFuture.isDone()) {
+            try {
+                return instanceFuture.get();
+            } catch (ExecutionException | InterruptedException | CancellationException e) {
+                Log.w(
+                        TAG,
+                        "User instance creation encountered an issue or was cancelled."
+                                + " Returning null.");
+            }
+        }
+        return null;
     }
 
     /**
@@ -310,10 +388,11 @@ public final class AppSearchUserInstanceManager {
      */
     @NonNull
     public List<UserHandle> getAllUserHandles() {
-        if (Flags.enableUserInstanceFutures()) {
-            return getAllFutureUserHandles();
-        } else {
-            return internalGetAllUserHandles();
+        mFutureInstanceMapLock.lock();
+        try {
+            return new ArrayList<>(mFutureInstancesLocked.keySet());
+        } finally {
+            mFutureInstanceMapLock.unlock();
         }
     }
 
@@ -323,7 +402,9 @@ public final class AppSearchUserInstanceManager {
             @NonNull UserHandle userHandle,
             @NonNull ServiceAppSearchConfig config,
             @NonNull ExecutorManager executorManager,
-            @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager)
+            @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager,
+            boolean enableIsolatedStorageReverseDataMigration,
+            boolean isIsolatedStorageAvailable)
             throws AppSearchException {
         long totalLatencyStartMillis = SystemClock.elapsedRealtime();
         InitializeStats.Builder initStatsBuilder = new InitializeStats.Builder();
@@ -337,10 +418,28 @@ public final class AppSearchUserInstanceManager {
                         .getAppSearchDir(userContext, userHandle);
         File icingDir = new File(appSearchDir, "icing");
         IcingSearchEngineInterface icingInstance = null;
-        boolean isVMEnabledForUser =
-                isolatedStorageServiceManager != null
+        // When the aegis flag is disabled but data migration file exists,
+        // isIsolatedStorageAvailable
+        // returns false but isolatedStorageServiceManager will be non-null as we initialized it in
+        // onUserUnlock for reverse migration.
+        boolean isVmEnabledForUser =
+                (enableIsolatedStorageReverseDataMigration
+                                ? isIsolatedStorageAvailable
+                                : isolatedStorageServiceManager != null)
                         && IsolatedStorageServiceManager.isUserAllowed(userHandle);
-        if (isVMEnabledForUser) {
+        boolean wasVmEnabledBefore =
+                IsolatedStorageServiceManager.isUserAllowed(userHandle)
+                        && (DataMigrationUtil.migrationStatusFileExists(
+                                        userHandle,
+                                        appSearchDir,
+                                        DataMigrationUtil.AEGIS_MIGRATION_FILE)
+                                || DataMigrationUtil.migrationStatusFileExists(
+                                        userHandle,
+                                        appSearchDir,
+                                        DataMigrationUtil.AISEAL_MIGRATION_FILE));
+
+        if (isVmEnabledForUser
+                || (enableIsolatedStorageReverseDataMigration && wasVmEnabledBefore)) {
             if (LogUtil.INFO) {
                 Log.i(
                         TAG,
@@ -354,8 +453,12 @@ public final class AppSearchUserInstanceManager {
                             userHandle,
                             config,
                             executorManager,
-                            isolatedStorageServiceManager);
-        } else {
+                            /* isReverseMigration= */ !isVmEnabledForUser,
+                            isolatedStorageServiceManager,
+                            logger,
+                            enableIsolatedStorageReverseDataMigration);
+        } else if (!enableIsolatedStorageReverseDataMigration) {
+            // If reverse data migration is enabled we will not clean isolated storage.
             if (LogUtil.INFO) {
                 Log.i(
                         TAG,
@@ -368,15 +471,45 @@ public final class AppSearchUserInstanceManager {
             if (isolatedStorageServiceManager == null
                     && IsolatedStorageServiceManager.isUserAllowed(userHandle)
                     && IsolatedStorageServiceManager.deviceSupportsVmsAndNewApis(userContext)
-                    && DataMigrationUtil.migrationStatusFileExists(userHandle, appSearchDir)) {
+                    && DataMigrationUtil.migrationStatusFileExists(
+                            userHandle, appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE)) {
                 IsolatedStorageServiceManager.cleanUp(
                         userContext,
-                        unused ->
-                                DataMigrationUtil.deleteMigrationStatus(userHandle, appSearchDir));
+                        unused -> {
+                            DataMigrationUtil.deleteMigrationStatus(
+                                    userHandle,
+                                    appSearchDir,
+                                    DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        });
             } else {
-                DataMigrationUtil.deleteMigrationStatus(userHandle, appSearchDir);
+                Log.i(TAG, "Data Migration file is being deleted !");
+                String migrationFile =
+                        (isolatedStorageServiceManager != null
+                                        && isolatedStorageServiceManager.isAiSealEnabled())
+                                ? DataMigrationUtil.AISEAL_MIGRATION_FILE
+                                : DataMigrationUtil.AEGIS_MIGRATION_FILE;
+                DataMigrationUtil.deleteMigrationStatus(userHandle, appSearchDir, migrationFile);
             }
         }
+
+        // Reverse Migration needed.
+        if (enableIsolatedStorageReverseDataMigration
+                && !isVmEnabledForUser
+                && wasVmEnabledBefore) {
+            Log.i(TAG, "Schedule reverse migration.");
+            // icingInstance for VM has been created.
+            if (icingInstance != null) {
+                // We should only try to run reverse migration once when we first detect the VM is
+                // disabled.
+                scheduleReverseDataMigration(
+                        userContext,
+                        userHandle,
+                        config,
+                        executorManager,
+                        isolatedStorageServiceManager);
+            }
+        }
+
         VisibilityChecker visibilityCheckerImpl =
                 AppSearchComponentFactory.createVisibilityCheckerInstance(userContext);
         FrameworkRevocableFileDescriptorStore frameworkRevocableFileDescriptorStore = null;
@@ -385,40 +518,99 @@ public final class AppSearchUserInstanceManager {
                     new FrameworkRevocableFileDescriptorStore(userContext, config);
         }
         @AppSearchResult.ResultCode int statusCode = RESULT_OK;
+        LaunchVmFeatures launchVmFeatures = new LaunchVmFeatures();
+        launchVmFeatures.setVmEnabled(isVmEnabledForUser);
+        launchVmFeatures.setAiSealEnabled(
+                isolatedStorageServiceManager != null
+                        && isolatedStorageServiceManager.isAiSealEnabled()
+                        && IsolatedStorageServiceManager.isAiSealAvailable(userContext));
         AppSearchImpl appSearchImpl = null;
         try {
             appSearchImpl =
                     AppSearchImpl.create(
                             icingDir,
                             config,
-                            initStatsBuilder,
-                            /* callStatsBuilder= */ null,
-                            visibilityCheckerImpl,
-                            frameworkRevocableFileDescriptorStore,
-                            icingInstance,
-                            new ServiceOptimizeStrategy(config));
+                            new AppSearchUserPlugins.Builder()
+                                    .setInitStatsBuilder(initStatsBuilder)
+                                    .setVisibilityChecker(visibilityCheckerImpl)
+                                    .setRevocableFileDescriptorStore(
+                                            frameworkRevocableFileDescriptorStore)
+                                    .setIcingSearchEngine(icingInstance)
+                                    .setLaunchVmFeatures(launchVmFeatures)
+                                    .build(),
+                            new ServiceOptimizeStrategy(config, isVmEnabledForUser));
 
             // Update storage info file
             UserStorageInfo userStorageInfo =
                     getOrCreateUserStorageInfoInstance(userContext, userHandle);
             userStorageInfo.updateStorageInfoFile(appSearchImpl);
 
-            return new AppSearchUserInstance(logger, appSearchImpl, visibilityCheckerImpl);
+            // Create the AccountManager and OnAccountUpdateListener for the user to monitoring
+            // account updates.
+            AccountManager accountManager = null;
+            OnAccountsUpdateListener listener = null;
+            if (Flags.enableSchemasWipeoutAccountPropertyPaths()) {
+                accountManager =
+                        Objects.requireNonNull(userContext.getSystemService(AccountManager.class));
+                listener =
+                        createOnAccountsUpdateListenerForInstance(
+                                userContext, appSearchImpl, userHandle);
+            }
+
+            // Create alarm handler thread and HandleExpiredDocuments alarm listener.
+            HandlerThread alarmHandlerThread = null;
+            HandleExpiredDocumentsAlarmListener handleExpiredDocumentsAlarmListener = null;
+            if (Flags.enableDeletePropagationRw()) {
+                alarmHandlerThread =
+                        new HandlerThread(
+                                "AppSearchUserInstance_alarmHandlerThread_user"
+                                        + userHandle.getIdentifier());
+                alarmHandlerThread.start();
+
+                AlarmManager alarmManager =
+                        (AlarmManager)
+                                Objects.requireNonNull(
+                                        userContext.getSystemService(Context.ALARM_SERVICE));
+                handleExpiredDocumentsAlarmListener =
+                        new HandleExpiredDocumentsAlarmListener(
+                                alarmManager,
+                                new Handler(alarmHandlerThread.getLooper()),
+                                userHandle,
+                                appSearchImpl);
+            }
+
+            AppSearchUserInstance userInstance =
+                    new AppSearchUserInstance(
+                            logger,
+                            appSearchImpl,
+                            visibilityCheckerImpl,
+                            accountManager,
+                            listener,
+                            alarmHandlerThread,
+                            handleExpiredDocumentsAlarmListener);
+            if (Flags.enableDeletePropagationRw()
+                    && userInstance.getHandleExpiredDocumentsAlarmListener() != null) {
+                long triggerAtMillis =
+                        System.currentTimeMillis()
+                                + HANDLE_EXPIRED_DOCUMENTS_ALARM_RESET_AT_CREATION_DELAY_MILLIS;
+                userInstance.getHandleExpiredDocumentsAlarmListener().maybeReset(triggerAtMillis);
+            }
+            return userInstance;
         } catch (AppSearchException e) {
             AppSearchResult<Void> failedResult = throwableToFailedResult(e);
             statusCode = failedResult.getResultCode();
-            if (Flags.enableCloseAppsearchOnCreationFailure() && appSearchImpl != null) {
+            LogUtil.criticalError(TAG, "Failed to create AppSearch instance", e);
+            if (appSearchImpl != null) {
                 // If we've created the instance, but encountered some issue.
                 // Close this instance so that we clean up it's resources.
-                Log.e(TAG, "Failed to create AppSearch instance: ", e);
                 appSearchImpl.close();
             }
             throw e;
         } catch (Exception e) {
-            if (Flags.enableCloseAppsearchOnCreationFailure() && appSearchImpl != null) {
+            LogUtil.criticalError(TAG, "Failed to create AppSearch instance", e);
+            if (appSearchImpl != null) {
                 // If we've created the instance, but encountered some issue.
                 // Close this instance so that we clean up it's resources.
-                Log.e(TAG, "Failed to create AppSearch instance: ", e);
                 appSearchImpl.close();
             }
             throw e;
@@ -436,7 +628,9 @@ public final class AppSearchUserInstanceManager {
             @NonNull UserHandle userHandle,
             @NonNull ServiceAppSearchConfig config,
             @NonNull ExecutorManager executorManager,
-            @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager) {
+            @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager,
+            boolean enableIsolatedStorageReverseMigration,
+            boolean isIsolatedStorageAvailable) {
         return mAppSearchUserInstanceExecutorService.submit(
                 () ->
                         createUserInstance(
@@ -444,7 +638,9 @@ public final class AppSearchUserInstanceManager {
                                 userHandle,
                                 config,
                                 executorManager,
-                                isolatedStorageServiceManager));
+                                isolatedStorageServiceManager,
+                                enableIsolatedStorageReverseMigration,
+                                isIsolatedStorageAvailable));
     }
 
     private AppSearchUserInstance getOrCreateUserInstanceFuture(
@@ -452,76 +648,255 @@ public final class AppSearchUserInstanceManager {
             @NonNull UserHandle userHandle,
             @NonNull ServiceAppSearchConfig config,
             @NonNull ExecutorManager executorManager,
-            @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager)
+            @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager,
+            boolean enableIsolatedStorageReverseMigration,
+            boolean isIsolatedStorageAvailable)
             throws AppSearchException {
         Future<AppSearchUserInstance> instanceFuture;
         mFutureInstanceMapLock.lock();
         try {
-            instanceFuture = mFutureInstancesLocked.get(userHandle);
+            instanceFuture = getValidUserInstanceFutureLocked(userHandle);
             if (instanceFuture == null) {
+                AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+                if (Flags.enableUserInstanceCreationBackoff() && record != null) {
+                    if (!record.shouldRetry(SystemClock.elapsedRealtime(), config)) {
+                        throw new AppSearchException(
+                                record.getStatusCode(),
+                                "User Instance creation failed repeatedly (count="
+                                        + record.getConsecutiveFailureCount()
+                                        + "): "
+                                        + record.getErrorMessage());
+                    }
+                }
+
                 instanceFuture =
                         createUserInstanceFuture(
                                 userContext,
                                 userHandle,
                                 config,
                                 executorManager,
-                                isolatedStorageServiceManager);
-                mFutureInstancesLocked.put(userHandle, instanceFuture);
+                                isolatedStorageServiceManager,
+                                enableIsolatedStorageReverseMigration,
+                                isIsolatedStorageAvailable);
+
+                if (record == null) {
+                    record = new AppSearchUserInstanceRecord(instanceFuture);
+                    mFutureInstancesLocked.put(userHandle, record);
+                } else {
+                    record.update(instanceFuture);
+                }
             }
         } finally {
             mFutureInstanceMapLock.unlock();
         }
         try {
             return instanceFuture.get();
-        } catch (ExecutionException | InterruptedException e) {
+        } catch (ExecutionException e) {
+            mFutureInstanceMapLock.lock();
+            try {
+                AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+                if (Flags.enableUserInstanceCreationBackoff()
+                        && record != null
+                        && record.getFuture() == instanceFuture) {
+                    record.reportFailure(e);
+                }
+            } finally {
+                mFutureInstanceMapLock.unlock();
+            }
             throw new AppSearchException(
                     AppSearchResult.RESULT_ABORTED,
-                    "User Instance creation for: " + userHandle + " failed to complete.");
+                    "User Instance creation for: " + userHandle + " failed to complete.",
+                    e);
+        } catch (InterruptedException e) {
+            // We do not call record.reportFailure(e) here because an interruption usually
+            // indicates an external cancellation or thread termination, not a failure of the
+            // instance creation itself. We don't want to increment the backoff counter for this.
+            throw new AppSearchException(
+                    AppSearchResult.RESULT_ABORTED,
+                    "User Instance creation for: " + userHandle + " failed to complete.",
+                    e);
+        } catch (CancellationException e) {
+            mFutureInstanceMapLock.lock();
+            try {
+                AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+                if (Flags.enableUserInstanceCreationBackoff()
+                        && record != null
+                        && record.getFuture() == instanceFuture) {
+                    record.reportFailure(e);
+                }
+            } finally {
+                mFutureInstanceMapLock.unlock();
+            }
+            throw new AppSearchException(
+                    AppSearchResult.RESULT_ABORTED,
+                    "User Instance creation for: " + userHandle + " was cancelled.",
+                    e);
         }
     }
 
-    private AppSearchUserInstance internalGetOrCreateUserInstance(
-            @NonNull Context userContext,
-            @NonNull UserHandle userHandle,
-            @NonNull ServiceAppSearchConfig config,
-            @NonNull ExecutorManager executorManager,
-            @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager)
-            throws AppSearchException {
-        Objects.requireNonNull(userContext);
-        Objects.requireNonNull(userHandle);
-        Objects.requireNonNull(config);
+    /**
+     * Creates and registers an {@link OnAccountsUpdateListener} to monitor and handle account
+     * changes.
+     *
+     * @param context The context used to retrieve the {@link AccountManager} system service.
+     * @param appsearchImpl The {@link AppSearchImpl} containing the state to be updated.
+     * @param user The {@link SystemService.TargetUser} representing the user associated with these
+     *     accounts.
+     */
+    private OnAccountsUpdateListener createOnAccountsUpdateListenerForInstance(
+            @NonNull Context context,
+            @NonNull AppSearchImpl appsearchImpl,
+            @NonNull UserHandle user) {
+        AccountManager accountManager =
+                Objects.requireNonNull(context.getSystemService(AccountManager.class));
 
-        mInstanceMapLock.lock();
-        try {
-            AppSearchUserInstance instance = mInstancesLocked.get(userHandle);
-            if (instance == null) {
-                instance =
-                        createUserInstance(
-                                userContext,
-                                userHandle,
-                                config,
-                                executorManager,
-                                isolatedStorageServiceManager);
-                mInstancesLocked.put(userHandle, instance);
+        // Create OnAccountsUpdateListener for the user and set to
+        // AppSearchManager
+        OnAccountsUpdateListener listener =
+                accounts -> {
+                    try {
+                        updateAccount(accountManager, appsearchImpl, accounts);
+                    } catch (AppSearchException e) {
+                        Log.e(TAG, "Unable to update account for " + user, e);
+                        ExceptionUtil.handleException(e);
+                    }
+                };
+        // Use a dedicated background handler for account updates. Since
+        // AppSearch is a mainline module, it cannot access internal system
+        // threads. Performing this off the main thread prevents ANRs during
+        // database I/O.
+        // Set updateImmediately = true to update appsearch account cache
+        // immediately.
+        accountManager.addOnAccountsUpdatedListener(
+                listener, mBackgroundHandler, /* updateImmediately= */ true);
+        return listener;
+    }
+
+    /**
+     * Updates the AppSearch internal state to reflect the current list of Android system accounts.
+     *
+     * <p>This method retrieves the current list of accounts from {@link AccountManager}. It detects
+     * any accounts that have been renamed by checking {@link
+     * AccountManager#getPreviousName(Account)}. Finally, it propagates the set of current accounts
+     * and the map of renamed accounts to the underlying implementation to perform necessary cleanup
+     * (removing data for deleted accounts) or migration (updating data owner for renamed accounts).
+     *
+     * @param accountManager The {@link AccountManager} system service to get account update
+     *     information.
+     * @param appsearchImpl The {@link AppSearchImpl} to update.
+     * @throws AppSearchException If an error occurs within the AppSearch implementation while
+     *     updating the account mapping.
+     */
+    private static void updateAccount(
+            @NonNull AccountManager accountManager,
+            @NonNull AppSearchImpl appsearchImpl,
+            @NonNull Account[] aliveAccounts)
+            throws AppSearchException {
+        Set<Account> allExistingAccounts = new ArraySet<>(aliveAccounts.length);
+        Map<Account, Account> renamedAccounts = new ArrayMap<>();
+        for (int i = 0; i < aliveAccounts.length; i++) {
+            String oldName = accountManager.getPreviousName(aliveAccounts[i]);
+            if (oldName != null) {
+                Account oldAccount = new Account(oldName, aliveAccounts[i].type);
+                renamedAccounts.put(oldAccount, aliveAccounts[i]);
             }
-            return instance;
-        } finally {
-            mInstanceMapLock.unlock();
+            allExistingAccounts.add(aliveAccounts[i]);
+        }
+        appsearchImpl.updateAccountStore(allExistingAccounts, renamedAccounts);
+    }
+
+    /**
+     * Get a valid user instance future given a user handle.
+     *
+     * <p>A valid user instance future is one that is
+     *
+     * <ul>
+     *   <li>Still ongoing i.e. the user instance creation is still happening.
+     *   <li>Completed without any exceptions i.e. the user instance creation successfully
+     *       completed.
+     * </ul>
+     *
+     * If not valid, null will be returned.
+     *
+     * <p>To get just the user instance use getUserInstance or getUserInstanceOrNull.
+     *
+     * @param userHandle The userHandle of the user instance future we are retrieving.
+     * @return Future of an AppSearchUserInstance that is either not done or done successfully. Null
+     *     if the future was never created, or did not complete successfully.
+     */
+    @GuardedBy("mFutureInstanceMapLock")
+    private Future<AppSearchUserInstance> getValidUserInstanceFutureLocked(UserHandle userHandle) {
+        AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+        if (record == null) {
+            if (LogUtil.INFO) {
+                Log.i(
+                        TAG,
+                        "Future was not created. Creating instance for userHandle: " + userHandle);
+            }
+            return null;
+        }
+        if (Flags.enableUserInstanceCreationBackoff() && record.isFailedAndProcessed()) {
+            return null;
+        }
+        Future<AppSearchUserInstance> instanceFuture = record.getFuture();
+        if (!instanceFuture.isDone()) {
+            if (LogUtil.INFO) {
+                Log.i(TAG, "User instance creation is ongoing for userHandle: " + userHandle);
+            }
+            return instanceFuture;
+        }
+        try {
+            instanceFuture.get();
+            if (Flags.enableUserInstanceCreationBackoff()) {
+                record.resetFailureCount();
+            }
+            return instanceFuture;
+        } catch (ExecutionException e) {
+            Log.w(
+                    TAG,
+                    "User instance creation encountered an error for userHandle: " + userHandle,
+                    e);
+            if (Flags.enableUserInstanceCreationBackoff()) {
+                record.reportFailure(e);
+            }
+            return null;
+        } catch (CancellationException e) {
+            Log.w(TAG, "User instance creation was cancelled for userHandle: " + userHandle, e);
+            if (Flags.enableUserInstanceCreationBackoff()) {
+                record.reportFailure(e);
+            }
+            return null;
+        } catch (InterruptedException e) {
+            Log.w(TAG, "User instance creation was interrupted for userHandle: " + userHandle, e);
+            return null;
         }
     }
 
     private void closeAndRemoveUserInstanceFuture(UserHandle userHandle, boolean removeUserData) {
-        Future<AppSearchUserInstance> instanceFuture;
+        Future<AppSearchUserInstance> instanceFuture = null;
         mFutureInstanceMapLock.lock();
         try {
-            instanceFuture = mFutureInstancesLocked.remove(userHandle);
+            AppSearchUserInstanceRecord record = mFutureInstancesLocked.remove(userHandle);
+            if (record != null) {
+                instanceFuture = record.getFuture();
+            }
         } finally {
             mFutureInstanceMapLock.unlock();
         }
         if (instanceFuture != null) {
             if (instanceFuture.isDone()) {
                 try {
-                    AppSearchImpl appSearchImpl = instanceFuture.get().getAppSearchImpl();
+                    AppSearchUserInstance instance = instanceFuture.get();
+                    if (instance.getAccountManager() != null) {
+                        instance.getAccountManager()
+                                .removeOnAccountsUpdatedListener(
+                                        instance.getOnAccountsUpdateListener());
+                    }
+
+                    // Cancel alarms before destroying AppSearchImpl.
+                    instance.cancelAllAlarms();
+
+                    AppSearchImpl appSearchImpl = instance.getAppSearchImpl();
                     if (removeUserData) {
                         appSearchImpl.clearAndDestroy();
                     } else {
@@ -539,134 +914,17 @@ public final class AppSearchUserInstanceManager {
         }
     }
 
-    private void internalCloseAndRemoveUserInstance(UserHandle userHandle, boolean removeUserData) {
-        AppSearchUserInstance instance;
-        mInstanceMapLock.lock();
-        try {
-            instance = mInstancesLocked.remove(userHandle);
-        } finally {
-            mInstanceMapLock.unlock();
-        }
-        if (instance != null) {
-            if (removeUserData) {
-                instance.getAppSearchImpl().clearAndDestroy();
-            } else {
-                instance.getAppSearchImpl().close();
-            }
-        }
-    }
-
-    private AppSearchUserInstance getUserInstanceFuture(UserHandle userHandle)
-            throws ExecutionException, InterruptedException, CancellationException {
-        Future<AppSearchUserInstance> instanceFuture;
-        mFutureInstanceMapLock.lock();
-        try {
-            instanceFuture = mFutureInstancesLocked.get(userHandle);
-            if (instanceFuture == null) {
-                throw new IllegalStateException(
-                        "AppSearchUserInstanceFuture has never been created for: " + userHandle);
-            }
-        } finally {
-            mFutureInstanceMapLock.unlock();
-        }
-        try {
-            return instanceFuture.get();
-        } catch (ExecutionException e) {
-            throw new ExecutionException(
-                    "An exception occurred during AppSearchUserInstance creation for userHandle: "
-                            + userHandle,
-                    e.getCause());
-        } catch (InterruptedException e) {
-            throw new InterruptedException(
-                    "An interrupt occurred during AppSearchUserInstance creation for userHandle: "
-                            + userHandle
-                            + " with cause: "
-                            + e.getMessage());
-        } catch (CancellationException e) {
-            throw new CancellationException(
-                    "AppSearchUserInstance creation for: "
-                            + userHandle
-                            + " was cancelled with cause: "
-                            + e.getMessage());
-        }
-    }
-
-    private AppSearchUserInstance internalGetUserInstance(UserHandle userHandle) {
-        mInstanceMapLock.lock();
-        try {
-            AppSearchUserInstance instance = mInstancesLocked.get(userHandle);
-            if (instance == null) {
-                // Impossible scenario, user cannot call an uninitialized SearchSession,
-                // getInstance should always find the instance for the given user and never try to
-                // create an instance for this user again.
-                throw new IllegalStateException(
-                        "AppSearchUserInstance is not created for "
-                                + userHandle
-                                + ". Instance may still be starting, have crashed, have never been "
-                                + "created, or may have been removed.");
-            }
-            return instance;
-        } finally {
-            mInstanceMapLock.unlock();
-        }
-    }
-
-    private AppSearchUserInstance getUserInstanceFutureOrNull(UserHandle userHandle) {
-        Future<AppSearchUserInstance> instanceFuture = null;
-        if (mFutureInstanceMapLock.tryLock()) {
-            try {
-                instanceFuture = mFutureInstancesLocked.get(userHandle);
-            } finally {
-                mFutureInstanceMapLock.unlock();
-            }
-        }
-        if (instanceFuture != null && instanceFuture.isDone()) {
-            try {
-                return instanceFuture.get();
-            } catch (ExecutionException | InterruptedException | CancellationException e) {
-                Log.w(
-                        TAG,
-                        "User instance creation encountered an issue or was cancelled."
-                                + " Returning null.");
-            }
-        }
-        return null;
-    }
-
-    private AppSearchUserInstance internalGetUserInstanceOrNull(UserHandle userHandle) {
-        // mInstanceMapLock being held is unlikely unless we're creating a UserInstance. If we're
-        // in the midst of UserInstance creation, we should avoid blocking and simply return null.
-        if (mInstanceMapLock.tryLock()) {
-            try {
-                return mInstancesLocked.get(userHandle);
-            } finally {
-                mInstanceMapLock.unlock();
-            }
-        }
-        return null;
-    }
-
-    private List<UserHandle> getAllFutureUserHandles() {
-        mFutureInstanceMapLock.lock();
-        try {
-            return new ArrayList<>(mFutureInstancesLocked.keySet());
-        } finally {
-            mFutureInstanceMapLock.unlock();
-        }
-    }
-
-    private List<UserHandle> internalGetAllUserHandles() {
-        mInstanceMapLock.lock();
-        try {
-            return new ArrayList<>(mInstancesLocked.keySet());
-        } finally {
-            mInstanceMapLock.unlock();
-        }
-    }
-
     /**
      * Gets the isolated icing engine for the user.
      *
+     * @param userContext The calling user's context.
+     * @param userHandle The user handle.
+     * @param config The service configuration.
+     * @param executorManager The executor manager for scheduling tasks.
+     * @param isReverseMigration If true, data migration will be skipped from host to VM.
+     * @param isolatedStorageServiceManager The manager for isolated storage service.
+     * @param logger The AppSearch logger.
+     * @param enableIsolatedStorageReverseDataMigration Whether reverse data migration is enabled.
      * @return IcingSearchEngineInterface or null if isolated storage can't be used right away due
      *     to, e.g. pending data migration.
      */
@@ -676,19 +934,107 @@ public final class AppSearchUserInstanceManager {
             @NonNull UserHandle userHandle,
             @NonNull ServiceAppSearchConfig config,
             @NonNull ExecutorManager executorManager,
-            @NonNull IsolatedStorageServiceManager isolatedStorageServiceManager) {
+            boolean isReverseMigration,
+            @NonNull IsolatedStorageServiceManager isolatedStorageServiceManager,
+            @NonNull AppSearchLogger logger,
+            boolean enableIsolatedStorageReverseDataMigration) {
         Objects.requireNonNull(userContext);
         Objects.requireNonNull(userHandle);
         Objects.requireNonNull(config);
         Objects.requireNonNull(executorManager);
         Objects.requireNonNull(isolatedStorageServiceManager);
+        Objects.requireNonNull(logger);
 
-        IcingSearchEngineInterface isolatedIcingInterface =
-                new IcingSearchEngine(
-                        isolatedStorageServiceManager,
-                        userHandle,
-                        config.toIcingSearchEngineOptions(
-                                /* baseDir= */ "appsearch", /* isVMEnabled= */ true));
+        final File appSearchDir =
+                AppSearchEnvironmentFactory.getEnvironmentInstance()
+                        .getAppSearchDir(userContext, userHandle);
+
+        String targetStatusFile =
+                isolatedStorageServiceManager.isAiSealEnabled()
+                        ? DataMigrationUtil.AISEAL_MIGRATION_FILE
+                        : DataMigrationUtil.AEGIS_MIGRATION_FILE;
+
+        // Check whether this is the first time VM is booted after the feature is enabled.
+        boolean vmFirstRun =
+                !DataMigrationUtil.migrationStatusFileExists(
+                        userHandle, appSearchDir, targetStatusFile);
+        // Force migration to the VM if the override_isolated_storage_migration_freeze
+        // system_property is set
+        boolean overrideMigrationFreeze =
+                IsolatedStorageServiceManager.overrideIsolatedStorageMigrationFreeze();
+        if (vmFirstRun
+                && !config.getIsolatedStorageEnableUnfreezingMigration()
+                && !overrideMigrationFreeze) {
+            // This device hasn't switched to IsolatedStorage yet and migrations are not unfrozen.
+            // Do not migrate and just start the normal Icing.
+            Log.i(
+                    TAG,
+                    "Device has not migrated to isolated storage and migration is disabled."
+                            + " Falling back to regular AppSearch.");
+            return null;
+        }
+
+        int dataMigrationStatus =
+                DataMigrationUtil.needDataMigration(
+                        userContext, userHandle, isolatedStorageServiceManager.isAiSealEnabled());
+
+        int activeBackend;
+        if (isReverseMigration) {
+            // We are reverse migrating to the Host. We must bind to the VM that actually holds
+            // the data, regardless of the current state of the AiSeal flag.
+            if (DataMigrationUtil.migrationStatusFileExists(
+                    userHandle, appSearchDir, DataMigrationUtil.AISEAL_MIGRATION_FILE)) {
+                activeBackend = IsolatedStorageServiceManager.BACKEND_AISEAL;
+            } else {
+                activeBackend = IsolatedStorageServiceManager.BACKEND_AEGIS;
+            }
+        } else {
+            activeBackend =
+                    isolatedStorageServiceManager.isAiSealEnabled()
+                            ? IsolatedStorageServiceManager.BACKEND_AISEAL
+                            : IsolatedStorageServiceManager.BACKEND_AEGIS;
+        }
+
+        int migrationBackend;
+        if (dataMigrationStatus == DataMigrationUtil.MIGRATE_AEGIS_TO_AISEAL) {
+            migrationBackend = IsolatedStorageServiceManager.BACKEND_AEGIS;
+        } else if (dataMigrationStatus == DataMigrationUtil.MIGRATE_AISEAL_TO_AEGIS) {
+            migrationBackend = IsolatedStorageServiceManager.BACKEND_AISEAL;
+        } else {
+            migrationBackend = IsolatedStorageServiceManager.BACKEND_NONE;
+        }
+
+        isolatedStorageServiceManager.setVmRoles(activeBackend, migrationBackend);
+
+        IcingSearchEngineInterface isolatedIcingInterface;
+        IcingSearchEngineInterface sourceIcingInterface = null;
+
+        if (dataMigrationStatus == DataMigrationUtil.MIGRATE_AEGIS_TO_AISEAL
+                || dataMigrationStatus == DataMigrationUtil.MIGRATE_AISEAL_TO_AEGIS) {
+            isolatedIcingInterface =
+                    new IcingSearchEngine(
+                            isolatedStorageServiceManager,
+                            userHandle,
+                            config.toIcingSearchEngineOptions(
+                                    /* baseDir= */ "appsearch", /* isVmEnabled= */ true),
+                            /* useMigrationVm= */ false);
+
+            sourceIcingInterface =
+                    new IcingSearchEngine(
+                            isolatedStorageServiceManager,
+                            userHandle,
+                            config.toIcingSearchEngineOptions(
+                                    /* baseDir= */ "appsearch", /* isVmEnabled= */ true),
+                            /* useMigrationVm= */ true);
+        } else {
+            isolatedIcingInterface =
+                    new IcingSearchEngine(
+                            isolatedStorageServiceManager,
+                            userHandle,
+                            config.toIcingSearchEngineOptions(
+                                    /* baseDir= */ "appsearch", /* isVmEnabled= */ true),
+                            /* useMigrationVm= */ false);
+        }
 
         // Initialize the isolated storage service if not already
         try {
@@ -697,17 +1043,42 @@ public final class AppSearchUserInstanceManager {
             Log.e(TAG, "Failed to initialize IsolatedStorageService", e);
         }
 
-        // We always create the migration file if vm is created. It will be empty until data
-        // migration actually runs. With this file created, it can help us to remove the vm if it
-        // gets disabled. During startup, we can check if this file exists, and call vm removal if
-        // it does.
-        final File appSearchDir =
-                AppSearchEnvironmentFactory.getEnvironmentInstance()
-                        .getAppSearchDir(userContext, userHandle);
-        DataMigrationUtil.writeMigrationStatus(appSearchDir, /* migrationStats= */ null);
+        // Check whether this is the first time VM is booted after the feature is enabled.
+        if (vmFirstRun) {
+            // We always create the migration file if vm is created. It will be empty until data
+            // migration actually runs(migration might not needed so it will remain empty). With
+            // this file created, it can help us to remove the vm if
+            // it gets disabled. During startup, we can check if this file exists, and call vm
+            // removal if it does.
+            DataMigrationUtil.writeMigrationStatus(
+                    appSearchDir, targetStatusFile, /* migrationStats= */ null);
+        }
 
-        if (!DataMigrationUtil.needDataMigration(userContext, userHandle)) {
-            Log.i(TAG, "Data migration is not needed.");
+        if (dataMigrationStatus == DataMigrationUtil.MIGRATION_COMPLETED
+                || (enableIsolatedStorageReverseDataMigration && isReverseMigration)) {
+            // Data migration is not needed. But we still want to log an entry to
+            // indicate that data migration is correctly skipped.
+            if (vmFirstRun) {
+                // Skipped is effectively doing migration with 0 data.
+                CallStats.Builder callStatsBuilder =
+                        new CallStats.Builder()
+                                .setStatusCode(AppSearchResult.RESULT_OK)
+                                // We re-purpose this to be the counter for previous runs.
+                                .setTotalLatencyMillis(0)
+                                .setEstimatedBinderLatencyMillis(0)
+                                .setCallType(
+                                        CallStats
+                                                .INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION)
+                                .setLaunchVmEnabled(true)
+                                .setNumOperationsSucceeded(0)
+                                .setNumOperationsFailed(0);
+                logger.logStats(callStatsBuilder.build());
+            }
+            if (isReverseMigration) {
+                Log.i(TAG, "Forward data migration skipped (reverse migration may be needed).");
+            } else {
+                Log.i(TAG, "Data migration is not needed.");
+            }
             return isolatedIcingInterface;
         }
 
@@ -736,12 +1107,14 @@ public final class AppSearchUserInstanceManager {
                                                     //  so it will include executor waiting time.
                                                     //  And we can add execution_latency for
                                                     //  migration later.
-                                                    DataMigrationUtil.runDataMigrationForUser(
+                                                    performDataMigrationAndCleanup(
                                                             userContext,
                                                             userHandle,
-                                                            instance.getAppSearchImpl(),
+                                                            instance,
                                                             isolatedIcingInterface,
-                                                            instance.getLogger());
+                                                            isolatedStorageServiceManager,
+                                                            dataMigrationStatus,
+                                                            appSearchDir);
                                                 }
                                             });
                                 },
@@ -752,26 +1125,176 @@ public final class AppSearchUserInstanceManager {
             }
         }
 
-        // If we need a migration, return null so that AppSearch will create the non-isolated
-        // version of Icing in AppSearchImpl.create.
-        return null;
+        if (dataMigrationStatus == DataMigrationUtil.MIGRATE_HOST_TO_VM) {
+            // Return null so that AppSearch will create the non-isolated
+            // version of Icing in AppSearchImpl.create.
+            return null;
+        }
+
+        return sourceIcingInterface;
+    }
+
+    // Schedule DataMigration to move data from the VM to host.
+    private void scheduleReverseDataMigration(
+            @NonNull Context userContext,
+            @NonNull UserHandle userHandle,
+            @NonNull ServiceAppSearchConfig config,
+            @NonNull ExecutorManager executorManager,
+            @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager) {
+        Runnable doReverseDataMigration =
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        AppSearchUserInstance instance = getUserInstanceOrNull(userHandle);
+                        if (instance != null) {
+                            File appSearchDir =
+                                    AppSearchEnvironmentFactory.getEnvironmentInstance()
+                                            .getAppSearchDir(userContext, userHandle);
+                            File icingDir = new File(appSearchDir, "icing");
+                            IcingSearchEngineOptions options =
+                                    config.toIcingSearchEngineOptions(
+                                            icingDir.getAbsolutePath(), /* isVmEnabled= */ false);
+                            // Create an empty Icing instance on destination as data will be
+                            // migrated
+                            // back from VM to this host instance.
+                            IcingSearchEngineInterface hostIcingInstance =
+                                    new com.google.android.icing.IcingSearchEngine(options);
+
+                            String sourceStatusFile =
+                                    DataMigrationUtil.migrationStatusFileExists(
+                                                    userHandle,
+                                                    appSearchDir,
+                                                    DataMigrationUtil.AISEAL_MIGRATION_FILE)
+                                            ? DataMigrationUtil.AISEAL_MIGRATION_FILE
+                                            : DataMigrationUtil.AEGIS_MIGRATION_FILE;
+
+                            DataMigrationUtil.runDataMigrationForUser(
+                                    userContext,
+                                    userHandle,
+                                    instance.getAppSearchImpl(),
+                                    hostIcingInstance,
+                                    /* enableVm= */ false,
+                                    instance.getLogger(),
+                                    sourceStatusFile);
+                            // Delete the VM and data migration status file.
+                            // TODO(b/465465109): Though we don't want to run reverse migration over
+                            // and over if we can't delete the vm.
+                            boolean fromAiSeal =
+                                    sourceStatusFile.equals(
+                                            DataMigrationUtil.AISEAL_MIGRATION_FILE);
+                            DataMigrationUtil.executePostReverseMigrationCleanup(
+                                    userContext,
+                                    userHandle,
+                                    appSearchDir,
+                                    fromAiSeal,
+                                    isolatedStorageServiceManager);
+                        }
+                    }
+                };
+        synchronized (mPerUserMigrationFutureLocked) {
+            ScheduledFuture<?> migrationFuture = mPerUserMigrationFutureLocked.get(userHandle);
+            if (migrationFuture == null) {
+                migrationFuture =
+                        executorManager.scheduleLambdaForUserNoCallbackAsync(
+                                userHandle,
+                                () -> {
+                                    // Run the data migration. This is run on our worker executor.
+                                    // Right now it only has one thread, so it will block
+                                    // other API calls.
+                                    // We need to let the migration happen in AppSearchImpl to
+                                    // grab ReadWrite lock there once multi-threading is enabled.
+                                    executorManager.executeLambdaForUserNoCallbackAsync(
+                                            userHandle,
+                                            /* isReadOnly= */ false,
+                                            doReverseDataMigration);
+                                },
+                                1, // Add a 1 minute delay to avoid migrating immediately after user
+                                // unlock.
+                                TimeUnit.MINUTES);
+                mPerUserMigrationFutureLocked.put(userHandle, migrationFuture);
+                Log.i(TAG, "Reverse Data migration for " + userHandle + " scheduled.");
+            }
+        }
+    }
+
+    private void performDataMigrationAndCleanup(
+            @NonNull Context userContext,
+            @NonNull UserHandle userHandle,
+            @NonNull AppSearchUserInstance instance,
+            @NonNull IcingSearchEngineInterface isolatedIcingInterface,
+            @NonNull IsolatedStorageServiceManager isolatedStorageServiceManager,
+            int dataMigrationStatus,
+            @NonNull File appSearchDir) {
+        String statusFileName =
+                isolatedStorageServiceManager.isAiSealEnabled()
+                        ? DataMigrationUtil.AISEAL_MIGRATION_FILE
+                        : DataMigrationUtil.AEGIS_MIGRATION_FILE;
+
+        DataMigrationStats stats = null;
+        isolatedStorageServiceManager.setDataMigrationRunningForUser(userHandle, true);
+        try {
+            stats =
+                    DataMigrationUtil.runDataMigrationForUser(
+                            userContext,
+                            userHandle,
+                            instance.getAppSearchImpl(),
+                            isolatedIcingInterface,
+                            /* enableVm= */ true,
+                            instance.getLogger(),
+                            statusFileName);
+        } finally {
+            isolatedStorageServiceManager.setDataMigrationRunningForUser(userHandle, false);
+        }
+
+        if (stats != null && stats.getDataMigrationStatus() == StatusProto.Code.OK.getNumber()) {
+            Log.i(TAG, "Data Migration successful, cleaning up migration states.");
+            if (dataMigrationStatus == DataMigrationUtil.MIGRATE_AEGIS_TO_AISEAL) {
+                Log.i(TAG, "Deleting Aegis as migration completed!");
+                DataMigrationUtil.deleteMigrationStatus(
+                        userHandle, appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
+            } else if (dataMigrationStatus == DataMigrationUtil.MIGRATE_AISEAL_TO_AEGIS) {
+                Log.i(TAG, "Deleting AISeal as migration back to Aegis completed!");
+                DataMigrationUtil.deleteMigrationStatus(
+                        userHandle, appSearchDir, DataMigrationUtil.AISEAL_MIGRATION_FILE);
+            }
+            isolatedStorageServiceManager.deleteMigrationVm();
+        }
     }
 
     @VisibleForTesting
     void lockInstanceMap() {
-        if (Flags.enableUserInstanceFutures()) {
-            mFutureInstanceMapLock.lock();
-        } else {
-            mInstanceMapLock.lock();
-        }
+        mFutureInstanceMapLock.lock();
     }
 
     @VisibleForTesting
     void unlockInstanceMap() {
-        if (Flags.enableUserInstanceFutures()) {
-            mFutureInstanceMapLock.unlock();
-        } else {
-            mInstanceMapLock.unlock();
-        }
+        mFutureInstanceMapLock.unlock();
     }
+
+    /**
+     * Get the user instance future for a given userHandle for tests only.
+     *
+     * <p>Unlike getValidUserInstanceFuture, this method will just return the future, regardless of
+     * whether its null, ongoing, successfully completed, or unsuccessfully completed.
+     *
+     * @param userHandle The user that we are trying to retrieve a user instance creation future
+     *     for.
+     * @return A future of a user instance creation, or null if the future was never created.
+     */
+    @VisibleForTesting
+    Future<AppSearchUserInstance> getUserInstanceCreationFuture(UserHandle userHandle) {
+        Future<AppSearchUserInstance> future = null;
+        mFutureInstanceMapLock.lock();
+        try {
+            AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+            if (record != null) {
+                future = record.getFuture();
+            }
+        } finally {
+            mFutureInstanceMapLock.unlock();
+        }
+        return future;
+    }
+
+
 }

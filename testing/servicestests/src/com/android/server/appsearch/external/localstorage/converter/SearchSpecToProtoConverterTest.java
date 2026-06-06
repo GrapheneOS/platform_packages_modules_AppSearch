@@ -24,18 +24,16 @@ import static com.android.server.appsearch.external.localstorage.util.PrefixUtil
 
 import static com.google.common.truth.Truth.assertThat;
 
-import static org.junit.Assume.assumeTrue;
-
 import android.app.appsearch.JoinSpec;
 import android.app.appsearch.SearchSpec;
 import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.util.ArrayMap;
 import android.util.ArraySet;
 
-import com.android.appsearch.flags.Flags;
 import com.android.server.appsearch.external.localstorage.AppSearchConfig;
 import com.android.server.appsearch.external.localstorage.AppSearchConfigImpl;
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
+import com.android.server.appsearch.external.localstorage.AppSearchUserPlugins;
 import com.android.server.appsearch.external.localstorage.IcingOptionsConfig;
 import com.android.server.appsearch.external.localstorage.LocalStorageIcingOptionsConfig;
 import com.android.server.appsearch.external.localstorage.NamespaceCache;
@@ -102,11 +100,7 @@ public class SearchSpecToProtoConverterTest {
                 AppSearchImpl.create(
                         mTemporaryFolder.newFolder(),
                         config,
-                        /* initStatsBuilder= */ null,
-                        /* callStatsBuilder= */ null,
-                        /* visibilityChecker= */ null,
-                        /* revocableFileDescriptorStore= */ null,
-                        /* icingSearchEngine= */ null,
+                        AppSearchUserPlugins.EMPTY,
                         ALWAYS_OPTIMIZE);
     }
 
@@ -478,7 +472,6 @@ public class SearchSpecToProtoConverterTest {
 
     @Test
     public void testToResultSpecProto_withEmbeddingMatchInfo() {
-        assumeTrue(Flags.enableEmbeddingMatchInfo());
         SearchSpec searchSpec =
                 new SearchSpec.Builder()
                         .setResultCountPerPage(123)

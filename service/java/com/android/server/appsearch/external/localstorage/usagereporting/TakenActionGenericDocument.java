@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.usagereporting;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.AppSearchSession;
@@ -30,9 +31,8 @@ import java.util.Objects;
 /**
  * Abstract wrapper class for {@link GenericDocument} of all types of taken actions, which contains
  * common getters and constants.
- *
- * @hide
  */
+@Hide
 public abstract class TakenActionGenericDocument extends GenericDocument {
     protected static final String PROPERTY_PATH_ACTION_TYPE = "actionType";
 

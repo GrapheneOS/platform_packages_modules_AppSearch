@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
 import android.provider.DeviceConfig;
 
 import com.android.internal.annotations.VisibleForTesting;
@@ -29,9 +30,8 @@ import com.android.server.appsearch.indexer.IndexerForceUpdateConfig;
  * Configuration.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class FrameworkAppOpenEventIndexerForceUpdateConfig implements IndexerForceUpdateConfig {
     @VisibleForTesting
     static final boolean DEFAULT_APP_OPEN_EVENT_INDEXER_FORCE_UPDATE_ENABLED = false;

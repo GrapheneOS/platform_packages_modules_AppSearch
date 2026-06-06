@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.usagereporting;
 
+import android.annotation.Hide;
 import android.app.appsearch.GenericDocument;
 import android.app.appsearch.usagereporting.ActionConstants;
 
@@ -34,9 +35,8 @@ import java.util.Objects;
 /**
  * Extractor class for analyzing a list of taken action {@link GenericDocument} and creating a list
  * of {@link SearchSessionStats}.
- *
- * @hide
  */
+@Hide
 public final class SearchSessionStatsExtractor {
     // TODO(b/319285816): make thresholds configurable.
     /**
@@ -235,7 +235,7 @@ public final class SearchSessionStatsExtractor {
                 searchSessionStatsBuilder =
                         new SearchSessionStats.Builder(packageName)
                                 .setDatabase(database)
-                                .setLaunchVMEnabled(isVMEnabled);
+                                .setLaunchVmEnabled(isVMEnabled);
             }
             searchSessionStatsBuilder.addSearchIntentsStats(
                     createSearchIntentStats(
@@ -272,7 +272,7 @@ public final class SearchSessionStatsExtractor {
                         .setNumResultsFetched(currSearchAction.getFetchedResultCount())
                         .setQueryCorrectionType(
                                 getQueryCorrectionType(currSearchAction, prevSearchAction))
-                        .setLaunchVMEnabled(isVMEnabled);
+                        .setLaunchVmEnabled(isVMEnabled);
         if (prevSearchAction != null) {
             builder.setPrevQuery(prevSearchAction.getQuery());
         }
@@ -300,7 +300,7 @@ public final class SearchSessionStatsExtractor {
                 .setResultRankGlobal(clickAction.getResultRankGlobal())
                 .setTimeStayOnResultMillis(clickAction.getTimeStayOnResultMillis())
                 .setIsGoodClick(isGoodClick)
-                .setLaunchVMEnabled(isVMEnabled)
+                .setLaunchVmEnabled(isVMEnabled)
                 .build();
     }
 

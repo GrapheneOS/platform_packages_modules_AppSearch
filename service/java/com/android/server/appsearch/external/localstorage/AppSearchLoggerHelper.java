@@ -16,6 +16,8 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
+
 import com.android.server.appsearch.external.localstorage.stats.InitializeStats;
 import com.android.server.appsearch.external.localstorage.stats.OptimizeStats;
 import com.android.server.appsearch.external.localstorage.stats.PersistToDiskStats;
@@ -42,9 +44,8 @@ import java.util.Objects;
  * Class contains helper functions for logging.
  *
  * <p>E.g. we need to have helper functions to copy numbers from IcingLib to stats classes.
- *
- * @hide
  */
+@Hide
 public final class AppSearchLoggerHelper {
     private AppSearchLoggerHelper() {}
 
@@ -115,7 +116,8 @@ public final class AppSearchLoggerHelper {
                 .setNativeInitializeIcuDataStatusCode(
                         fromNativeStats.getInitializeIcuDataStatus().getCode().getNumber())
                 .setNativeNumFailedReindexedDocuments(
-                        fromNativeStats.getNumFailedReindexedDocuments());
+                        fromNativeStats.getNumFailedReindexedDocuments())
+                .setNativeSchemaProtoByteSize(fromNativeStats.getSchemaProtoByteSize());
     }
 
     /**
@@ -181,6 +183,13 @@ public final class AppSearchLoggerHelper {
                         fromNativeStats.getQueryProcessorParserConsumeQueryLatencyMs())
                 .setNativeQueryProcessorQueryVisitorLatencyMillis(
                         fromNativeStats.getQueryProcessorQueryVisitorLatencyMs())
+                .setNativeNumUnquantizedEmbeddingsScored(
+                        fromNativeStats.getNumUnquantizedEmbeddingsScored())
+                .setNativeNumQuantizedEmbeddingsScored(
+                        fromNativeStats.getNumQuantizedEmbeddingsScored())
+                .setNativeNumEmbeddingShardsRead(fromNativeStats.getNumEmbeddingShardsRead())
+                .setNativeNumEmbeddingBytesRead(fromNativeStats.getNumEmbeddingBytesRead())
+                .setNativeNumAnnEmbeddingsScored(fromNativeStats.getNumAnnEmbeddingsScored())
                 .build();
     }
 
@@ -294,6 +303,8 @@ public final class AppSearchLoggerHelper {
                         fromProto
                                 .getSetSchemaStats()
                                 .getScorablePropertyCacheRegenerationLatencyMs())
+                .setNativeSchemaProtoByteSize(
+                        fromProto.getSetSchemaStats().getSchemaProtoByteSize())
                 .addGetVmLatencyMillis(fromProto.getGetVmLatencyMs());
     }
 

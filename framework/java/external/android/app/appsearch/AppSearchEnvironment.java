@@ -16,6 +16,7 @@
 
 package android.app.appsearch;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.content.Context;
 import android.content.pm.PackageInfo;
@@ -34,9 +35,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * An interface which exposes environment specific methods for AppSearch.
- *
- * @hide
  */
+@Hide
 public interface AppSearchEnvironment {
 
     /** Returns the directory to initialize appsearch based on the environment. */
@@ -91,12 +91,8 @@ public interface AppSearchEnvironment {
     @EnvironmentType
     int getEnvironment();
 
-    /**
-     * Returns a file used to persist storage usage information for a specific user,
-     * as managed by {@link com.android.server.appsearch.UserStorageInfo}.
-     */
-    @NonNull
-    File getStorageInfoFile(@NonNull File fileParentPath, @NonNull String storageInfoFileName);
+    /** Returns a file with the given name under the given parent path. */
+    @NonNull File getFile(@NonNull File fileParentPath, @NonNull String fileName);
 
     /**
      * Populates the {@link PackageInfo#signatures} field for P- devices.

@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.indexer;
 
+import android.annotation.Hide;
 import android.provider.DeviceConfig;
 import android.provider.DeviceConfig.OnPropertiesChangedListener;
 
@@ -27,9 +28,8 @@ import java.util.concurrent.Executor;
  * An interface which exposes config flags to AppSearch Indexers
  *
  * <p>Implementations of this interface must be thread-safe.
- *
- * @hide
  */
+@Hide
 public interface IndexerForceUpdateConfig {
     /** Returns whether the indexer Force Update is enabled */
     boolean isIndexerForceUpdateEnabled();

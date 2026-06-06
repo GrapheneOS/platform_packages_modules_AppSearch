@@ -18,6 +18,7 @@ package android.app.appsearch.util;
 
 import static android.app.appsearch.AppSearchResult.RESULT_INVALID_SCHEMA;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.InternalSetSchemaResponse;
 import android.app.appsearch.Migrator;
@@ -34,9 +35,8 @@ import java.util.Set;
 
 /**
  * Utilities for schema migration.
- *
- * @hide
  */
+@Hide
 public final class SchemaMigrationUtil {
     private SchemaMigrationUtil() {}
 

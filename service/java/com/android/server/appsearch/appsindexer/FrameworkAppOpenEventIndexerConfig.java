@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import android.annotation.Hide;
 import android.provider.DeviceConfig;
 
 /**
@@ -24,9 +25,8 @@ import android.provider.DeviceConfig;
  * <p>It contains all the keys for flags related to App Open Event Indexer.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class FrameworkAppOpenEventIndexerConfig implements AppOpenEventIndexerConfig {
     static final String KEY_APP_OPEN_EVENT_INDEXER_ENABLED = "app_open_event_indexer_enabled";
     static final String KEY_APP_OPEN_EVENT_UPDATE_INTERVAL_MILLIS =

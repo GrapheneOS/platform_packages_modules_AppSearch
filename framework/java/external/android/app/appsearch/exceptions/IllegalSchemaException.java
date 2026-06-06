@@ -17,14 +17,15 @@
 package android.app.appsearch.exceptions;
 
 
+import android.annotation.Hide;
+
 import org.jspecify.annotations.NonNull;
 
 /**
  * Indicates that a {@link android.app.appsearch.AppSearchSchema} has logical inconsistencies such
  * as unpopulated mandatory fields or illegal combinations of parameters.
- *
- * @hide
  */
+@Hide
 public class IllegalSchemaException extends IllegalArgumentException {
     /**
      * Constructs a new {@link IllegalSchemaException}.

@@ -18,12 +18,14 @@ package com.android.server.appsearch;
 
 import static com.android.server.appsearch.isolated_storage_service.IsolatedStorageServiceManager.DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_ISOLATED_STORAGE;
 
+import android.annotation.Hide;
 import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.DeviceConfig;
 import android.provider.DeviceConfig.OnPropertiesChangedListener;
 
+import com.android.appsearch.flags.Flags;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.appsearch.appsindexer.AppOpenEventIndexerConfig;
@@ -49,9 +51,8 @@ import java.util.concurrent.Executor;
  * <p>Listener is registered to DeviceConfig keep the cached value up to date.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchConfig {
     private static volatile FrameworkServiceAppSearchConfig sConfig;
 
@@ -111,16 +112,18 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
     public static final String KEY_ICING_MAX_PAGE_BYTES_LIMIT = "icing_max_page_bytes_limit";
     public static final String KEY_ICING_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD =
             "icing_integer_index_bucket_split_threshold";
-    public static final String KEY_ICING_LITE_INDEX_SORT_AT_INDEXING =
-            "icing_lite_index_sort_at_indexing";
     public static final String KEY_ICING_LITE_INDEX_SORT_SIZE = "icing_lite_index_sort_size";
     public static final String KEY_SHOULD_RETRIEVE_PARENT_INFO = "should_retrieve_parent_info";
-    public static final String KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX =
-            "use_new_qualified_id_join_index";
     public static final String KEY_BUILD_PROPERTY_EXISTENCE_METADATA_HITS =
             "build_property_existence_metadata_hits";
     public static final String KEY_APP_FUNCTION_CALL_TIMEOUT_MILLIS =
             "app_function_call_timeout_millis";
+    public static final String KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS =
+            "user_instance_creation_max_backoff_millis";
+    public static final String KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER =
+            "user_instance_creation_backoff_multiplier";
+    public static final String KEY_USER_INSTANCE_CREATION_BACKOFF_BASE =
+            "user_instance_creation_backoff_base";
     public static final String KEY_FULLY_PERSIST_JOB_INTERVAL = "fully_persist_job_interval";
     public static final String KEY_PERSIST_DELAY = "persist_delay";
     public static final String KEY_MAX_OPEN_BLOB_COUNT = "max_open_blob_count";
@@ -132,8 +135,22 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             "isolated_storage_migration_disabled";
     public static final String KEY_ISOLATED_STORAGE_DELETE_CE_VMS =
             "isolated_storage_delete_ce_vms";
+    public static final String KEY_AISEAL_STORAGE_ENABLED = "aiseal_storage_enabled";
+
+    public static final String KEY_ISOLATED_STORAGE_ENABLE_UNFREEZING_MIGRATION =
+            "isolated_storage_enable_unfreezing_migration";
+    public static final String KEY_ISOLATED_STORAGE_ENABLE_REVERSE_MIGRATION =
+            "isolated_storage_enable_reverse_migration";
+
     public static final String KEY_COMPRESSION_THRESHOLD_BYTES = "compression_threshold_bytes";
     public static final String KEY_COMPRESSION_MEM_LEVEL = "compression_mem_level";
+    public static final String KEY_CHECK_OPTIMIZE_DELAY_MILLIS = "check_optimize_delay_millis";
+    public static final String KEY_MAX_BYTES_OPTIMIZE_THRESHOLD = "max_bytes_optimize_threshold";
+    public static final String KEY_MAX_DOC_COUNT_OPTIMIZE_THRESHOLD =
+            "max_doc_count_optimize_threshold";
+    public static final String KEY_EMBEDDING_INDEX_NUM_SHARDS = "embedding_index_num_shards";
+    public static final String KEY_MAINTAIN_ANN_INDEX_DELAY_MILLIS =
+            "maintain_ann_index_delay_millis";
 
     /**
      * This config does not need to be cached in FrameworkServiceAppSearchConfig as it is only
@@ -176,12 +193,13 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
         KEY_ICING_USE_PERSISTENT_HASHMAP,
         KEY_ICING_MAX_PAGE_BYTES_LIMIT,
         KEY_ICING_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD,
-        KEY_ICING_LITE_INDEX_SORT_AT_INDEXING,
         KEY_ICING_LITE_INDEX_SORT_SIZE,
         KEY_SHOULD_RETRIEVE_PARENT_INFO,
-        KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX,
         KEY_BUILD_PROPERTY_EXISTENCE_METADATA_HITS,
         KEY_APP_FUNCTION_CALL_TIMEOUT_MILLIS,
+        KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS,
+        KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER,
+        KEY_USER_INSTANCE_CREATION_BACKOFF_BASE,
         KEY_FULLY_PERSIST_JOB_INTERVAL,
         KEY_PERSIST_DELAY,
         KEY_MAX_OPEN_BLOB_COUNT,
@@ -190,7 +208,12 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
         KEY_LIGHTWEIGHT_PERSIST_TYPE,
         KEY_COMPRESSION_THRESHOLD_BYTES,
         KEY_USE_FIXED_EXECUTOR_SERVICE,
-        KEY_COMPRESSION_MEM_LEVEL
+        KEY_COMPRESSION_MEM_LEVEL,
+        KEY_CHECK_OPTIMIZE_DELAY_MILLIS,
+        KEY_MAX_BYTES_OPTIMIZE_THRESHOLD,
+        KEY_MAX_DOC_COUNT_OPTIMIZE_THRESHOLD,
+        KEY_EMBEDDING_INDEX_NUM_SHARDS,
+        KEY_MAINTAIN_ANN_INDEX_DELAY_MILLIS,
     };
 
     // Lock needed for all the operations in this class.
@@ -596,6 +619,12 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             throwIfClosedLocked();
             // TODO: b/389105038 - remove the temporary workaround for binder transaction
             //  limit.
+            if (Flags.enableMaxPageBytesLimitInHost()) {
+                // Reuse the same page size limit (512 KiB) that we used for isolated storage.
+                return mBundleLocked.getInt(
+                        KEY_ICING_MAX_PAGE_BYTES_LIMIT,
+                        DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_ISOLATED_STORAGE);
+            }
             return mBundleLocked.getInt(
                     KEY_ICING_MAX_PAGE_BYTES_LIMIT,
                     IcingOptionsConfig.DEFAULT_MAX_PAGE_BYTES_LIMIT);
@@ -640,6 +669,36 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
     }
 
     @Override
+    public long getUserInstanceCreationMaxBackoffMillis() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getLong(
+                    KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS,
+                    DEFAULT_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS);
+        }
+    }
+
+    @Override
+    public long getUserInstanceCreationBackoffMultiplier() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getLong(
+                    KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER,
+                    DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER);
+        }
+    }
+
+    @Override
+    public int getUserInstanceCreationBackoffBase() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getInt(
+                    KEY_USER_INSTANCE_CREATION_BACKOFF_BASE,
+                    DEFAULT_USER_INSTANCE_CREATION_BACKOFF_BASE);
+        }
+    }
+
+    @Override
     public long getCachedFullyPersistJobIntervalMillis() {
         synchronized (mLock) {
             throwIfClosedLocked();
@@ -657,6 +716,33 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
     }
 
     @Override
+    public long getCachedCheckOptimizeDelayMillis() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getLong(
+                    KEY_CHECK_OPTIMIZE_DELAY_MILLIS, defaultCheckOptimizeDelayMillis());
+        }
+    }
+
+    @Override
+    public long getCachedMaxBytesOptimizeThreshold() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getLong(
+                    KEY_MAX_BYTES_OPTIMIZE_THRESHOLD, DEFAULT_MAX_BYTES_OPTIMIZE_THRESHOLD);
+        }
+    }
+
+    @Override
+    public long getCachedMaxDocCountOptimizeThreshold() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getLong(
+                    KEY_MAX_DOC_COUNT_OPTIMIZE_THRESHOLD, DEFAULT_MAX_DOC_COUNT_OPTIMIZE_THRESHOLD);
+        }
+    }
+
+    @Override
     public int getIntegerIndexBucketSplitThreshold() {
         synchronized (mLock) {
             throwIfClosedLocked();
@@ -667,29 +753,11 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
     }
 
     @Override
-    public boolean getLiteIndexSortAtIndexing() {
-        synchronized (mLock) {
-            throwIfClosedLocked();
-            return mBundleLocked.getBoolean(
-                    KEY_ICING_LITE_INDEX_SORT_AT_INDEXING, DEFAULT_LITE_INDEX_SORT_AT_INDEXING);
-        }
-    }
-
-    @Override
     public int getLiteIndexSortSize() {
         synchronized (mLock) {
             throwIfClosedLocked();
             return mBundleLocked.getInt(
                     KEY_ICING_LITE_INDEX_SORT_SIZE, DEFAULT_LITE_INDEX_SORT_SIZE);
-        }
-    }
-
-    @Override
-    public boolean getUseNewQualifiedIdJoinIndex() {
-        synchronized (mLock) {
-            throwIfClosedLocked();
-            return mBundleLocked.getBoolean(
-                    KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX, DEFAULT_USE_NEW_QUALIFIED_ID_JOIN_INDEX);
         }
     }
 
@@ -745,6 +813,30 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                 DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_ISOLATED_STORAGE_DELETE_CE_VMS,
                 IsolatedStorageServiceManager.DEFAULT_ISOLATED_STORAGE_DELETE_CE_VMS);
+    }
+
+    @Override
+    public boolean getAiSealStorageEnabled() {
+        return DeviceConfig.getBoolean(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_AISEAL_STORAGE_ENABLED,
+                IsolatedStorageServiceManager.DEFAULT_AISEAL_STORAGE_ENABLED);
+    }
+
+        @Override
+    public boolean getIsolatedStorageEnableUnfreezingMigration() {
+        return DeviceConfig.getBoolean(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_ISOLATED_STORAGE_ENABLE_UNFREEZING_MIGRATION,
+                IsolatedStorageServiceManager.DEFAULT_ISOLATED_STORAGE_ENABLE_UNFREEZING_MIGRATION);
+    }
+
+    @Override
+    public boolean getIsolatedStorageEnableReverseMigration() {
+        return DeviceConfig.getBoolean(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_ISOLATED_STORAGE_ENABLE_REVERSE_MIGRATION,
+                IsolatedStorageServiceManager.DEFAULT_ISOLATED_STORAGE_ENABLE_REVERSE_MIGRATION);
     }
 
     @Override
@@ -812,6 +904,24 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             throwIfClosedLocked();
             return mBundleLocked.getInt(
                     KEY_API_CALL_STATS_LIMIT, DEFAULT_ENABLED_API_CALL_STATS_LIMIT);
+        }
+    }
+
+    @Override
+    public int getEmbeddingIndexNumShards() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getInt(
+                    KEY_EMBEDDING_INDEX_NUM_SHARDS, DEFAULT_EMBEDDING_INDEX_NUM_SHARDS);
+        }
+    }
+
+    @Override
+    public long getCachedMaintainAnnIndexDelayMillis() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getLong(
+                    KEY_MAINTAIN_ANN_INDEX_DELAY_MILLIS, defaultMaintainAnnIndexDelayMillis());
         }
     }
 
@@ -1043,14 +1153,6 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                                             .DEFAULT_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD));
                 }
                 break;
-            case KEY_ICING_LITE_INDEX_SORT_AT_INDEXING:
-                synchronized (mLock) {
-                    mBundleLocked.putBoolean(
-                            key,
-                            properties.getBoolean(
-                                    key, IcingOptionsConfig.DEFAULT_LITE_INDEX_SORT_AT_INDEXING));
-                }
-                break;
             case KEY_ICING_LITE_INDEX_SORT_SIZE:
                 synchronized (mLock) {
                     mBundleLocked.putInt(
@@ -1065,17 +1167,33 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                             key, properties.getBoolean(key, DEFAULT_SHOULD_RETRIEVE_PARENT_INFO));
                 }
                 break;
-            case KEY_USE_NEW_QUALIFIED_ID_JOIN_INDEX:
-                synchronized (mLock) {
-                    mBundleLocked.putBoolean(
-                            key,
-                            properties.getBoolean(key, DEFAULT_USE_NEW_QUALIFIED_ID_JOIN_INDEX));
-                }
-                break;
             case KEY_APP_FUNCTION_CALL_TIMEOUT_MILLIS:
                 synchronized (mLock) {
                     mBundleLocked.putLong(
                             key, properties.getLong(key, DEFAULT_APP_FUNCTION_CALL_TIMEOUT_MILLIS));
+                }
+                break;
+            case KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS:
+                synchronized (mLock) {
+                    mBundleLocked.putLong(
+                            key,
+                            properties.getLong(
+                                    key, DEFAULT_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS));
+                }
+                break;
+            case KEY_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER:
+                synchronized (mLock) {
+                    mBundleLocked.putLong(
+                            key,
+                            properties.getLong(
+                                    key, DEFAULT_USER_INSTANCE_CREATION_BACKOFF_MULTIPLIER));
+                }
+                break;
+            case KEY_USER_INSTANCE_CREATION_BACKOFF_BASE:
+                synchronized (mLock) {
+                    mBundleLocked.putInt(
+                            key,
+                            properties.getInt(key, DEFAULT_USER_INSTANCE_CREATION_BACKOFF_BASE));
                 }
                 break;
             case KEY_FULLY_PERSIST_JOB_INTERVAL:
@@ -1088,6 +1206,26 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                 synchronized (mLock) {
                     mBundleLocked.putLong(
                             key, properties.getLong(key, defaultPersistDelayMillis()));
+                }
+                break;
+            case KEY_CHECK_OPTIMIZE_DELAY_MILLIS:
+                synchronized (mLock) {
+                    mBundleLocked.putLong(
+                            key, properties.getLong(key, defaultCheckOptimizeDelayMillis()));
+                }
+                break;
+            case KEY_MAX_BYTES_OPTIMIZE_THRESHOLD:
+                synchronized (mLock) {
+                    mBundleLocked.putLong(
+                            key,
+                            properties.getLong(key, DEFAULT_MAX_BYTES_OPTIMIZE_THRESHOLD));
+                }
+                break;
+            case KEY_MAX_DOC_COUNT_OPTIMIZE_THRESHOLD:
+                synchronized (mLock) {
+                    mBundleLocked.putLong(
+                            key,
+                            properties.getLong(key, DEFAULT_MAX_DOC_COUNT_OPTIMIZE_THRESHOLD));
                 }
                 break;
             case KEY_ORPHAN_BLOB_TIME_TO_LIVE_MS:
@@ -1120,6 +1258,18 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             case KEY_COMPRESSION_MEM_LEVEL:
                 synchronized (mLock) {
                     mBundleLocked.putInt(key, properties.getInt(key, defaultCompressionMemLevel()));
+                }
+                break;
+            case KEY_EMBEDDING_INDEX_NUM_SHARDS:
+                synchronized (mLock) {
+                    mBundleLocked.putInt(
+                            key, properties.getInt(key, DEFAULT_EMBEDDING_INDEX_NUM_SHARDS));
+                }
+                break;
+            case KEY_MAINTAIN_ANN_INDEX_DELAY_MILLIS:
+                synchronized (mLock) {
+                    mBundleLocked.putLong(
+                            key, properties.getLong(key, defaultMaintainAnnIndexDelayMillis()));
                 }
                 break;
             case KEY_BUILD_PROPERTY_EXISTENCE_METADATA_HITS:

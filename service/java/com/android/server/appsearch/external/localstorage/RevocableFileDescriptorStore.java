@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
 import android.app.appsearch.AppSearchBlobHandle;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.exceptions.AppSearchException;
@@ -55,9 +56,8 @@ import java.util.Set;
  *
  * <p>This class stores {@link AppSearchRevocableFileDescriptor} for reading in a list. There is no
  * use case to look up and invoke a single {@link AppSearchRevocableFileDescriptor} for reading.
- *
- * @hide
  */
+@Hide
 public abstract class RevocableFileDescriptorStore {
 
     private final Object mLock = new Object();

@@ -17,6 +17,7 @@
 package com.android.server.appsearch.appsindexer.appsearchtypes;
 
 import android.annotation.CurrentTimeMillisLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.GenericDocument;
@@ -31,9 +32,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * Represents an app open event in AppSearch. App open events track when a user opens an application
  * and stores relevant information like package name and timestamp.
- *
- * @hide
  */
+@Hide
 public class AppOpenEvent extends GenericDocument {
     // Properties
     public static final String SCHEMA_TYPE = "builtin:AppOpenEvent";

@@ -16,6 +16,7 @@
 
 package android.app.appsearch.safeparcel;
 
+import android.annotation.Hide;
 import android.annotation.SuppressLint;
 import android.app.appsearch.AppSearchBlobHandle;
 import android.app.appsearch.EmbeddingVector;
@@ -33,9 +34,8 @@ import java.util.Objects;
  * A {@link SafeParcelable} to hold the value of a property in {@code GenericDocument#mProperties}.
  *
  * <p>This resembles PropertyProto in IcingLib.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "PropertyParcelCreator")
 // This won't be used to send data over binder, and we have to use Parcelable for code sync purpose.
 @SuppressLint("BanParcelableUsage")

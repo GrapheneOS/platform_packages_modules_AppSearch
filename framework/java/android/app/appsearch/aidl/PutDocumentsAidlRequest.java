@@ -17,6 +17,7 @@
 package android.app.appsearch.aidl;
 
 import android.annotation.ElapsedRealtimeLong;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.app.appsearch.safeparcel.AbstractSafeParcelable;
 import android.app.appsearch.safeparcel.SafeParcelable;
@@ -28,9 +29,8 @@ import java.util.Objects;
 
 /**
  * Encapsulates a request to make a binder call to insert documents into the index.
- *
- * @hide
  */
+@Hide
 @SafeParcelable.Class(creator = "PutDocumentsAidlRequestCreator")
 public class PutDocumentsAidlRequest extends AbstractSafeParcelable {
     @NonNull

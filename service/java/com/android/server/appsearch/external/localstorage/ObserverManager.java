@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage;
 
+import android.annotation.Hide;
 import android.app.appsearch.observer.DocumentChangeInfo;
 import android.app.appsearch.observer.ObserverCallback;
 import android.app.appsearch.observer.ObserverSpec;
@@ -47,9 +48,8 @@ import java.util.concurrent.Executor;
  * Manages {@link ObserverCallback} instances and queues notifications to them for later dispatch.
  *
  * <p>This class is thread-safe.
- *
- * @hide
  */
+@Hide
 public class ObserverManager {
     private static final String TAG = "AppSearchObserverManage";
 

@@ -16,6 +16,7 @@
 
 package com.android.server.appsearch.external.localstorage.stats;
 
+import android.annotation.Hide;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
 import android.app.appsearch.stats.BaseStats;
 
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Objects;
 
 // TODO(b/319285816): link converter here.
+
 /**
  * Class holds detailed stats of a search session, converted from {@link
  * android.app.appsearch.PutDocumentsRequest#getTakenActionGenericDocuments}. It contains a list of
@@ -36,9 +38,8 @@ import java.util.Objects;
  *
  * <p>A search session is consist of a sequence of related search intents. See {@link
  * SearchIntentStats} for more details.
- *
- * @hide
  */
+@Hide
 public final class SearchSessionStats extends BaseStats {
     private final @NonNull String mPackageName;
 
@@ -97,6 +98,26 @@ public final class SearchSessionStats extends BaseStats {
     /** Returns the list of {@link SearchIntentStats} in this search session. */
     public @NonNull List<SearchIntentStats> getSearchIntentsStats() {
         return mSearchIntentsStats;
+    }
+
+    @NonNull
+    @Override
+    public String toString() {
+        StringBuilder sb =
+                new StringBuilder("SearchSessionStats {\n")
+                        .append(String.format("  packageName=%s,\n", mPackageName))
+                        .append(String.format("  database=%s,\n", mDatabase))
+                        .append("  searchIntentsStats=[\n");
+        for (int i = 0; i < mSearchIntentsStats.size(); i++) {
+            sb.append("    ")
+                    .append(String.valueOf(mSearchIntentsStats.get(i)).replace("\n", "\n    "))
+                    .append(",\n");
+        }
+        sb.append("  ],\n")
+                // Include BaseStats fields
+                .append(super.toString())
+                .append("}");
+        return sb.toString();
     }
 
     /** Builder for {@link SearchSessionStats}. */
