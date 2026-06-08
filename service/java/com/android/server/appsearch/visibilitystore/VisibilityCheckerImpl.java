@@ -363,8 +363,7 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
             @NonNull Set<Integer> allRequiredPermissions,
             @NonNull AppSearchAttributionSource callerAttributionSource,
             boolean checkEnterpriseAccess) {
-        if (Flags.enableRestrictVisibilityOnEmptyPermissions()
-                && allRequiredPermissions.isEmpty()) {
+        if (allRequiredPermissions.isEmpty()) {
             // An empty set of required permissions does not grant access.
             return false;
         }
