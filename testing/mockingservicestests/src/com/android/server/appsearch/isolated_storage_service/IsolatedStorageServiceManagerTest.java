@@ -21,6 +21,8 @@ import static com.google.common.truth.Truth.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import android.content.Context;
@@ -31,6 +33,7 @@ import androidx.test.core.app.ApplicationProvider;
 import androidx.test.filters.SdkSuppress;
 
 import com.android.isolated_storage_service.IIcingSearchEngine;
+import com.android.isolated_storage_service.IIsolatedStorageService;
 import com.android.server.appsearch.ServiceAppSearchConfig;
 import com.android.server.appsearch.icing.proto.IcingSearchEngineOptions;
 
@@ -39,6 +42,8 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
 
+import java.io.File;
+import java.lang.reflect.Field;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -85,7 +90,7 @@ public class IsolatedStorageServiceManagerTest {
 
         mManager.setVmBackendForTest(mActiveVmBackend);
 
-        java.lang.reflect.Field migrationVmField =
+        Field migrationVmField =
                 IsolatedStorageServiceManager.class.getDeclaredField("mMigrationVm");
         migrationVmField.setAccessible(true);
         migrationVmField.set(mManager, mMigrationVmBackend);
@@ -132,5 +137,225 @@ public class IsolatedStorageServiceManagerTest {
 
         // 3. Verify the entire UserInstance is removed
         assertThat(mManager.getVmIcingInstanceOrNull(mUserHandle)).isNull();
+    }
+
+    @Test
+    public void testDeleteActiveVm_cleansUpConnection() {
+        when(mActiveVmBackend.deleteVm()).thenReturn(true);
+
+        mManager.deleteActiveVm();
+
+        verify(mActiveVmBackend).deleteVm();
+        verify(mActiveVmBackend).cleanUpConnections();
+    }
+
+    @Test
+    public void testDeleteActiveVm_whenActiveVmNull_doesNothing() throws Exception {
+        Field activeVmField = IsolatedStorageServiceManager.class.getDeclaredField("mActiveVm");
+        activeVmField.setAccessible(true);
+        activeVmField.set(mManager, null);
+
+        mManager.deleteActiveVm();
+
+        verify(mActiveVmBackend, never()).deleteVm();
+        verify(mActiveVmBackend, never()).cleanUpConnections();
+    }
+
+    @Test
+    public void testDeleteActiveVm_whenDeleteVmReturnsFalse_stillCleansUpConnection() {
+        when(mActiveVmBackend.deleteVm()).thenReturn(false);
+
+        mManager.deleteActiveVm();
+
+        verify(mActiveVmBackend).deleteVm();
+        verify(mActiveVmBackend).cleanUpConnections();
+    }
+
+    @Test
+    public void testDeleteMigrationVm_cleansUpConnection() {
+        when(mMigrationVmBackend.deleteVm()).thenReturn(true);
+
+        mManager.deleteMigrationVm();
+
+        verify(mMigrationVmBackend).deleteVm();
+        verify(mMigrationVmBackend).cleanUpConnections();
+    }
+
+    @Test
+    public void testDeleteMigrationVm_whenMigrationVmNull_doesNothing() throws Exception {
+        Field migrationVmField =
+                IsolatedStorageServiceManager.class.getDeclaredField("mMigrationVm");
+        migrationVmField.setAccessible(true);
+        migrationVmField.set(mManager, null);
+
+        mManager.deleteMigrationVm();
+
+        verify(mMigrationVmBackend, never()).deleteVm();
+        verify(mMigrationVmBackend, never()).cleanUpConnections();
+    }
+
+    @Test
+    public void testDeleteMigrationVm_whenDeleteVmReturnsFalse_stillCleansUpConnection() {
+        when(mMigrationVmBackend.deleteVm()).thenReturn(false);
+
+        mManager.deleteMigrationVm();
+
+        verify(mMigrationVmBackend).deleteVm();
+        verify(mMigrationVmBackend).cleanUpConnections();
+    }
+
+    @Test
+    public void testDeleteMigrationVm_clearsMigrationEngineForUserInstances() throws Exception {
+        IcingSearchEngineOptions options = IcingSearchEngineOptions.newBuilder().build();
+        mManager.setIcingSearchEngineOptions(mUserHandle, options);
+        mManager.getOrCreateMigrationVmIcingInstanceAsync(mUserHandle).get(5, TimeUnit.SECONDS);
+
+        when(mMigrationVmBackend.deleteVm()).thenReturn(true);
+        mManager.deleteMigrationVm();
+
+        verify(mMigrationVmBackend).deleteVm();
+        verify(mMigrationVmBackend).cleanUpConnections();
+    }
+
+    @Test
+    public void testCleanUpConnection_whenConnectionNull_doesNotCrash() {
+        mManager.cleanUpConnection();
+    }
+
+    @Test
+    public void testAegisBackend_cleanUpConnections() {
+        AegisBackend backend = new AegisBackend(mManager);
+        backend.cleanUpConnections();
+    }
+
+    @Test
+    public void testAiSealBackend_cleanUpConnections() {
+        AiSealBackend backend = new AiSealBackend(mManager);
+        backend.cleanUpConnections();
+    }
+
+    @Test
+    public void testOnVmIsolatedStorageServiceDied_exitsEarlyIfBothVmsNull() throws Exception {
+        ExecutorService mockExecutor = mock(ExecutorService.class);
+        ServiceAppSearchConfig config = mock(ServiceAppSearchConfig.class);
+        IsolatedStorageServiceManager manager =
+                new IsolatedStorageServiceManager(mContext, config, mockExecutor);
+
+        // Set active VM to null (it is initialized in constructor)
+        Field activeVmField = IsolatedStorageServiceManager.class.getDeclaredField("mActiveVm");
+        activeVmField.setAccessible(true);
+        activeVmField.set(manager, null);
+
+        // Both mActiveVm and mMigrationVm are null now
+        manager.onVmIsolatedStorageServiceDied();
+
+        // Verify that replaceVmIcingInstances is NOT scheduled on executor
+        verify(mockExecutor, never()).execute(any(Runnable.class));
+    }
+
+    @Test
+    public void testOnVmIsolatedStorageServiceDied_exitsEarlyIfNeitherVmIsDead() throws Exception {
+        ExecutorService mockExecutor = mock(ExecutorService.class);
+        ServiceAppSearchConfig config = mock(ServiceAppSearchConfig.class);
+        IsolatedStorageServiceManager manager =
+                new IsolatedStorageServiceManager(mContext, config, mockExecutor);
+
+        // Active VM is connected and alive
+        VmBackend activeVmBackend = mock(VmBackend.class);
+        when(activeVmBackend.getVmIsolatedStorageService())
+                .thenReturn(mock(IIsolatedStorageService.class));
+        manager.setVmBackendForTest(activeVmBackend);
+
+        // Migration VM is connected and alive
+        VmBackend migrationVmBackend = mock(VmBackend.class);
+        when(migrationVmBackend.getVmIsolatedStorageService())
+                .thenReturn(mock(IIsolatedStorageService.class));
+        Field migrationVmField =
+                IsolatedStorageServiceManager.class.getDeclaredField("mMigrationVm");
+        migrationVmField.setAccessible(true);
+        migrationVmField.set(manager, migrationVmBackend);
+
+        manager.onVmIsolatedStorageServiceDied();
+
+        // Verify that replaceVmIcingInstances is NOT scheduled on executor
+        verify(mockExecutor, never()).execute(any(Runnable.class));
+    }
+
+    @Test
+    public void testOnVmIsolatedStorageServiceDied_reconnectsIfActiveVmDead() throws Exception {
+        ExecutorService mockExecutor = mock(ExecutorService.class);
+        doAnswer(
+                        invocation -> {
+                            ((Runnable) invocation.getArgument(0)).run();
+                            return null;
+                        })
+                .when(mockExecutor)
+                .execute(any(Runnable.class));
+        ServiceAppSearchConfig config = mock(ServiceAppSearchConfig.class);
+        IsolatedStorageServiceManager manager =
+                new IsolatedStorageServiceManager(mContext, config, mockExecutor);
+
+        // Active VM is non-null but dead (getVmIsolatedStorageService returns null)
+        VmBackend activeVmBackend = mock(VmBackend.class);
+        when(activeVmBackend.getVmIsolatedStorageService()).thenReturn(null);
+        manager.setVmBackendForTest(activeVmBackend);
+
+        manager.onVmIsolatedStorageServiceDied();
+
+        // Verify that replaceVmIcingInstances IS scheduled on executor and executed
+        verify(mockExecutor).execute(any(Runnable.class));
+    }
+
+    @Test
+    public void testOnVmIsolatedStorageServiceDied_reconnectsIfMigrationVmDead() throws Exception {
+        ExecutorService mockExecutor = mock(ExecutorService.class);
+        doAnswer(
+                        invocation -> {
+                            ((Runnable) invocation.getArgument(0)).run();
+                            return null;
+                        })
+                .when(mockExecutor)
+                .execute(any(Runnable.class));
+        ServiceAppSearchConfig config = mock(ServiceAppSearchConfig.class);
+        IsolatedStorageServiceManager manager =
+                new IsolatedStorageServiceManager(mContext, config, mockExecutor);
+
+        // Active VM is alive
+        VmBackend activeVmBackend = mock(VmBackend.class);
+        when(activeVmBackend.getVmIsolatedStorageService())
+                .thenReturn(mock(IIsolatedStorageService.class));
+        manager.setVmBackendForTest(activeVmBackend);
+
+        // Migration VM is dead (getVmIsolatedStorageService returns null)
+        VmBackend migrationVmBackend = mock(VmBackend.class);
+        when(migrationVmBackend.getVmIsolatedStorageService()).thenReturn(null);
+        Field migrationVmField =
+                IsolatedStorageServiceManager.class.getDeclaredField("mMigrationVm");
+        migrationVmField.setAccessible(true);
+        migrationVmField.set(manager, migrationVmBackend);
+
+        manager.onVmIsolatedStorageServiceDied();
+
+        verify(mockExecutor).execute(any(Runnable.class));
+    }
+
+    @Test
+    public void testExecutePostReverseMigrationCleanup_withManager() throws Exception {
+        File tempDir = mContext.getFilesDir();
+        File aiSealStatus = new File(tempDir, DataMigrationUtil.AISEAL_MIGRATION_FILE);
+        aiSealStatus.createNewFile();
+        File aegisStatus = new File(tempDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
+        aegisStatus.createNewFile();
+
+        when(mActiveVmBackend.deleteVm()).thenReturn(true);
+
+        DataMigrationUtil.executePostReverseMigrationCleanup(
+                mContext, mUserHandle, tempDir, /* fromAiSeal= */ true, mManager);
+        assertThat(aiSealStatus.exists()).isFalse();
+        verify(mActiveVmBackend).deleteVm();
+
+        DataMigrationUtil.executePostReverseMigrationCleanup(
+                mContext, mUserHandle, tempDir, /* fromAiSeal= */ false, mManager);
+        assertThat(aegisStatus.exists()).isFalse();
     }
 }

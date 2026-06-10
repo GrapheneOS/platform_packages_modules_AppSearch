@@ -1718,4 +1718,29 @@ public class DataMigrationUtilTest {
         }
         return result;
     }
+
+    @Test
+    public void testExecutePostReverseMigrationCleanup_fromAiSeal_withoutManager()
+            throws Exception {
+        File aiSealStatus = new File(mAppSearchDir, DataMigrationUtil.AISEAL_MIGRATION_FILE);
+        assertThat(aiSealStatus.createNewFile()).isTrue();
+        assertThat(aiSealStatus.exists()).isTrue();
+
+        DataMigrationUtil.executePostReverseMigrationCleanup(
+                mContext, mUserHandle, mAppSearchDir, /* fromAiSeal= */ true, /* manager= */ null);
+
+        assertThat(aiSealStatus.exists()).isFalse();
+    }
+
+    @Test
+    public void testExecutePostReverseMigrationCleanup_fromAegis_withoutManager() throws Exception {
+        File aegisStatus = new File(mAppSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
+        assertThat(aegisStatus.createNewFile()).isTrue();
+        assertThat(aegisStatus.exists()).isTrue();
+
+        DataMigrationUtil.executePostReverseMigrationCleanup(
+                mContext, mUserHandle, mAppSearchDir, /* fromAiSeal= */ false, /* manager= */ null);
+
+        assertThat(aegisStatus.exists()).isFalse();
+    }
 }

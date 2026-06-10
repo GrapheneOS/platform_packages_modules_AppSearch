@@ -628,11 +628,12 @@ public class DataMigrationUtil {
                 manager.deleteActiveVm();
             }
         } else {
-            IsolatedStorageServiceManager.cleanUp(
-                    context,
-                    unused -> {
-                        deleteMigrationStatus(userHandle, appSearchDir, AEGIS_MIGRATION_FILE);
-                    });
+            if (manager != null) {
+                manager.deleteActiveVm();
+            } else {
+                IsolatedStorageServiceManager.cleanUp(context, unused -> {});
+            }
+            deleteMigrationStatus(userHandle, appSearchDir, AEGIS_MIGRATION_FILE);
         }
     }
 }

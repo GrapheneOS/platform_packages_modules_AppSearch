@@ -182,4 +182,9 @@ final class AegisBackend implements VmBackend {
             mManager.onVmIsolatedStorageServiceDied();
         }
     }
+
+    @Override
+    public void cleanUpConnections() {
+        mManager.cleanUpConnection();
+    }
 }

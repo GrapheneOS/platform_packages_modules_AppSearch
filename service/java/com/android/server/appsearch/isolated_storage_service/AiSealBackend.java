@@ -190,4 +190,9 @@ final class AiSealBackend implements VmBackend {
             mManager.onVmIsolatedStorageServiceDied();
         }
     }
+
+    @Override
+    public void cleanUpConnections() {
+        // No-op for AiSeal
+    }
 }

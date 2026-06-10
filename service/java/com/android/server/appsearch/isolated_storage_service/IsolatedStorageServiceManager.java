@@ -415,8 +415,13 @@ public class IsolatedStorageServiceManager {
                     Log.e(TAG, "Failed to initialize migration VM", e);
                 }
             }
-            mActiveVm.initialize(
-                    forceVmRestart, numRetriesForVmStart, numRetriesForVmConnect, vmInitType);
+            if (mActiveVm != null) {
+                mActiveVm.initialize(
+                        forceVmRestart, numRetriesForVmStart, numRetriesForVmConnect, vmInitType);
+            } else {
+                throw new AppSearchException(
+                        RESULT_INTERNAL_ERROR, "Active VM backend is null during initialization");
+            }
         }
     }
 
@@ -1175,6 +1180,19 @@ public class IsolatedStorageServiceManager {
             Log.i(TAG, "VM initiated valid shutdown request. Not attempting to reconnect");
             return;
         }
+        synchronized (mLock) {
+            boolean isActiveVmDead =
+                    mActiveVm != null && mActiveVm.getVmIsolatedStorageService() == null;
+            boolean isMigrationVmDead =
+                    mMigrationVm != null && mMigrationVm.getVmIsolatedStorageService() == null;
+            if (!isActiveVmDead && !isMigrationVmDead) {
+                Log.i(
+                        TAG,
+                        "Dead VM is neither active nor migration VM. Not attempting to"
+                                + " reconnect");
+                return;
+            }
+        }
         mExecutorService.execute(
                 () -> {
                     synchronized (mLock) {
@@ -1198,6 +1216,10 @@ public class IsolatedStorageServiceManager {
 
     private void replaceVmIcingInstances() {
         synchronized (mLock) {
+            if (mActiveVm == null) {
+                Log.i(TAG, "Active VM is null. Skipping replaceVmIcingInstances.");
+                return;
+            }
             try {
                 mIsReconnecting = true;
                 // TODO(b/421272017): add logs that will cover how many retries we're attempting
@@ -1215,7 +1237,7 @@ public class IsolatedStorageServiceManager {
                 for (UserHandle userHandle : mUserInstancesLocked.keySet()) {
                     try {
                         UserInstance userInstance = mUserInstancesLocked.get(userHandle);
-                        if (userInstance.getActiveEngine() != null) {
+                        if (userInstance.getActiveEngine() != null && mActiveVm != null) {
                             IIcingSearchEngine newActiveEngine =
                                     mActiveVm.getOrCreateIcingConnection(userHandle);
                             userInstance.setActiveEngine(newActiveEngine);
@@ -1402,33 +1424,50 @@ public class IsolatedStorageServiceManager {
         }
     }
 
-    /** Deletes the active VM instance. */
-    public void deleteActiveVm() {
+    void cleanUpConnection() {
         synchronized (mLock) {
-            if (mActiveVm != null) {
-                if (mActiveVm.deleteVm()) {
-                    Log.i(TAG, "Deleted the active VM");
-                } else {
-                    Log.e(TAG, "Active VM not deleted");
-                }
+            if (mIsolatedStorageServiceConnection != null) {
+                cleanUpIsolatedStorageServiceConnection(mIsolatedStorageServiceConnection);
             }
         }
     }
 
+    /** Deletes the active VM instance. */
+    public void deleteActiveVm() {
+        VmBackend vmBackend;
+        synchronized (mLock) {
+            if (mActiveVm == null) {
+                return;
+            }
+            vmBackend = mActiveVm;
+            mActiveVm = null;
+        }
+        if (vmBackend.deleteVm()) {
+            Log.i(TAG, "Deleted the active VM");
+        } else {
+            Log.e(TAG, "Active VM not deleted");
+        }
+        vmBackend.cleanUpConnections();
+    }
+
     /** Deletes the VM used for migration and sets the migration backend to NONE. */
     public void deleteMigrationVm() {
+        VmBackend vmBackend;
         synchronized (mLock) {
-            if (mMigrationVm != null) {
-                if (mMigrationVm.deleteVm()) {
-                    Log.i(TAG, "Deleted the migration VM");
-                } else {
-                    Log.e(TAG, "Migration VM not deleted");
-                }
-                mMigrationVm = null;
-                for (UserInstance userInstance : mUserInstancesLocked.values()) {
-                    userInstance.clearMigrationEngine();
-                }
+            if (mMigrationVm == null) {
+                return;
+            }
+            vmBackend = mMigrationVm;
+            mMigrationVm = null;
+            for (UserInstance userInstance : mUserInstancesLocked.values()) {
+                userInstance.clearMigrationEngine();
             }
         }
+        if (vmBackend.deleteVm()) {
+            Log.i(TAG, "Deleted the migration VM");
+        } else {
+            Log.e(TAG, "Migration VM not deleted");
+        }
+        vmBackend.cleanUpConnections();
     }
 }
