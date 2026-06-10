@@ -1184,8 +1184,10 @@ public class PlatformLogger implements InternalAppSearchLogger {
         // Rate limiting
         // Check the timestamp to see if it is too close to last logged sample
         long currentTimeMillis = SystemClock.elapsedRealtime();
-        if (mLastPushTimeMillisLocked
-                > currentTimeMillis - mConfig.getCachedMinTimeIntervalBetweenSamplesMillis()) {
+        if (shouldAllowCooldown(callType)
+                && mLastPushTimeMillisLocked
+                        > currentTimeMillis
+                                - mConfig.getCachedMinTimeIntervalBetweenSamplesMillis()) {
             int count = mSkippedSampleCountLocked.get(callType, /* valueOfKeyIfNotFound= */ 0);
             ++count;
             mSkippedSampleCountLocked.put(callType, count);
@@ -1193,6 +1195,16 @@ public class PlatformLogger implements InternalAppSearchLogger {
         }
 
         return true;
+    }
+
+    /** Returns whether the given {@code callType} should be subject to rate-limiting cooldowns. */
+    private boolean shouldAllowCooldown(@BaseStats.CallType int callType) {
+        switch (callType) {
+            case BaseStats.INTERNAL_CALL_TYPE_ISOLATED_STORAGE_DATA_MIGRATION:
+                return false;
+            default:
+                return true;
+        }
     }
 
     /**
