@@ -27,7 +27,6 @@ import static android.Manifest.permission.READ_EXTERNAL_STORAGE;
 import static android.Manifest.permission.READ_GLOBAL_APP_SEARCH_DATA;
 import static android.Manifest.permission.READ_HOME_APP_SEARCH_DATA;
 import static android.Manifest.permission.READ_SMS;
-import static android.app.privatecompute.flags.Flags.enablePccFrameworkSupport;
 import static android.permission.PermissionManager.PERMISSION_GRANTED;
 
 import android.annotation.Hide;
@@ -51,6 +50,7 @@ import android.permission.PermissionManager;
 
 import com.android.appsearch.flags.Flags;
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.modules.utils.build.SdkLevel;
 import com.android.server.appsearch.external.localstorage.visibilitystore.CallerAccess;
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityChecker;
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityStore;
@@ -291,7 +291,7 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
         // If the caller is a PCC process, its defining app's UID is the one that should be checked
         // against the package's UID.
         int effectiveCallerUid = callerUid;
-        if (enablePccFrameworkSupport() && isPrivateComputeCoreUid(callerUid)) {
+        if (isPrivateComputeCoreUid(callerUid)) {
             effectiveCallerUid =
                     PackageUtil.getAppUidForPrivateComputeCoreUid(mUserContext, callerUid);
             if (effectiveCallerUid < 0) {
@@ -534,9 +534,7 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
 
     @Override
     public boolean isPrivateComputeCoreUid(int uid) {
-        // TODO(b/463863587): Add isAtLeastC() check after C SDK finalization
-        if (Flags.enablePrivateComputeCoreUidAccess()
-                && android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()) {
+        if (SdkLevel.isAtLeastC() && Flags.enablePrivateComputeCoreUidAccess()) {
             return Process.isPrivateComputeCoreUid(uid);
         }
         return false;
@@ -545,9 +543,7 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
     @VisibleForTesting
     protected boolean isPccTrustedSystemComponent(
             @NonNull AppSearchAttributionSource callerAttributionSource) {
-        // TODO(b/463863587): Add isAtLeastC() check after C SDK finalization
-        if (Flags.enablePrivateComputeCoreUidAccess()
-                && android.app.privatecompute.flags.Flags.enablePccFrameworkSupport()) {
+        if (SdkLevel.isAtLeastC() && Flags.enablePrivateComputeCoreUidAccess()) {
             PccSandboxManager pccSandboxManager =
                     mUserContext.getSystemService(PccSandboxManager.class);
             if (pccSandboxManager != null) {
