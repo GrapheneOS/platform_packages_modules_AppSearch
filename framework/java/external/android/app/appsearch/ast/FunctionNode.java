@@ -37,10 +37,7 @@ import java.lang.annotation.RetentionPolicy;
  */
 @FlaggedApi(Flags.FLAG_ENABLE_ABSTRACT_SYNTAX_TREES)
 public interface FunctionNode extends Node {
-
-    /**
-     * Enums representing functions available to use in the query language.
-     */
+    /** Enums representing functions available to use in the query language. */
     @Hide
     @Retention(RetentionPolicy.SOURCE)
     @StringDef({

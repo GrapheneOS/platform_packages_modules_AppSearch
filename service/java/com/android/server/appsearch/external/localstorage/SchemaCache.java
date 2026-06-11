@@ -40,9 +40,7 @@ import java.util.Objects;
 import java.util.Queue;
 import java.util.Set;
 
-/**
- * Caches and manages schema information for AppSearch.
- */
+/** Caches and manages schema information for AppSearch. */
 @Hide
 public class SchemaCache {
     /**

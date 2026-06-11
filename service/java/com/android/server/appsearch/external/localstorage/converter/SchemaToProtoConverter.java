@@ -37,9 +37,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * Translates an {@link AppSearchSchema} into a {@link SchemaTypeConfigProto}.
- */
+/** Translates an {@link AppSearchSchema} into a {@link SchemaTypeConfigProto}. */
 @Hide
 public final class SchemaToProtoConverter {
     private static final String TAG = "AppSearchSchemaToProtoC";

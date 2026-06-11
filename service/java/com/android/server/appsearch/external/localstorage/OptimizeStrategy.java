@@ -16,7 +16,6 @@
 
 package com.android.server.appsearch.external.localstorage;
 
-
 import android.annotation.Hide;
 
 import com.google.android.icing.proto.GetOptimizeInfoResultProto;

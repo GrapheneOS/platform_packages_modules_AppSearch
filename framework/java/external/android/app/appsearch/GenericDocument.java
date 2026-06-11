@@ -64,15 +64,10 @@ public class GenericDocument {
     /** The maximum number of indexed properties a document can have. */
     private static final int MAX_INDEXED_PROPERTIES = 16;
 
-    /**
-     * Fixed constant synthetic property for parent types.
-     */
-    @Hide
-    public static final String PARENT_TYPES_SYNTHETIC_PROPERTY = "$$__AppSearch__parentTypes";
+    /** Fixed constant synthetic property for parent types. */
+    @Hide public static final String PARENT_TYPES_SYNTHETIC_PROPERTY = "$$__AppSearch__parentTypes";
 
-    /**
-     * An immutable empty {@link GenericDocument}.
-     */
+    /** An immutable empty {@link GenericDocument}. */
     @Hide
     public static final GenericDocument EMPTY = new GenericDocument.Builder<>("", "", "").build();
 

@@ -23,9 +23,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 
-/**
- * Contains attributes of an API caller relevant to its access via visibility store.
- */
+/** Contains attributes of an API caller relevant to its access via visibility store. */
 @Hide
 public class CallerAccess {
     private final String mCallingPackageName;

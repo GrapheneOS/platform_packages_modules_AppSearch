@@ -16,7 +16,6 @@
 
 package com.android.server.appsearch.external.localstorage.util;
 
-
 import android.annotation.Hide;
 
 import org.jspecify.annotations.NonNull;

@@ -38,9 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * Holds data for a {@link GenericDocument}.
- */
+/** Holds data for a {@link GenericDocument}. */
 @Hide
 @SafeParcelable.Class(creator = "GenericDocumentParcelCreator")
 // This won't be used to send data over binder, and we have to use Parcelable for code sync purpose.

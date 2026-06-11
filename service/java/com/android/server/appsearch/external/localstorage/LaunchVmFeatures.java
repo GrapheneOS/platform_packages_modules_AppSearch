@@ -18,7 +18,6 @@ package com.android.server.appsearch.external.localstorage;
 
 import android.annotation.Hide;
 
-
 /**
  * Handles the configuration of Virtual Machine features for system launches.
  *

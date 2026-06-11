@@ -30,9 +30,7 @@ import com.google.android.icing.proto.SchemaTypeConfigProto;
 
 import org.jspecify.annotations.NonNull;
 
-/**
- * Provides utility functions for working with package + database prefixes.
- */
+/** Provides utility functions for working with package + database prefixes. */
 @Hide
 public class PrefixUtil {
     private static final String TAG = "AppSearchPrefixUtil";

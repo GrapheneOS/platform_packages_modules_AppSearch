@@ -415,9 +415,7 @@ public final class SearchResult extends AbstractSafeParcelable {
             return this;
         }
 
-        /**
-         * Clears the {@link MatchInfo}s.
-         */
+        /** Clears the {@link MatchInfo}s. */
         @Hide
         @CanIgnoreReturnValue
         public @NonNull Builder clearMatchInfos() {
@@ -426,9 +424,7 @@ public final class SearchResult extends AbstractSafeParcelable {
             return this;
         }
 
-        /**
-         * Clears the {@link SearchResult}s that were joined.
-         */
+        /** Clears the {@link SearchResult}s that were joined. */
         @Hide
         @CanIgnoreReturnValue
         public @NonNull Builder clearJoinedResults() {

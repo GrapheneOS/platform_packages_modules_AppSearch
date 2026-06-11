@@ -27,9 +27,7 @@ import org.jspecify.annotations.NonNull;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 
-/**
- * Class holds detailed stats for Optimize.
- */
+/** Class holds detailed stats for Optimize. */
 @Hide
 public final class OptimizeStats extends BaseStats {
 

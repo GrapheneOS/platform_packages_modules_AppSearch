@@ -95,7 +95,6 @@ import java.util.Set;
 //  Do not switch unless you've checked that no APIs are affected.
 @SuppressWarnings("JSpecifyNullness")
 public final class SetSchemaRequest {
-
     /**
      * List of Android Permission are supported in {@link
      * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}
@@ -163,8 +162,7 @@ public final class SetSchemaRequest {
      * {@link EnterpriseGlobalSearchSession}. A call from a regular {@link GlobalSearchSession} will
      * not count as having this permission.
      */
-    @Hide
-    public static final int ENTERPRISE_ACCESS = 7;
+    @Hide public static final int ENTERPRISE_ACCESS = 7;
 
     /**
      * A schema with this permission set through {@link
@@ -173,8 +171,7 @@ public final class SetSchemaRequest {
      * be visible. This permission indicates that the protected schema may expose managed profile
      * data for contacts search.
      */
-    @Hide
-    public static final int MANAGED_PROFILE_CONTACTS_ACCESS = 8;
+    @Hide public static final int MANAGED_PROFILE_CONTACTS_ACCESS = 8;
 
     /**
      * The AppSearch enumeration corresponding to {@link
@@ -186,22 +183,19 @@ public final class SetSchemaRequest {
      * is visible to packages holding {@link android.Manifest.permission#EXECUTE_APP_FUNCTIONS}
      * permission (currently associated with system assistant apps).
      */
-    @Hide
-    public static final int EXECUTE_APP_FUNCTIONS = 9;
+    @Hide public static final int EXECUTE_APP_FUNCTIONS = 9;
 
     /**
      * @deprecated The corresponding permission is deprecated. Some documents are already persisted
      *     with this constant, therefore keeping the constant here for compatibility reasons.
      */
-    @Hide
-    @Deprecated public static final int EXECUTE_APP_FUNCTIONS_TRUSTED = 10;
+    @Hide @Deprecated public static final int EXECUTE_APP_FUNCTIONS_TRUSTED = 10;
 
     /**
      * The {@link android.Manifest.permission#PACKAGE_USAGE_STATS} AppSearch supported in {@link
      * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}
      */
-    @Hide
-    public static final int PACKAGE_USAGE_STATS = 11;
+    @Hide public static final int PACKAGE_USAGE_STATS = 11;
 
     /**
      * The visibility access for Private Compute Core.
@@ -220,15 +214,13 @@ public final class SetSchemaRequest {
      * The {@link android.Manifest.permission#DISCOVER_APP_FUNCTIONS} AppSearch supported in {@link
      * SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}.
      */
-    @Hide
-    public static final int DISCOVER_APP_FUNCTIONS = 13;
+    @Hide public static final int DISCOVER_APP_FUNCTIONS = 13;
 
     /**
      * The {@link android.Manifest.permission#EXECUTE_APP_FUNCTIONS_SYSTEM} AppSearch supported in
      * {@link SetSchemaRequest.Builder#addRequiredPermissionsForSchemaTypeVisibility}.
      */
-    @Hide
-    public static final int EXECUTE_APP_FUNCTIONS_SYSTEM = 14;
+    @Hide public static final int EXECUTE_APP_FUNCTIONS_SYSTEM = 14;
 
     private final Set<AppSearchSchema> mSchemas;
     private final Set<String> mSchemasNotDisplayedBySystem;
