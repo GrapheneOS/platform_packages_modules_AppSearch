@@ -37,6 +37,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import android.accounts.Account;
+import android.accounts.OnAccountsUpdateListener;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.AlarmManager;
@@ -69,6 +71,7 @@ import androidx.test.core.app.ApplicationProvider;
 import com.android.dx.mockito.inline.extended.ExtendedMockito;
 import com.android.isolated_storage_service.IIcingSearchEngine;
 import com.android.modules.utils.testing.TestableDeviceConfig;
+import com.android.server.appsearch.external.localstorage.AppSearchImpl;
 import com.android.server.appsearch.icing.proto.IcingSearchEngineOptions;
 import com.android.server.appsearch.icing.proto.PersistType;
 import com.android.server.appsearch.icing.proto.StatusProto;
@@ -91,13 +94,17 @@ import org.mockito.MockitoSession;
 import org.mockito.quality.Strictness;
 
 import java.io.File;
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReadWriteLock;
 
 public class AppSearchUserInstanceManagerTest {
     @Rule
@@ -1329,5 +1336,81 @@ public class AppSearchUserInstanceManagerTest {
                 return backoffMultiplier;
             }
         };
+    }
+
+    @Test
+    @RequiresFlagsEnabled({
+        Flags.FLAG_ENABLE_ASYNC_ACCOUNT_UPDATE,
+        Flags.FLAG_ENABLE_SCHEMAS_WIPEOUT_ACCOUNT_PROPERTY_PATHS
+    })
+    public void testUpdateAccount_isAsynchronous() throws Exception {
+        AppSearchUserInstance userInstance =
+                AppSearchUserInstanceManager.getInstance()
+                        .getOrCreateUserInstance(
+                                mContext,
+                                mUserHandle,
+                                mServiceConfig,
+                                mExecutorManager,
+                                null,
+                                /* enableIsolatedStorageReverseMigration= */ false,
+                                /* isIsolatedStorageAvailable= */ false);
+
+        OnAccountsUpdateListener listener = userInstance.getOnAccountsUpdateListener();
+        assertThat(listener).isNotNull();
+
+        AppSearchImpl appSearchImpl = userInstance.getAppSearchImpl();
+        // We need to simulate a lock contention scenario to verify that the account update
+        // does not block the main thread. Since AppSearchImpl's readWriteLock is private,
+        // we use reflection to obtain it and lock it from a background thread.
+        Field lockField = AppSearchImpl.class.getDeclaredField("mReadWriteLock");
+        lockField.setAccessible(true);
+        ReadWriteLock readWriteLock = (ReadWriteLock) lockField.get(appSearchImpl);
+
+        CountDownLatch lockAcquiredLatch = new CountDownLatch(1);
+        CountDownLatch releaseLockLatch = new CountDownLatch(1);
+        AtomicBoolean threadFailed = new AtomicBoolean(false);
+
+        Thread lockHolderThread =
+                new Thread(
+                        () -> {
+                            readWriteLock.writeLock().lock();
+                            try {
+                                lockAcquiredLatch.countDown();
+                                // Hold the lock until the test thread signals to release
+                                if (!releaseLockLatch.await(10, TimeUnit.SECONDS)) {
+                                    threadFailed.set(true);
+                                }
+                            } catch (Exception e) {
+                                threadFailed.set(true);
+                            } finally {
+                                readWriteLock.writeLock().unlock();
+                            }
+                        });
+        lockHolderThread.start();
+
+        try {
+            // Flow of the test:
+            // 1. Block the test thread until the background thread (lockHolderThread)
+            //    has successfully acquired the write lock on AppSearchImpl.
+            // 2. Trigger the account update listener on the test thread.
+            // 3. Since the flag is enabled, the listener should delegate the work
+            //    asynchronously to the background handler. Therefore, the listener call
+            //    should return immediately without being blocked by the write lock.
+            // 4. In the finally block, we signal the background thread to release the lock
+            //    and wait for it to finish.
+            assertThat(lockAcquiredLatch.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(threadFailed.get()).isFalse();
+
+            long startTime = SystemClock.elapsedRealtime();
+            // This should return immediately because the actual work is posted asynchronously
+            listener.onAccountsUpdated(new Account[] {});
+            long duration = SystemClock.elapsedRealtime() - startTime;
+
+            // Assert that it returned quickly (e.g., in less than 1 second)
+            assertThat(duration).isLessThan(1000L);
+        } finally {
+            releaseLockLatch.countDown();
+            lockHolderThread.join(5000);
+        }
     }
 }
