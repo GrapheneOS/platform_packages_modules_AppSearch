@@ -68,9 +68,7 @@ public final class RemoveBlobResponse extends AbstractSafeParcelable {
         return mResultParcel.getResult();
     }
 
-    /**
-     * Retrieves the underlying parcel representation of the batch result.
-     */
+    /** Retrieves the underlying parcel representation of the batch result. */
     @Hide
     public @NonNull AppSearchBatchResultParcelV2<AppSearchBlobHandle, Void> getResponseParcel() {
         return mResultParcel;

@@ -27,9 +27,7 @@ import java.lang.annotation.Documented;
 import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
 
-/**
- * Indicates that the return value of the annotated API is ignorable.
- */
+/** Indicates that the return value of the annotated API is ignorable. */
 @Hide
 @Documented
 @Target({METHOD, CONSTRUCTOR, TYPE})

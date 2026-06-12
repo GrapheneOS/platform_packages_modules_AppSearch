@@ -43,9 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/**
- * Translates a {@link GenericDocument} into a {@link DocumentProto}.
- */
+/** Translates a {@link GenericDocument} into a {@link DocumentProto}. */
 @Hide
 public final class GenericDocumentToProtoConverter {
     private static final String[] EMPTY_STRING_ARRAY = new String[0];

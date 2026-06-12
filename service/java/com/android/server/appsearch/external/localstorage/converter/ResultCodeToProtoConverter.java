@@ -24,9 +24,7 @@ import com.google.android.icing.proto.StatusProto;
 
 import org.jspecify.annotations.NonNull;
 
-/**
- * Translates an {@link StatusProto.Code} into a {@link AppSearchResult.ResultCode}
- */
+/** Translates an {@link StatusProto.Code} into a {@link AppSearchResult.ResultCode} */
 @Hide
 public final class ResultCodeToProtoConverter {
 

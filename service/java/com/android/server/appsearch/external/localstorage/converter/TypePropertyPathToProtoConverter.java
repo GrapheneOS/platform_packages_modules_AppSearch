@@ -27,9 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/**
- * Translates a <code>Map<String, List<String>></code> into <code>List<TypePropertyMask></code>.
- */
+/** Translates a {@code Map<String, List<String>>} into {@code List<TypePropertyMask>}. */
 @Hide
 public final class TypePropertyPathToProtoConverter {
     private TypePropertyPathToProtoConverter() {}

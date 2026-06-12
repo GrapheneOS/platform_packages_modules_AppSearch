@@ -16,7 +16,6 @@
 
 package android.app.appsearch.checker.nullness.qual;
 
-
 import android.annotation.Hide;
 
 import java.lang.annotation.ElementType;

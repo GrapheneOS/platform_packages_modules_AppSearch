@@ -23,7 +23,6 @@ import android.app.appsearch.stats.BaseStats;
 import org.jspecify.annotations.NonNull;
 
 // TODO(b/319285816): link converter here.
-
 /**
  * Class holds detailed stats of a click action, converted from {@link
  * android.app.appsearch.PutDocumentsRequest#getTakenActionGenericDocuments}.

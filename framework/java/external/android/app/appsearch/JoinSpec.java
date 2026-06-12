@@ -145,12 +145,9 @@ public final class JoinSpec extends AbstractSafeParcelable {
      * <p>For instance, if a document with an id of "id1" exists in the namespace "ns" within the
      * database "db" created by package "pkg", this would evaluate to "pkg$db/ns#id1".
      */
-    @Hide
-    public static final String QUALIFIED_ID = "this.qualifiedId()";
+    @Hide public static final String QUALIFIED_ID = "this.qualifiedId()";
 
-    /**
-     * Aggregation scoring strategy for join spec.
-     */
+    /** Aggregation scoring strategy for join spec. */
     @Hide
     // NOTE: The integer values of these constants must match the proto enum constants in
     // {@link JoinSpecProto.AggregationScoreStrategy.Code}

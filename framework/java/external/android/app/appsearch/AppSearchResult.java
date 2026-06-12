@@ -45,9 +45,7 @@ import java.util.concurrent.ExecutionException;
 public final class AppSearchResult<ValueType> {
     private static final String TAG = "AppSearchResult";
 
-    /**
-     * Result codes from {@link AppSearchSession} methods.
-     */
+    /** Result codes from {@link AppSearchSession} methods. */
     @Hide
     @IntDef(
             value = {
@@ -247,9 +245,7 @@ public final class AppSearchResult<ValueType> {
         return new AppSearchResult<>(resultCode, /* resultValue= */ null, errorMessage);
     }
 
-    /**
-     * Creates a new failed {@link AppSearchResult} by a AppSearchResult in another type.
-     */
+    /** Creates a new failed {@link AppSearchResult} by a AppSearchResult in another type. */
     @Hide
     public static @NonNull <ValueType> AppSearchResult<ValueType> newFailedResult(
             @NonNull AppSearchResult<?> otherFailedResult) {

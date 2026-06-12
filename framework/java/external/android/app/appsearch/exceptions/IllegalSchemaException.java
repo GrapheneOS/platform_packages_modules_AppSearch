@@ -16,7 +16,6 @@
 
 package android.app.appsearch.exceptions;
 
-
 import android.annotation.Hide;
 
 import org.jspecify.annotations.NonNull;

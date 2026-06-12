@@ -16,7 +16,6 @@
 
 package android.app.appsearch.checker.initialization.qual;
 
-
 import android.annotation.Hide;
 
 import java.lang.annotation.ElementType;

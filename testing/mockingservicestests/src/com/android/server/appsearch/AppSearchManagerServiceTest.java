@@ -124,6 +124,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.ParcelFileDescriptor;
@@ -2629,7 +2630,8 @@ public class AppSearchManagerServiceTest {
         public String getSystemServiceName(Class<?> serviceClass) {
             // AiSealManager is a new service and isn't inherently mapped to a string name in the
             // mock ContextWrapper. We map it here explicitly so that our tests can intercept it.
-            if (AiSealManager.class.equals(serviceClass)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN
+                    && AiSealManager.class.equals(serviceClass)) {
                 return "aiseal";
             }
             return super.getSystemServiceName(serviceClass);

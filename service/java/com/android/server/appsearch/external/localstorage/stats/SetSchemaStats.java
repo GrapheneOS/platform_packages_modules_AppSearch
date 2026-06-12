@@ -31,9 +31,7 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.Objects;
 
-/**
- * Class holds detailed stats for {@link android.app.appsearch.AppSearchSession#setSchema}.
- */
+/** Class holds detailed stats for {@link android.app.appsearch.AppSearchSession#setSchema}. */
 @Hide
 public final class SetSchemaStats extends BaseStats {
 

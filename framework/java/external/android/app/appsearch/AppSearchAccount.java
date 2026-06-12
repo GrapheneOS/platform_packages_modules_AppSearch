@@ -42,23 +42,14 @@ public final class AppSearchAccount extends GenericDocument {
     /** The name of the schema type for {@link AppSearchAccount} documents. */
     public static final String SCHEMA_TYPE = "builtin:Account";
 
-    /**
-     * The property name of the type of an account.
-     */
-    @Hide
-    public static final String PROPERTY_ACCOUNT_TYPE = "accountType";
+    /** The property name of the type of an account. */
+    @Hide public static final String PROPERTY_ACCOUNT_TYPE = "accountType";
 
-    /**
-     * The property name of the name of an account.
-     */
-    @Hide
-    public static final String PROPERTY_ACCOUNT_NAME = "accountName";
+    /** The property name of the name of an account. */
+    @Hide public static final String PROPERTY_ACCOUNT_NAME = "accountName";
 
-    /**
-     * The property name of the id of an account.
-     */
-    @Hide
-    public static final String PROPERTY_ACCOUNT_ID = "accountId";
+    /** The property name of the id of an account. */
+    @Hide public static final String PROPERTY_ACCOUNT_ID = "accountId";
 
     public static final AppSearchSchema SCHEMA =
             new AppSearchSchema.Builder(SCHEMA_TYPE)

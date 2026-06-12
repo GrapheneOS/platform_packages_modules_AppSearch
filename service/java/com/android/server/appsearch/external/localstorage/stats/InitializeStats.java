@@ -34,9 +34,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-/**
- * Class holds detailed stats for initialization
- */
+/** Class holds detailed stats for initialization */
 @Hide
 public final class InitializeStats extends BaseStats {
     /**

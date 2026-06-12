@@ -27,9 +27,7 @@ import com.google.protobuf.ByteString;
 
 import org.jspecify.annotations.NonNull;
 
-/**
- * Translates a {@link AppSearchBlobHandle} into {@link PropertyProto.BlobHandleProto}.
- */
+/** Translates a {@link AppSearchBlobHandle} into {@link PropertyProto.BlobHandleProto}. */
 @Hide
 public final class BlobHandleToProtoConverter {
     private BlobHandleToProtoConverter() {}

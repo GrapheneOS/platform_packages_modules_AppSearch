@@ -47,9 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Translates a {@link SearchResultProto} into {@link SearchResult}s.
- */
+/** Translates a {@link SearchResultProto} into {@link SearchResult}s. */
 @Hide
 public class SearchResultToProtoConverter {
     private SearchResultToProtoConverter() {}

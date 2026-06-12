@@ -18,10 +18,7 @@ package android.app.appsearch.usagereporting;
 
 import android.annotation.Hide;
 
-
-/**
- * Wrapper class for action constants.
- */
+/** Wrapper class for action constants. */
 @Hide
 public final class ActionConstants {
     /**

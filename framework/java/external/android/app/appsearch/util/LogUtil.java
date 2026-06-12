@@ -27,9 +27,7 @@ import android.util.Log;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Utilities for logging to logcat.
- */
+/** Utilities for logging to logcat. */
 @Hide
 public final class LogUtil {
     /**

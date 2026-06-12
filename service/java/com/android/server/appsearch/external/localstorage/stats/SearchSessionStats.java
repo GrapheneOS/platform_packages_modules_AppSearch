@@ -30,7 +30,6 @@ import java.util.List;
 import java.util.Objects;
 
 // TODO(b/319285816): link converter here.
-
 /**
  * Class holds detailed stats of a search session, converted from {@link
  * android.app.appsearch.PutDocumentsRequest#getTakenActionGenericDocuments}. It contains a list of

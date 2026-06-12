@@ -33,9 +33,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/**
- * An interface which exposes environment specific methods for AppSearch.
- */
+/** An interface which exposes environment specific methods for AppSearch. */
 @Hide
 public interface AppSearchEnvironment {
 
