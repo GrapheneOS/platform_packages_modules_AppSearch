@@ -1621,6 +1621,28 @@ public class DataMigrationUtilTest {
     }
 
     @Test
+    public void testWipeHostIcingStorage_deletesIcingDirWhenNoExcludedDirsExist() throws Exception {
+        File icingDir = mTemporaryFolder.newFolder("icingDirToWipe");
+
+        // Create directories and files that are not in the EXCLUDED_ICING_DIRS set
+        File otherDir = new File(icingDir, "other_dir");
+        otherDir.mkdirs();
+        File otherFile = new File(otherDir, "other_file");
+        otherFile.createNewFile();
+
+        File topLevelFile = new File(icingDir, "top_level_file");
+        topLevelFile.createNewFile();
+
+        DataMigrationUtil.wipeHostIcingStorage(icingDir);
+
+        // Verify that since no excluded directories were present, the entire icingDir
+        // and its contents were successfully wiped and deleted.
+        assertThat(otherDir.exists()).isFalse();
+        assertThat(topLevelFile.exists()).isFalse();
+        assertThat(icingDir.exists()).isFalse();
+    }
+
+    @Test
     @RequiresFlagsEnabled(Flags.FLAG_ENABLE_SCHEMAS_WIPEOUT_ACCOUNT_PROPERTY_PATHS)
     public void testAppSearchImplInit_recreatesAccountDirIfMissing() throws Exception {
         File accountDir = new File(mAppSearchDir, "account_dir");
