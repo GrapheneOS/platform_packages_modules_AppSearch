@@ -57,6 +57,9 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Utils to migrate data from AppSearch to IsolatedStorage.
@@ -69,6 +72,11 @@ public class DataMigrationUtil {
 
     public static final String AEGIS_MIGRATION_FILE = "data_migration_status";
     public static final String AISEAL_MIGRATION_FILE = "aiseal_data_migration_status";
+
+    // These directories will still be used no matter which backend we are connecting.
+    // So we need to keep them during host icing storage wipe.
+    private static final Set<String> EXCLUDED_ICING_DIRS =
+            new HashSet<>(Arrays.asList("blob_dir", "account_dir"));
 
     // We try at max 3 times to do the migration if there is some failures for putDocument.
     // For other kinds of failures, we don't respect this limit and will retry until it succeeds.
@@ -223,15 +231,13 @@ public class DataMigrationUtil {
             if (files != null) {
                 for (int i = 0; i < files.length; ++i) {
                     File file = files[i];
-                    // blob_dir will still be used no matter which backend we are
-                    // connecting. So we need to keep it.
-                    if (!file.getName().equals("blob_dir")) {
+                    if (EXCLUDED_ICING_DIRS.contains(file.getName())) {
+                        all_deleted = false;
+                    } else {
                         if (!deleteDirectoryRecursively(file)) {
                             Log.e(TAG, "Data migration: failed to delete " + file.getName());
                             all_deleted = false;
                         }
-                    } else {
-                        all_deleted = false;
                     }
                 }
             }
