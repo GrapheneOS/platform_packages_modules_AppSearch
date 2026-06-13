@@ -663,6 +663,10 @@ public class AppSearchManagerService extends SystemService {
 
             AppSearchMaintenanceService.cancelFullyPersistJobIfScheduled(
                     mContext, userHandle.getIdentifier());
+            if (removeUserData) {
+                AppSearchMaintenanceService.cancelMaintainAnnIndexJobIfScheduled(
+                        mContext, userHandle.getIdentifier());
+            }
             if (LogUtil.INFO) {
                 Log.i(TAG, "Removed AppSearchImpl instance for: " + userHandle);
             }
