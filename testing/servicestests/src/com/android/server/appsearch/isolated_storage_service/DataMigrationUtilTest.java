@@ -547,6 +547,77 @@ public class DataMigrationUtilTest {
     }
 
     @Test
+    public void testDataMigrationSucceed_excludesAccountDir() throws Exception {
+        File appSearchDir = mTemporaryFolder.newFolder("appsearch_excludes_account_dir");
+        File icingDir = new File(appSearchDir, "icing");
+        File dataMigrationStatusFile =
+                new File(appSearchDir, DataMigrationUtil.AEGIS_MIGRATION_FILE);
+        AppSearchEnvironmentFactory.setEnvironmentInstanceForTest(
+                new FrameworkAppSearchEnvironment() {
+                    @Override
+                    public File getAppSearchDir(
+                            @NonNull Context unused, @NonNull UserHandle userHandle) {
+                        return appSearchDir;
+                    }
+                });
+        // This should create appsearchDir/icing/version file
+        AppSearchImpl appSearchImpl =
+                AppSearchImpl.create(
+                        icingDir, mUnlimitedConfig, AppSearchUserPlugins.EMPTY, ALWAYS_OPTIMIZE);
+        int docCount = 10;
+        populateEmailsInAppSearchImpl(appSearchImpl, "package1", "database1", "id", docCount);
+
+        // Create account_dir inside host icingDir to simulate it exists
+        File accountDir = new File(icingDir, "account_dir");
+        accountDir.mkdirs();
+        File dummyAccountFile = new File(accountDir, "dummy_account_file");
+        dummyAccountFile.createNewFile();
+
+        // Do data migration.
+        DataMigrationStats stats =
+                DataMigrationUtil.runDataMigrationForUser(
+                        mContext,
+                        mUserHandle,
+                        appSearchImpl,
+                        mVmIcingSearchEngine,
+                        /* enableVm= */ true,
+                        /* logger= */ null,
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+        assertThat(appSearchImpl.isVmEnabled()).isTrue();
+
+        // Verify host account_dir is not wiped
+        assertThat(accountDir.exists()).isTrue();
+        assertThat(dummyAccountFile.exists()).isTrue();
+        // Verify destination dir does not have account_dir
+        assertThat(new File(mVmIcingSearchEngineDir, "account_dir").exists()).isFalse();
+
+        // check stats
+        int okStatusCode = StatusProto.Code.OK.getNumber();
+        assertThat(stats.getDataMigrationStatus()).isEqualTo(okStatusCode);
+        assertThat(stats.getVMInitStatus()).isEqualTo(okStatusCode);
+        assertThat(stats.getNumberOfDocsSucceeded()).isEqualTo(docCount);
+
+        // check dumpsys file
+        assertThat(dataMigrationStatusFile.exists()).isTrue();
+
+        // Check AppSearchImpl after migration works
+        SearchSpecProto searchSpec =
+                SearchSpecProto.newBuilder()
+                        .setQuery("") // an empty query will return all docs.
+                        .setTermMatchType(TermMatchType.Code.PREFIX)
+                        .build();
+        SearchResultProto searchResult =
+                appSearchImpl.rawSearch(
+                        searchSpec,
+                        ScoringSpecProto.newBuilder().build(),
+                        ResultSpecProto.newBuilder()
+                                .setNumToScore(Integer.MAX_VALUE)
+                                .setNumPerPage(Integer.MAX_VALUE)
+                                .build());
+        assertThat(searchResult.getResultsCount()).isEqualTo(docCount);
+    }
+
+    @Test
     public void testDataMigrationToAiSealSucceed() throws Exception {
         File appSearchDir = mTemporaryFolder.newFolder("appsearch");
         File icingDir = new File(appSearchDir, "icing");
@@ -1512,6 +1583,74 @@ public class DataMigrationUtilTest {
                 PersistType.Code.LITE,
                 /* callStatsBuilder= */ null);
         assertThat(batchResultBuilder.build().getFailures()).isEmpty();
+    }
+
+    @Test
+    public void testWipeHostIcingStorage_excludesBlobDirAndAccountDir() throws Exception {
+        File icingDir = mTemporaryFolder.newFolder("icingDirToWipe");
+        File blobDir = new File(icingDir, "blob_dir");
+        blobDir.mkdirs();
+        File blobFile = new File(blobDir, "blob_file");
+        blobFile.createNewFile();
+
+        File accountDir = new File(icingDir, "account_dir");
+        accountDir.mkdirs();
+        File accountFile = new File(accountDir, "accounts_file");
+        accountFile.createNewFile();
+
+        File otherDir = new File(icingDir, "other_dir");
+        otherDir.mkdirs();
+        File otherFile = new File(otherDir, "other_file");
+        otherFile.createNewFile();
+
+        File topLevelFile = new File(icingDir, "top_level_file");
+        topLevelFile.createNewFile();
+
+        DataMigrationUtil.wipeHostIcingStorage(icingDir);
+
+        // icingDir should still exist because we kept blob_dir and account_dir
+        assertThat(icingDir.exists()).isTrue();
+        assertThat(blobDir.exists()).isTrue();
+        assertThat(blobFile.exists()).isTrue();
+        assertThat(accountDir.exists()).isTrue();
+        assertThat(accountFile.exists()).isTrue();
+
+        // other things should be wiped
+        assertThat(otherDir.exists()).isFalse();
+        assertThat(topLevelFile.exists()).isFalse();
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_SCHEMAS_WIPEOUT_ACCOUNT_PROPERTY_PATHS)
+    public void testAppSearchImplInit_recreatesAccountDirIfMissing() throws Exception {
+        File accountDir = new File(mAppSearchDir, "account_dir");
+        assertThat(accountDir.exists()).isTrue();
+
+        mAppSearchImpl.close();
+
+        deleteDirRecursivelyForTest(accountDir);
+        assertThat(accountDir.exists()).isFalse();
+
+        mAppSearchImpl =
+                AppSearchImpl.create(
+                        mAppSearchDir,
+                        mUnlimitedConfig,
+                        AppSearchUserPlugins.EMPTY,
+                        ALWAYS_OPTIMIZE);
+
+        assertThat(accountDir.exists()).isTrue();
+    }
+
+    private static void deleteDirRecursivelyForTest(@NonNull File dir) {
+        if (dir.isDirectory()) {
+            File[] files = dir.listFiles();
+            if (files != null) {
+                for (File file : files) {
+                    deleteDirRecursivelyForTest(file);
+                }
+            }
+        }
+        dir.delete();
     }
 
     /**
