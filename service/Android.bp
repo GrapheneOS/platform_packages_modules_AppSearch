@@ -21,13 +21,6 @@ package {
     default_applicable_licenses: ["packages_modules_appsearch_license"],
 }
 
-genrule {
-    name: "statslog-appsearch-java-gen",
-    tools: ["stats-log-api-gen"],
-    cmd: "$(location stats-log-api-gen) --java $(out) --module appsearch --javaPackage com.android.server.appsearch.stats --javaClass AppSearchStatsLog",
-    out: ["com/android/server/appsearch/stats/AppSearchStatsLog.java"],
-}
-
 java_library_static {
     name: "appsearch-metrics-protos-lite",
     host_supported: true,
@@ -55,17 +48,14 @@ java_library_static {
     sdk_version: "current",
 }
 
-java_library {
+java_stats_log_library {
     name: "statslog-appsearch-lib",
-    srcs: [":statslog-appsearch-java-gen"],
-    libs: [
-        // needed for restricted atoms.
-        "androidx.annotation_annotation",
-        // add StatsLog as a dependency of the generated file.
-        "framework-statsd.stubs.module_lib",
-    ],
+    module_name: "appsearch",
+    package_name: "com.android.server.appsearch.stats",
+    class_name: "AppSearchStatsLog",
+    libs: ["framework-statsd.stubs.module_lib"],
     sdk_version: "module_current",
-    min_sdk_version: "Tiramisu",
+    min_sdk_version: "31",
     apex_available: ["com.android.appsearch"],
 }
 
