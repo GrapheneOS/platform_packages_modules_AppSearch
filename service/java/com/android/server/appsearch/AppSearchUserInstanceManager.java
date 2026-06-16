@@ -273,13 +273,17 @@ public final class AppSearchUserInstanceManager {
         mFutureInstanceMapLock.lock();
         try {
             AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
-            if (record != null) {
-                instanceFuture = record.getFuture();
-            }
-            if (instanceFuture == null) {
+            if (record == null) {
                 throw new IllegalStateException(
-                        "AppSearchUserInstanceFuture has never been created for: " + userHandle);
+                        "AppSearchUserInstance has never been created or user data was removed for:"
+                                + " "
+                                + userHandle);
             }
+            if (record.getState() == AppSearchUserInstanceRecord.InstanceState.CLOSED) {
+                throw new IllegalStateException(
+                        "AppSearchUserInstance is closed for: " + userHandle);
+            }
+            instanceFuture = record.getFuture();
         } finally {
             mFutureInstanceMapLock.unlock();
         }
@@ -320,7 +324,7 @@ public final class AppSearchUserInstanceManager {
         CompletableFuture<AppSearchUserInstance> instanceFuture = null;
         if (mFutureInstanceMapLock.tryLock()) {
             try {
-                AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+                AppSearchUserInstanceRecord record = getActiveUserInstanceRecordLocked(userHandle);
                 if (record != null) {
                     instanceFuture = record.getFuture();
                 }
@@ -826,6 +830,23 @@ public final class AppSearchUserInstanceManager {
         appsearchImpl.updateAccountStore(allExistingAccounts, renamedAccounts);
     }
 
+    @GuardedBy("mFutureInstanceMapLock")
+    @Nullable
+    private AppSearchUserInstanceRecord getActiveUserInstanceRecordLocked(
+            @NonNull UserHandle userHandle) {
+        AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+        if (record == null) {
+            return null;
+        }
+        if (record.getState() == AppSearchUserInstanceRecord.InstanceState.CLOSED) {
+            if (LogUtil.INFO) {
+                Log.i(TAG, "Instance was closed for userHandle: " + userHandle);
+            }
+            return null;
+        }
+        return record;
+    }
+
     /**
      * Get a valid user instance future given a user handle.
      *
@@ -848,12 +869,13 @@ public final class AppSearchUserInstanceManager {
     @GuardedBy("mFutureInstanceMapLock")
     private CompletableFuture<AppSearchUserInstance> getValidUserInstanceFutureLocked(
             UserHandle userHandle) {
-        AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
+        AppSearchUserInstanceRecord record = getActiveUserInstanceRecordLocked(userHandle);
         if (record == null) {
             if (LogUtil.INFO) {
                 Log.i(
                         TAG,
-                        "Future was not created. Creating instance for userHandle: " + userHandle);
+                        "Future was not created or is closed. Creating instance for userHandle: "
+                                + userHandle);
             }
             return null;
         }
@@ -877,7 +899,22 @@ public final class AppSearchUserInstanceManager {
         CompletableFuture<AppSearchUserInstance> instanceFuture = null;
         mFutureInstanceMapLock.lock();
         try {
-            AppSearchUserInstanceRecord record = mFutureInstancesLocked.remove(userHandle);
+            AppSearchUserInstanceRecord record;
+            if (removeUserData) {
+                record = mFutureInstancesLocked.remove(userHandle);
+                if (record != null) {
+                    Log.i(TAG, "Permanently removing user record from map for: " + userHandle);
+                }
+            } else {
+                record = mFutureInstancesLocked.get(userHandle);
+                if (record != null) {
+                    Log.i(
+                            TAG,
+                            "Closing active user instance (keeping record in CLOSED state) for: "
+                                    + userHandle);
+                    record.close();
+                }
+            }
             if (record != null) {
                 instanceFuture = record.getFuture();
             }

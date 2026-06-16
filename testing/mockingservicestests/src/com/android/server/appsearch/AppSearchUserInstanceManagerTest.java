@@ -708,8 +708,14 @@ public class AppSearchUserInstanceManagerTest {
     public void getUserInstance_instanceNotFound_throwsException() {
         AppSearchUserInstanceManager manager = AppSearchUserInstanceManager.getInstance();
 
-        assertThrows(
-                IllegalStateException.class, () -> manager.getUserInstance(new UserHandle(-1)));
+        IllegalStateException exception =
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> manager.getUserInstance(new UserHandle(-1)));
+        assertThat(exception.getMessage())
+                .contains(
+                        "AppSearchUserInstance has never been created or user data was removed"
+                                + " for");
     }
 
     @Test
@@ -1181,6 +1187,45 @@ public class AppSearchUserInstanceManagerTest {
         return mockConfig;
     }
 
+    @Test
+    public void closeAndRemoveUserInstance_temporaryClose_keepsRecordAndSetsClosed()
+            throws AppSearchException {
+        AppSearchUserInstanceManager manager = AppSearchUserInstanceManager.getInstance();
+        manager.getOrCreateUserInstance(
+                mContext,
+                mUserHandle,
+                mServiceConfig,
+                mExecutorManager,
+                null,
+                /* enableIsolatedStorageReverseMigration= */ false,
+                /* isIsolatedStorageAvailable= */ false,
+                /* callStatsBuilder= */ null);
+
+        manager.closeAndRemoveUserInstance(mUserHandle, /* removeUserData= */ false);
+
+        // Record is kept in map, so it is still listed in handles
+        assertThat(manager.getAllUserHandles()).contains(mUserHandle);
+
+        // Getting instance should fail because it is CLOSED
+        IllegalStateException exception =
+                assertThrows(
+                        IllegalStateException.class, () -> manager.getUserInstance(mUserHandle));
+        assertThat(exception.getMessage()).contains("AppSearchUserInstance is closed for");
+        assertThat(manager.getUserInstanceOrNull(mUserHandle)).isNull();
+
+        // Re-creating should succeed
+        AppSearchUserInstance newInstance =
+                manager.getOrCreateUserInstance(
+                        mContext,
+                        mUserHandle,
+                        mServiceConfig,
+                        mExecutorManager,
+                        null,
+                        /* enableIsolatedStorageReverseMigration= */ false,
+                        /* isIsolatedStorageAvailable= */ false,
+                        /* callStatsBuilder= */ null);
+        assertThat(newInstance).isNotNull();
+    }
 
     /**
      * Creates a ServiceAppSearchConfig that can be mocked as other implementations are final in
