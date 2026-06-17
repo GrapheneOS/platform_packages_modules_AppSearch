@@ -131,6 +131,8 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
     public static final String KEY_ISOLATED_STORAGE_MEMORY_BYTES = "isolated_storage_memory_bytes";
     public static final String KEY_LIGHTWEIGHT_PERSIST_TYPE = "lightweight_persist_type";
     public static final String KEY_ISOLATED_STORAGE_DISABLED = "isolated_storage_disabled";
+    public static final String KEY_ISOLATED_STORAGE_MIGRATION_DELAY_SECONDS =
+            "isolated_storage_migration_delay_seconds";
     public static final String KEY_ISOLATED_STORAGE_MIGRATION_DISABLED =
             "isolated_storage_migration_disabled";
     public static final String KEY_ISOLATED_STORAGE_DELETE_CE_VMS =
@@ -797,6 +799,16 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                 DeviceConfig.NAMESPACE_APPSEARCH,
                 KEY_ISOLATED_STORAGE_DISABLED,
                 IsolatedStorageServiceManager.DEFAULT_ISOLATED_STORAGE_DISABLED);
+    }
+
+    @Override
+    public int getIsolatedStorageMigrationDelaySeconds() {
+        return Math.max(
+                0,
+                DeviceConfig.getInt(
+                        DeviceConfig.NAMESPACE_APPSEARCH,
+                        KEY_ISOLATED_STORAGE_MIGRATION_DELAY_SECONDS,
+                        DEFAULT_ISOLATED_STORAGE_MIGRATION_DELAY_SECONDS));
     }
 
     @Override
