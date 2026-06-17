@@ -934,3 +934,10 @@ flag {
     description: "Enables read during ANN maintenance in Icing."
     bug: "540346408"
 }
+
+flag {
+    name: "enable_appsearch_manager_service_stop_after_indexers"
+    namespace: "appsearch"
+    description: "Controls whether AppSearchManagerService is stopped after indexers during user stopping."
+    bug: "420958612"
+}
