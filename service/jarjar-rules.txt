@@ -11,6 +11,7 @@ rule com.google.android.appsearch.proto.** com.android.server.appsearch.appsearc
 
 # These must be kept in sync with the sources of framework-utils-appsearch
 rule com.android.internal.util.Preconditions* com.android.server.appsearch.internal.util.Preconditions@1
+rule com.android.modules.utils.build.** com.android.server.appsearch.modules.utils.build.@1
 
 # Repackage generated flag classes.
 # Rename the class names but not literals.

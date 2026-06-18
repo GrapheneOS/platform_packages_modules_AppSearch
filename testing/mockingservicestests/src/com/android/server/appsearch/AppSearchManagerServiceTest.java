@@ -141,6 +141,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.android.appsearch.flags.Flags;
 import com.android.dx.mockito.inline.extended.ExtendedMockito;
+import com.android.modules.utils.build.SdkLevel;
 import com.android.modules.utils.testing.ExtendedMockitoRule;
 import com.android.modules.utils.testing.TestableDeviceConfig;
 import com.android.server.appsearch.ServiceTestUtil.MockServiceManager;
@@ -2022,9 +2023,9 @@ public class AppSearchManagerServiceTest {
         verify(readExecutorSpy, times(1)).execute(any());
     }
 
-@Test
-    @RequiresFlagsEnabled(android.app.privatecompute.flags.Flags.FLAG_ENABLE_PCC_FRAMEWORK_SUPPORT)
+    @Test
     public void testVerifyCallingPackage_pccUidMatch_success() throws Exception {
+        assumeTrue(SdkLevel.isAtLeastC());
         String definingPackageName = "com.pcc.defining.app";
         int actualUid = AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid)
                 .getUid();
@@ -2054,8 +2055,8 @@ public class AppSearchManagerServiceTest {
     }
 
     @Test
-    @RequiresFlagsEnabled(android.app.privatecompute.flags.Flags.FLAG_ENABLE_PCC_FRAMEWORK_SUPPORT)
     public void testVerifyCallingPackage_pccUidMismatch_throwsSecurityException() throws Exception {
+        assumeTrue(SdkLevel.isAtLeastC());
         String claimedPackageName = "com.some.other.app";
         int actualUid = AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid)
                 .getUid();

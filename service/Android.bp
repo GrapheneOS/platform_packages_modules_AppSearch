@@ -80,6 +80,7 @@ java_defaults {
 
         "appsearch_flags_java_lib",
         "modules-utils-preconditions",
+        "modules-utils-build",
 
         "android.app.appfunctions.exported-flags-aconfig-java",
         "android.permission.flags-aconfig-java-export",
