@@ -16,7 +16,6 @@
 package com.android.server.appsearch.util;
 
 import static android.app.appsearch.AppSearchResult.throwableToFailedResult;
-import static android.app.privatecompute.flags.Flags.enablePccFrameworkSupport;
 
 import android.Manifest;
 import android.annotation.BinderThread;
@@ -33,7 +32,6 @@ import android.app.appsearch.aidl.AppSearchResultParcelV2;
 import android.app.appsearch.aidl.IAppSearchBatchResultCallback;
 import android.app.appsearch.aidl.IAppSearchResultCallback;
 import android.app.appsearch.annotation.CanIgnoreReturnValue;
-import android.app.privatecompute.flags.Flags;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Binder;
@@ -45,6 +43,7 @@ import android.util.ArraySet;
 import android.util.Log;
 
 import com.android.internal.annotations.GuardedBy;
+import com.android.modules.utils.build.SdkLevel;
 import com.android.server.appsearch.AppSearchUserInstanceManager;
 
 import java.util.Objects;
@@ -256,7 +255,7 @@ public class ServiceImplHelper {
         // If the caller is a PCC, its defining app's UID is the one that should be checked against
         // the package's UID.
         int definingAppUid = actualCallingUid;
-        if (enablePccFrameworkSupport() && Process.isPrivateComputeCoreUid(actualCallingUid)) {
+        if (SdkLevel.isAtLeastC() && Process.isPrivateComputeCoreUid(actualCallingUid)) {
             definingAppUid =
                     PackageUtil.getAppUidForPrivateComputeCoreUid(
                             actualCallingUserContext, actualCallingUid);

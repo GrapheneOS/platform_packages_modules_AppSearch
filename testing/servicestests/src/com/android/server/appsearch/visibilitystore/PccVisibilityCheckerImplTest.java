@@ -17,10 +17,10 @@
 package com.android.server.appsearch.visibilitystore;
 
 import static android.Manifest.permission.READ_SMS;
-import static android.app.privatecompute.flags.Flags.FLAG_ENABLE_PCC_FRAMEWORK_SUPPORT;
 
 import static com.google.common.truth.Truth.assertThat;
 
+import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -31,7 +31,6 @@ import android.app.appsearch.SetSchemaRequest;
 import android.app.appsearch.aidl.AppSearchAttributionSource;
 import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.app.appsearch.testutil.FakeAppSearchConfig;
-import android.app.appsearch.testutil.FrameworkFlagUtils;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.pm.PackageManager;
@@ -41,6 +40,7 @@ import android.util.ArrayMap;
 
 import androidx.test.core.app.ApplicationProvider;
 
+import com.android.modules.utils.build.SdkLevel;
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
 import com.android.server.appsearch.external.localstorage.AppSearchUserPlugins;
 import com.android.server.appsearch.external.localstorage.OptimizeStrategy;
@@ -77,7 +77,7 @@ public class PccVisibilityCheckerImplTest {
 
     @Before
     public void setUp() throws Exception {
-        FrameworkFlagUtils.assumeFlagIsEnabled(FLAG_ENABLE_PCC_FRAMEWORK_SUPPORT);
+        assumeTrue(SdkLevel.isAtLeastC());
         Context context = ApplicationProvider.getApplicationContext();
         Context contextWrapper =
                 new ContextWrapper(context) {
