@@ -376,9 +376,7 @@ public final class AppsIndexerUserInstance {
         try {
             Objects.requireNonNull(appsUpdateStats);
             // Check if there was a prior run
-            boolean isAppIndexerUpdated =
-                    Flags.enableAllPackageIndexingOnIndexerUpdate()
-                            && checkAndUpdateIndexerVersion();
+            boolean isAppIndexerUpdated = checkAndUpdateIndexerVersion();
 
             List<Build.Partition> currentFingerprintedPartitions =
                     Build.getFingerprintedPartitions();
