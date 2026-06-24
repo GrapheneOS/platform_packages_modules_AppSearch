@@ -398,8 +398,7 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
         //
         // TODO(b/457496944): change Icing backup schema to cover repeated joinable fields and
         //   modify SDK_INT check here if we decide to support this feature on T.
-        return Flags.enableRepeatedFieldJoins()
-                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN;
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN;
     }
 
     /** Returns whether or not we need to clean up old CE VMs */
