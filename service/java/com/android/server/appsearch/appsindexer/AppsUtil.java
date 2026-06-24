@@ -170,9 +170,8 @@ public final class AppsUtil {
                 continue;
             }
 
-            if (Flags.enableAppFunctionServicePermissionCheck()
-                    && !APP_FUNCTION_SERVICE_PERMISSION_STRING.equals(
-                            resolveInfo.serviceInfo.permission)) {
+            if (!APP_FUNCTION_SERVICE_PERMISSION_STRING.equals(
+                    resolveInfo.serviceInfo.permission)) {
                 continue;
             }
             // Only available on API 37+.

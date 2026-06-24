@@ -576,7 +576,6 @@ public class AppsUtilTest {
             // Manifest.permission.BIND_APP_FUNCTION_SERVICE is only available on API 36+. But it's
             // just a string literal so it should be fine to use.
             "NewApi")
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APP_FUNCTION_SERVICE_PERMISSION_CHECK)
     public void testGetPackagesToIndex_withPermissionCheck_correctPermission() throws Exception {
         PackageManager pm = Mockito.mock(PackageManager.class);
         Context mockContext =
@@ -608,7 +607,6 @@ public class AppsUtilTest {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APP_FUNCTION_SERVICE_PERMISSION_CHECK)
     public void testGetPackagesToIndex_withPermissionCheck_wrongPermission() throws Exception {
         PackageManager pm = Mockito.mock(PackageManager.class);
         Context mockContext =
@@ -641,7 +639,6 @@ public class AppsUtilTest {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APP_FUNCTION_SERVICE_PERMISSION_CHECK)
     public void testGetPackagesToIndex_withPermissionCheck_nullPermission() throws Exception {
         PackageManager pm = Mockito.mock(PackageManager.class);
         Context mockContext =

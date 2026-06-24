@@ -486,13 +486,6 @@ flag {
 }
 
 flag {
-    name: "enable_strict_page_byte_size_limit"
-    namespace: "appsearch"
-    description: "Enables strict byte size enforcement on a result page."
-    bug: "392648537"
-}
-
-flag {
     name: "enable_compression_threshold"
     namespace: "appsearch"
     description: "Enables compression threshold."
@@ -737,13 +730,6 @@ flag {
 }
 
 flag {
-    name: "enable_repeated_field_joins"
-    namespace: "appsearch"
-    description: " Enables repeated field for join API."
-    bug: "457496944"
-}
-
-flag {
     name: "enable_private_compute_core_uid_access"
     namespace: "appsearch"
     description: "Enables visibility access for Private Compute Core UIDs."
@@ -776,17 +762,6 @@ flag {
         purpose: PURPOSE_BUGFIX
     }
 }
-
-flag {
-    name: "enable_app_function_service_permission_check"
-    namespace: "appsearch"
-    description: "Enables checking the app function service permission when indexing an appfunction package."
-    bug: "467994958"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
-}
-
 flag {
     name: "enable_skip_set_schema_type_equality_check"
     namespace: "appsearch"
@@ -809,16 +784,6 @@ flag {
     namespace: "appsearch"
     description: "Use AiSeal isolated storage service for storing user data."
     bug: "465465109"
-}
-
-flag {
-    name: "enable_restrict_visibility_on_empty_permissions"
-    namespace: "appsearch"
-    description: "Prevents an empty set in addRequiredPermissionsForSchemaTypeVisibility from granting visibility to all packages."
-    bug: "460807276"
-    metadata {
-        purpose: PURPOSE_BUGFIX
-    }
 }
 
 flag {
