@@ -889,3 +889,10 @@ flag {
         purpose: PURPOSE_BUGFIX
     }
 }
+
+flag {
+    name: "enable_database_stableness_log"
+    namespace: "appsearch"
+    description: "Enables database stableness log in Icing."
+    bug: "520087591"
+}
