@@ -754,11 +754,23 @@ public final class AppSearchUserInstanceManager {
         // AppSearchManager
         OnAccountsUpdateListener listener =
                 accounts -> {
-                    try {
-                        updateAccount(accountManager, appsearchImpl, accounts);
-                    } catch (AppSearchException e) {
-                        Log.e(TAG, "Unable to update account for " + user, e);
-                        ExceptionUtil.handleException(e);
+                    if (Flags.enableAsyncAccountUpdate() && mBackgroundHandler != null) {
+                        mBackgroundHandler.post(
+                                () -> {
+                                    try {
+                                        updateAccount(accountManager, appsearchImpl, accounts);
+                                    } catch (AppSearchException e) {
+                                        Log.e(TAG, "Unable to update account for " + user, e);
+                                        ExceptionUtil.handleException(e);
+                                    }
+                                });
+                    } else {
+                        try {
+                            updateAccount(accountManager, appsearchImpl, accounts);
+                        } catch (AppSearchException e) {
+                            Log.e(TAG, "Unable to update account for " + user, e);
+                            ExceptionUtil.handleException(e);
+                        }
                     }
                 };
         // Use a dedicated background handler for account updates. Since
