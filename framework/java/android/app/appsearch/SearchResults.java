@@ -203,6 +203,7 @@ public class SearchResults implements Closeable {
                         int newRemainingToFetch =
                                 resultsRemainingToFetch - page.getResults().size();
                         if (newRemainingToFetch <= 0
+                                || page.getResults().isEmpty()
                                 || mNextPageToken == SearchResultPage.EMPTY_PAGE_TOKEN) {
 
                             callback.accept(AppSearchResult.newSuccessfulResult(
