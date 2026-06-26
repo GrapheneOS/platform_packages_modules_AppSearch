@@ -129,13 +129,8 @@ public class ServiceAppSearchConfigTest {
         ServiceAppSearchConfig appSearchConfig =
                 FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);
 
-        if (Flags.enableFourHourMinTimeOptimizeThreshold()) {
-            assertThat(appSearchConfig.getCachedMinTimeOptimizeThresholdMs())
-                    .isEqualTo(DEFAULT_FOUR_HOUR_MIN_TIME_OPTIMIZE_THRESHOLD_MILLIS);
-        } else {
-            assertThat(appSearchConfig.getCachedMinTimeOptimizeThresholdMs())
-                    .isEqualTo(DEFAULT_MIN_TIME_OPTIMIZE_THRESHOLD_MILLIS);
-        }
+        assertThat(appSearchConfig.getCachedMinTimeOptimizeThresholdMs())
+                .isEqualTo(DEFAULT_FOUR_HOUR_MIN_TIME_OPTIMIZE_THRESHOLD_MILLIS);
     }
 
     @Test
