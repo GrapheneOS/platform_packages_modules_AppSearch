@@ -863,8 +863,9 @@ flag {
     description: "Enables embedding pre-quantized data"
     bug: "515098538"
 }
+
 flag {
-name: "enable_user_instance_creation_backoff"
+    name: "enable_user_instance_creation_backoff"
     namespace: "appsearch"
     description: "Enables exponential backoff when user instance creation repeatedly fails."
     bug: "503276727"
@@ -875,6 +876,13 @@ flag {
     namespace: "appsearch"
     description: "Sets system high priority on the apps indexer broadcast receiver."
     bug: "517841088"
+}
+
+flag {
+    name: "enable_async_account_update"
+    namespace: "appsearch"
+    description: "Enable asynchronous account updates to prevent blocking the system server main thread."
+    bug: "413089233"
     metadata {
         purpose: PURPOSE_BUGFIX
     }
