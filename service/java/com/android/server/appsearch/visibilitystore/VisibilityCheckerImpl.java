@@ -533,7 +533,7 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
 
     @Override
     public boolean isPrivateComputeCoreUid(int uid) {
-        if (SdkLevel.isAtLeastC() && Flags.enablePrivateComputeCoreUidAccess()) {
+        if (SdkLevel.isAtLeastC()) {
             return Process.isPrivateComputeCoreUid(uid);
         }
         return false;
@@ -542,7 +542,7 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
     @VisibleForTesting
     protected boolean isPccTrustedSystemComponent(
             @NonNull AppSearchAttributionSource callerAttributionSource) {
-        if (SdkLevel.isAtLeastC() && Flags.enablePrivateComputeCoreUidAccess()) {
+        if (SdkLevel.isAtLeastC()) {
             PccSandboxManager pccSandboxManager =
                     mUserContext.getSystemService(PccSandboxManager.class);
             if (pccSandboxManager != null) {
