@@ -1106,16 +1106,6 @@ public class ServiceAppSearchConfigTest {
     }
 
     @Test
-    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_RECOVERY_PROOF_PERSISTENCE)
-    public void testGetLightweightPersistType_defaultValue_returnsLite() {
-        ServiceAppSearchConfig appSearchConfig =
-                FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);
-        assertThat(appSearchConfig.getLightweightPersistType())
-                .isEqualTo(PersistType.Code.LITE);
-    }
-
-    @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_RECOVERY_PROOF_PERSISTENCE)
     public void testGetLightweightPersistType_defaultValue_returnsRecoveryProof() {
         ServiceAppSearchConfig appSearchConfig =
                 FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);

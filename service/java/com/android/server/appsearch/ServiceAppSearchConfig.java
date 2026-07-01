@@ -345,9 +345,7 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
      * or DELETEs.
      */
     default PersistType.@NonNull Code defaultLightweightPersistType() {
-        return Flags.enableRecoveryProofPersistence()
-                ? PersistType.Code.RECOVERY_PROOF
-                : PersistType.Code.LITE;
+        return PersistType.Code.RECOVERY_PROOF;
     }
 
     /** Default mem level used for document compression. */
