@@ -763,13 +763,6 @@ flag {
     }
 }
 flag {
-    name: "enable_skip_set_schema_type_equality_check"
-    namespace: "appsearch"
-    description: "Enables skipping the schema type equality check during SetSchema."
-    bug: "434218554"
-}
-
-flag {
     name: "always_set_enabled_by_default_to_true"
     namespace: "appsearch"
     description: "Set enabledByDefault to true for App Functions v2 definition format."
