@@ -1274,133 +1274,54 @@ public class AppSearchManagerService extends SystemService {
                     }
 
                     // Write GenericDocument for document parcels.
-                    if (!Flags.enableBatchPut()) {
+                    if (!documentParcels.isEmpty() || !takenActionDocumentParcels.isEmpty()) {
+                        List<GenericDocument> docs = new ArrayList<>();
                         for (int i = 0; i < documentParcels.size(); i++) {
-                            GenericDocument document = new GenericDocument(documentParcels.get(i));
-                            try {
-                                InternalPutDocumentResponse putDocumentResponse =
-                                        instance.getAppSearchImpl().putDocument(
-                                                callingPackageName,
-                                                request.getDatabaseName(),
-                                                document,
-                                                /* sendChangeNotifications= */ true,
-                                                instance.getLogger(),
-                                                callStatsBuilder);
-                                resultBuilder.setSuccess(document.getId(), putDocumentResponse);
-                                ++operationSuccessCount;
-                            } catch (AppSearchException | RuntimeException e) {
-                                // We don't rethrow here, so we can keep trying with the
-                                // following documents.
-                                AppSearchResult<InternalPutDocumentResponse> result =
-                                        throwableToFailedResult(e);
-                                resultBuilder.setResult(document.getId(), result);
-                                // Since we can only include one status code in the atom,
-                                // for failures, we would just save the one for the last failure
-                                statusCode = result.getResultCode();
-                                ++operationFailureCount;
-                            }
+                            docs.add(new GenericDocument(documentParcels.get(i)));
                         }
-
                         for (int i = 0; i < takenActionDocumentParcels.size(); i++) {
                             GenericDocument document =
                                     new GenericDocument(takenActionDocumentParcels.get(i));
+                            docs.add(document);
                             takenActionGenericDocuments.add(document);
-                            try {
-                                InternalPutDocumentResponse putDocumentResponse =
-                                        instance.getAppSearchImpl().putDocument(
-                                                callingPackageName,
-                                                request.getDatabaseName(),
-                                                document,
-                                                /* sendChangeNotifications= */ true,
-                                                instance.getLogger(),
-                                                callStatsBuilder);
-                                resultBuilder.setSuccess(document.getId(), putDocumentResponse);
-                                ++operationSuccessCount;
-                            } catch (AppSearchException | RuntimeException e) {
-                                // We don't rethrow here, so we can keep trying with the
-                                // following documents.
-                                AppSearchResult<InternalPutDocumentResponse> result =
-                                        throwableToFailedResult(e);
-                                resultBuilder.setResult(document.getId(), result);
-                                // Since we can only include one status code in the atom,
-                                // for failures, we would just save the one for the last failure
-                                statusCode = result.getResultCode();
-                                ++operationFailureCount;
-                            }
                         }
+                        instance.getAppSearchImpl()
+                                .batchPutDocuments(
+                                        callingPackageName,
+                                        request.getDatabaseName(),
+                                        docs,
+                                        resultBuilder,
+                                        /* sendChangeNotifications=*/ true,
+                                        instance.getLogger(),
+                                        PersistType.Code.UNKNOWN,
+                                        callStatsBuilder);
 
-                        // Now that the batch has been written, persist the newly written data.
-                        if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
-                            maybeSchedulePersistToDisk(
-                                    callingPackageName,
-                                    BaseStats.CALL_TYPE_PUT_DOCUMENTS,
-                                    targetUser,
-                                    mAppSearchConfig.getLightweightPersistType(),
-                                    mAppSearchConfig.getCachedPersistDelayMillis(),
-                                    /* forceSchedule= */ false);
-                        } else {
-                            instance.getAppSearchImpl().persistToDisk(
-                                    callingPackageName,
-                                    BaseStats.CALL_TYPE_PUT_DOCUMENTS,
-                                    mAppSearchConfig.getLightweightPersistType(),
-                                    instance.getLogger(),
-                                    callStatsBuilder);
-                        }
-                    } else {
-                        if (!documentParcels.isEmpty() || !takenActionDocumentParcels.isEmpty()) {
-                            List<GenericDocument> docs = new ArrayList<>();
-                            for (int i = 0; i < documentParcels.size(); i++) {
-                                docs.add(new GenericDocument(documentParcels.get(i)));
-                            }
-                            for (int i = 0; i < takenActionDocumentParcels.size(); i++) {
-                                GenericDocument document =
-                                        new GenericDocument(takenActionDocumentParcels.get(i));
-                                docs.add(document);
-                                takenActionGenericDocuments.add(document);
-                            }
-                            instance.getAppSearchImpl()
-                                    .batchPutDocuments(
-                                            callingPackageName,
-                                            request.getDatabaseName(),
-                                            docs,
-                                            resultBuilder,
-                                            /* sendChangeNotifications=*/ true,
-                                            instance.getLogger(),
-                                            PersistType.Code.UNKNOWN,
-                                            callStatsBuilder);
-
-                            // BatchPut + schedule persistToDisk were ramped together by
-                            // Flags.enableBatchPut(), so no need to check
-                            // Flags.enableDelayedPersistToDisk().
-                            maybeSchedulePersistToDisk(
-                                    callingPackageName,
-                                    BaseStats.CALL_TYPE_PUT_DOCUMENTS,
-                                    targetUser,
-                                    mAppSearchConfig.getLightweightPersistType(),
-                                    mAppSearchConfig.getCachedPersistDelayMillis(),
-                                    /* forceSchedule= */ false);
-                        }
+                        maybeSchedulePersistToDisk(
+                                callingPackageName,
+                                BaseStats.CALL_TYPE_PUT_DOCUMENTS,
+                                targetUser,
+                                mAppSearchConfig.getLightweightPersistType(),
+                                mAppSearchConfig.getCachedPersistDelayMillis(),
+                                /* forceSchedule= */ false);
                     }
 
                     // For batch put, we need to set the right operations metrics from
                     // the batchResult.
                     AppSearchBatchResult<String, InternalPutDocumentResponse> batchResult =
                             resultBuilder.build();
-                    if (Flags.enableBatchPut()) {
-                        // reports the success/failure count. For batchPut, those two are not set
-                        // at this point.
-                        operationSuccessCount += batchResult.getSuccesses().size();
+                    // reports the success/failure count. For batchPut, those two are not set
+                    // at this point.
+                    operationSuccessCount += batchResult.getSuccesses().size();
 
-                        // Handle failures.
-                        Map<String, AppSearchResult<InternalPutDocumentResponse>> failures =
-                                batchResult.getFailures();
-                        operationFailureCount += failures.size();
-                        // Previously we use the last failure to set the status code,
-                        // now we use the first id we get from the map.
-                        for (String id : failures.keySet()) {
-                            statusCode = failures.get(id).getResultCode();
-                            break;
-                        }
+                    // Handle failures.
+                    Map<String, AppSearchResult<InternalPutDocumentResponse>> failures =
+                            batchResult.getFailures();
+                    operationFailureCount += failures.size();
+                    // Previously we use the last failure to set the status code,
+                    // now we use the first id we get from the map.
+                    for (String id : failures.keySet()) {
+                        statusCode = failures.get(id).getResultCode();
+                        break;
                     }
 
                     // Reset handleExpiredDocuments task alarm.
