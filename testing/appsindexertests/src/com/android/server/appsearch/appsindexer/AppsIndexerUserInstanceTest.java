@@ -301,70 +301,6 @@ public class AppsIndexerUserInstanceTest extends AppsIndexerTestBase {
         verify(mockJobScheduler, never()).schedule(any());
     }
 
-    @Test
-    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_ALL_PACKAGE_INDEXING_ON_INDEXER_UPDATE)
-    public void testFirstRun_updateAlreadyRan_doesNotUpdate() throws Exception {
-        // Pretend we already ran
-        AppsIndexerSettings settings = new AppsIndexerSettings();
-        mAppsDir.mkdirs();
-        settings.setLastUpdateTimestampMillis(1000);
-        List<Build.Partition> sortedFingerprintedPartitions =
-                new ArrayList<>(Build.getFingerprintedPartitions());
-        sortedFingerprintedPartitions.sort(Comparator.comparing(Build.Partition::getName));
-        settings.setLastPartitionFingerprintsSortedByPartitionName(sortedFingerprintedPartitions);
-        mSettingsStore.persist(settings);
-
-        // This semaphore allows us to pause test execution until we're sure the tasks in
-        // AppsIndexerUserInstance are finished.
-        final Semaphore semaphore = new Semaphore(0);
-        mSingleThreadedExecutor =
-                new ThreadPoolExecutor(
-                        /* corePoolSize= */ 1,
-                        /* maximumPoolSize= */ 1,
-                        /* KeepAliveTime= */ 0L,
-                        TimeUnit.MILLISECONDS,
-                        new LinkedBlockingQueue<>()) {
-                    @Override
-                    protected void afterExecute(Runnable r, Throwable t) {
-                        super.afterExecute(r, t);
-                        semaphore.release();
-                    }
-                };
-        mInstance =
-                AppsIndexerUserInstance.createInstance(
-                        mTestContext,
-                        mTestContext.getTestUser(),
-                        mAppsDir,
-                        mAppsIndexerConfig,
-                        mIndexerForceUpdateConfig,
-                        mSingleThreadedExecutor);
-
-        // Pretend there's one package on device
-        setupMockPackageManager(
-                mMockPackageManager,
-                createFakePackageInfos(1),
-                createFakeResolveInfos(1),
-                /* appFunctionServices= */ ImmutableList.of());
-
-        // Wait for file setup, as file setup uses the same ExecutorService.
-        assertThat(semaphore.tryAcquire(UPDATE_ASYNC_TIMEOUT.toSeconds(), TimeUnit.SECONDS))
-                .isTrue();
-
-        mInstance.updateAsync(/* firstRun= */ true, /* isForceUpdateTriggered= */ false);
-
-        // Wait for the task to finish
-        assertThat(semaphore.tryAcquire(UPDATE_ASYNC_TIMEOUT.toSeconds(), TimeUnit.SECONDS))
-                .isTrue();
-
-        // Even though a task ran and we got 1 app ready, we requested a "firstRun" but the
-        // timestamp was not 0, so nothing should've been indexed
-        try (AppSearchHelper searchHelper = new AppSearchHelper(mTestContext)) {
-            Map<String, MobileApplication> apps =
-                    searchHelper.getAppsLastUpdatedTimeAndAppFunctionServiceEnabledFromAppSearch();
-            assertThat(apps).isEmpty();
-        }
-    }
-
     @RequiresFlagsDisabled(Flags.FLAG_ENABLE_APPS_INDEXER_CHECK_PRIOR_ATTEMPT)
     @Test
     public void testFirstRun_withoutCheckPriorAttempt_doesNotWrite() throws Exception {
@@ -726,7 +662,6 @@ public class AppsIndexerUserInstanceTest extends AppsIndexerTestBase {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_ALL_PACKAGE_INDEXING_ON_INDEXER_UPDATE)
     public void testFirstRun_withIndexerUpdate_updateAlreadyRan_indexesApp() throws Exception {
         // Pretend we already ran with a old indexer version.
         AppsIndexerSettings settings = new AppsIndexerSettings();
@@ -791,7 +726,6 @@ public class AppsIndexerUserInstanceTest extends AppsIndexerTestBase {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_ALL_PACKAGE_INDEXING_ON_INDEXER_UPDATE)
     public void testFirstRun_noIndexerUpdate_updateAlreadyRan_doesNotUpdate() throws Exception {
         // Pretend we already ran
         AppsIndexerSettings settings = new AppsIndexerSettings();
@@ -1093,7 +1027,6 @@ public class AppsIndexerUserInstanceTest extends AppsIndexerTestBase {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_ALL_PACKAGE_INDEXING_ON_INDEXER_UPDATE)
     public void testSubsequentRun_withIndexerUpdate_previouslyIndexedAppIsReIndexed()
             throws Exception {
         mInstance =
