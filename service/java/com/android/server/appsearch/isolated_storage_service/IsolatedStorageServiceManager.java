@@ -110,8 +110,8 @@ public class IsolatedStorageServiceManager {
     private static final int MAX_REINITIALIZATION_RETRIES = 9;
     private static final int AISEAL_RESTART_WAIT_SECONDS = 10;
     private static final int MAX_ICING_INITIALIZATION_RETRIES = 3;
-    private static final long VM_STATUS_CHECK_INITIAL_DELAY_SECONDS = 120; // 2 minutes
-    private static final long VM_STATUS_CHECK_INTERVAL_SECONDS = 60; // 1 minute
+    private static final long VM_STATUS_CHECK_INITIAL_DELAY_SECONDS = TimeUnit.MINUTES.toSeconds(5);
+    private static final long VM_STATUS_CHECK_INTERVAL_SECONDS = TimeUnit.MINUTES.toSeconds(5);
 
     public static final int BACKEND_NONE = 0;
     public static final int BACKEND_AEGIS = 1;
@@ -189,7 +189,9 @@ public class IsolatedStorageServiceManager {
         }
         mMigrationVm = null;
         if (LogUtil.INFO) {
-            Log.d(TAG, "Scheduling VM status check");
+            Log.i(TAG, "Scheduling VM status check");
+        }
+        if (IS_DEBUG_BUILD) {
             mScheduledExecutorService.scheduleAtFixedRate(
                     this::checkVmStatus,
                     VM_STATUS_CHECK_INITIAL_DELAY_SECONDS,
