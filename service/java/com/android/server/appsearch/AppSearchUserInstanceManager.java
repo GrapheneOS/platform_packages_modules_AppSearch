@@ -29,6 +29,7 @@ import android.app.AlarmManager;
 import android.app.appsearch.AppSearchEnvironmentFactory;
 import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.exceptions.AppSearchException;
+import android.app.appsearch.stats.BaseStats;
 import android.app.appsearch.util.ExceptionUtil;
 import android.app.appsearch.util.LogUtil;
 import android.content.Context;
@@ -172,7 +173,8 @@ public final class AppSearchUserInstanceManager {
             @NonNull ExecutorManager executorManager,
             @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager,
             boolean enableIsolatedStorageReverseMigration,
-            boolean isIsolatedStorageAvailable)
+            boolean isIsolatedStorageAvailable,
+            @Nullable CallStats.Builder callStatsBuilder)
             throws AppSearchException {
         Objects.requireNonNull(userContext);
         Objects.requireNonNull(userHandle);
@@ -184,7 +186,8 @@ public final class AppSearchUserInstanceManager {
                 executorManager,
                 isolatedStorageServiceManager,
                 enableIsolatedStorageReverseMigration,
-                isIsolatedStorageAvailable);
+                isIsolatedStorageAvailable,
+                callStatsBuilder);
     }
 
     /**
@@ -608,6 +611,8 @@ public final class AppSearchUserInstanceManager {
             throw e;
         } catch (Exception e) {
             LogUtil.criticalError(TAG, "Failed to create AppSearch instance", e);
+            AppSearchResult<Void> failedResult = throwableToFailedResult(e);
+            statusCode = failedResult.getResultCode();
             if (appSearchImpl != null) {
                 // If we've created the instance, but encountered some issue.
                 // Close this instance so that we clean up it's resources.
@@ -650,11 +655,15 @@ public final class AppSearchUserInstanceManager {
             @NonNull ExecutorManager executorManager,
             @Nullable IsolatedStorageServiceManager isolatedStorageServiceManager,
             boolean enableIsolatedStorageReverseMigration,
-            boolean isIsolatedStorageAvailable)
+            boolean isIsolatedStorageAvailable,
+            @Nullable CallStats.Builder callStatsBuilder)
             throws AppSearchException {
         Future<AppSearchUserInstance> instanceFuture;
         mFutureInstanceMapLock.lock();
         try {
+            if (callStatsBuilder != null) {
+                callStatsBuilder.setCallType(BaseStats.CALL_TYPE_INITIALIZE);
+            }
             instanceFuture = getValidUserInstanceFutureLocked(userHandle);
             if (instanceFuture == null) {
                 AppSearchUserInstanceRecord record = mFutureInstancesLocked.get(userHandle);
@@ -684,6 +693,12 @@ public final class AppSearchUserInstanceManager {
                     mFutureInstancesLocked.put(userHandle, record);
                 } else {
                     record.update(instanceFuture);
+                }
+            } else if (Flags.enableInitLoggingFix() && callStatsBuilder != null) {
+                if (instanceFuture.isDone()) {
+                    callStatsBuilder.setCallType(BaseStats.CALL_TYPE_INITIALIZE_TRIVIAL);
+                } else {
+                    callStatsBuilder.setCallType(BaseStats.CALL_TYPE_INITIALIZE_PENDING);
                 }
             }
         } finally {

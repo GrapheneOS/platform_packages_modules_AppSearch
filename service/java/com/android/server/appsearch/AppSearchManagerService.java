@@ -462,7 +462,8 @@ public class AppSearchManagerService extends SystemService {
                                             mExecutorManager,
                                             mIsolatedStorageServiceManager,
                                             mEnableIsolatedStorageReverseMigration,
-                                            mIsIsolatedStorageAvailable);
+                                            mIsIsolatedStorageAvailable,
+                                            /*callStatsBuilder=*/null);
                             instance.getAppSearchImpl().clearPackageData(packageName);
 
                             if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
@@ -488,6 +489,8 @@ public class AppSearchManagerService extends SystemService {
     @Override
     public void onUserUnlocking(@NonNull TargetUser user) {
         Objects.requireNonNull(user);
+        final long callReceivedTimestampMillis = System.currentTimeMillis();
+        long totalLatencyStartTimeMillis = SystemClock.elapsedRealtime();
         UserHandle userHandle = user.getUserHandle();
         mServiceImplHelper.setUserIsLocked(userHandle, false);
 
@@ -531,16 +534,38 @@ public class AppSearchManagerService extends SystemService {
 
         // Only schedule task if AppSearch exists for this user.
         if (mAppSearchEnvironment.getAppSearchDir(mContext, userHandle).exists()) {
+            long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             mExecutorManager.executeLambdaForUserNoCallbackAsync(
                     userHandle,
                     /* isReadOnly= */ false,
                     () -> {
+                        long waitExecutorEndTimeMillis = SystemClock.elapsedRealtime();
+                        @AppSearchResult.ResultCode int statusCode = RESULT_OK;
+                        AppSearchUserInstance instance = null;
+                        int operationSuccessCount = 0;
+                        int operationFailureCount = 0;
+                        long getUserInstanceStartTimeMillis = 0;
+                        long getUserInstanceEndTimeMillis = 0;
+                        CallStats.Builder callStatsBuilder = new CallStats.Builder();
+                        if (Flags.enableInitLoggingFix()) {
+                            callStatsBuilder
+                                    // Set CallType to INITIALIZE. AppSearchUserInstanceManager
+                                    // might override this to INITIALIZE_TRIVIAL or
+                                    // INITIALIZE_PENDING, depending on the state of the user
+                                    // instance.
+                                    .setCallType(BaseStats.CALL_TYPE_INITIALIZE)
+                                    .setCallReceivedTimestampMillis(callReceivedTimestampMillis)
+                                    .setExecutorAcquisitionLatencyMillis(
+                                            (int) (waitExecutorEndTimeMillis
+                                                    - waitExecutorStartTimeMillis));
+                        }
                         // Try to prune garbage package data, this is to recover if user remove a
                         // package and reboot the device before we prune the package data.
                         try {
                             Context userContext =
                                     mAppSearchEnvironment.createContextAsUser(mContext, userHandle);
-                            AppSearchUserInstance instance =
+                            getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
+                            instance =
                                     mAppSearchUserInstanceManager.getOrCreateUserInstance(
                                             userContext,
                                             userHandle,
@@ -548,7 +573,9 @@ public class AppSearchManagerService extends SystemService {
                                             mExecutorManager,
                                             mIsolatedStorageServiceManager,
                                             mEnableIsolatedStorageReverseMigration,
-                                            mIsIsolatedStorageAvailable);
+                                            mIsIsolatedStorageAvailable,
+                                            callStatsBuilder);
+                            getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                             List<PackageInfo> installedPackageInfos =
                                     userContext
                                             .getPackageManager()
@@ -572,9 +599,59 @@ public class AppSearchManagerService extends SystemService {
                                         mAppSearchConfig.getCachedPersistDelayMillis(),
                                         /* forceSchedule= */ false);
                             }
+                            ++operationSuccessCount;
                         } catch (AppSearchException | RuntimeException e) {
                             Log.e(TAG, "Unable to prune packages for " + user, e);
+                            if (Flags.enableInitLoggingFix()) {
+                                ++operationFailureCount;
+                                AppSearchResult<Void> failedResult = throwableToFailedResult(e);
+                                statusCode = failedResult.getResultCode();
+                            }
                             ExceptionUtil.handleException(e);
+                        } finally {
+                            if (Flags.enableInitLoggingFix()) {
+                                long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
+                                int onExecutorLatencyMillis =
+                                        (int) (totalLatencyEndTimeMillis
+                                                - waitExecutorEndTimeMillis);
+                                int totalLatencyMillis =
+                                        (int) (totalLatencyEndTimeMillis
+                                                - totalLatencyStartTimeMillis);
+                                callStatsBuilder
+                                        .setStatusCode(statusCode)
+                                        .setTotalLatencyMillis(totalLatencyMillis)
+                                        .setOnExecutorLatencyMillis(onExecutorLatencyMillis)
+                                        // TODO(b/173532925) check the existing binder call latency
+                                        // chart is good enough for us:
+                                        // http://dashboards/view/_72c98f9a_91d9_41d4_ab9a_bc14f79742b4
+                                        .setNumOperationsSucceeded(operationSuccessCount)
+                                        .setNumOperationsFailed(operationFailureCount)
+                                        .setGetUserInstanceLatency(
+                                                (int) (getUserInstanceEndTimeMillis
+                                                        - getUserInstanceStartTimeMillis));
+                                if (instance != null) {
+                                    instance.getLogger().logStats(
+                                            callStatsBuilder
+                                                    .setLaunchVmEnabled(instance.isVmEnabled())
+                                                    .setLaunchAiSealEnabled(
+                                                            instance.isAiSealEnabled())
+                                                    .build());
+                                } else {
+                                    InternalAppSearchLogger logger =
+                                            AppSearchComponentFactory.createLoggerInstance(
+                                                    mContext, mAppSearchConfig);
+                                    boolean isVmEnabled = mIsolatedStorageServiceManager != null;
+                                    boolean isAiSealEnabled =
+                                            mIsolatedStorageServiceManager != null
+                                                    && mIsolatedStorageServiceManager
+                                                        .isAiSealEnabled();
+                                    logger.logStats(
+                                            callStatsBuilder
+                                                    .setLaunchVmEnabled(isVmEnabled)
+                                                    .setLaunchAiSealEnabled(isAiSealEnabled)
+                                                    .build());
+                                }
+                            }
                         }
 
                         // Try to schedule (daily) fully persist job.
@@ -4000,7 +4077,6 @@ public class AppSearchManagerService extends SystemService {
                         AppSearchResult.newFailedResult(RESULT_DENIED, null)));
                 return;
             }
-            CallStats.Builder callStatsBuilder = new CallStats.Builder();
             long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
             mExecutorManager.executeLambdaForUserAsync(
                     targetUser,
@@ -4009,6 +4085,12 @@ public class AppSearchManagerService extends SystemService {
                     BaseStats.CALL_TYPE_INITIALIZE,
                     () -> {
                 long waitExecutorEndTimeMillis = SystemClock.elapsedRealtime();
+                CallStats.Builder callStatsBuilder =
+                        new CallStats.Builder()
+                                // Set CallType to INITIALIZE. AppSearchUserInstanceManager might
+                                // override this to INITIALIZE_TRIVIAL or INITIALIZE_PENDING,
+                                // depending on the state of the user instance.
+                                .setCallType(BaseStats.CALL_TYPE_INITIALIZE);
                 @AppSearchResult.ResultCode int statusCode = RESULT_OK;
                 AppSearchUserInstance instance = null;
                 int operationSuccessCount = 0;
@@ -4018,6 +4100,7 @@ public class AppSearchManagerService extends SystemService {
                 try {
                     Context targetUserContext = mAppSearchEnvironment
                             .createContextAsUser(mContext, request.getUserHandle());
+
                     getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
                     instance = mAppSearchUserInstanceManager.getOrCreateUserInstance(
                             targetUserContext,
@@ -4026,7 +4109,8 @@ public class AppSearchManagerService extends SystemService {
                             mExecutorManager,
                             mIsolatedStorageServiceManager,
                             mEnableIsolatedStorageReverseMigration,
-                            mIsIsolatedStorageAvailable);
+                            mIsIsolatedStorageAvailable,
+                            callStatsBuilder);
                     getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
                     // It is possible that data got modified during initialization (e.g. rebuild),
                     // so we have to check if we need to schedule persistToDisk.
@@ -4051,37 +4135,51 @@ public class AppSearchManagerService extends SystemService {
                     invokeCallbackOnResult(callback, AppSearchResultParcel.fromFailedResult(
                             failedResult));
                 } finally {
+                    int estimatedBinderLatencyMillis =
+                            2 * (int) (totalLatencyStartTimeMillis
+                                    - request.getBinderCallStartTimeMillis());
+                    long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
+                    int onExecutorLatencyMillis =
+                            (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
+                    int totalLatencyMillis =
+                            (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
+                    callStatsBuilder
+                            .setPackageName(callingPackageName)
+                            .setStatusCode(statusCode)
+                            .setTotalLatencyMillis(totalLatencyMillis)
+                            .setCallReceivedTimestampMillis(callReceivedTimestampMillis)
+                            .setExecutorAcquisitionLatencyMillis(
+                                    (int) (waitExecutorEndTimeMillis
+                                            - waitExecutorStartTimeMillis))
+                            .setOnExecutorLatencyMillis(onExecutorLatencyMillis)
+                            // TODO(b/173532925) check the existing binder call latency chart
+                            // is good enough for us:
+                            // http://dashboards/view/_72c98f9a_91d9_41d4_ab9a_bc14f79742b4
+                            .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
+                            .setNumOperationsSucceeded(operationSuccessCount)
+                            .setNumOperationsFailed(operationFailureCount)
+                            .setGetUserInstanceLatency(
+                                    (int) (getUserInstanceEndTimeMillis
+                                            - getUserInstanceStartTimeMillis));
                     if (instance != null) {
-                        int estimatedBinderLatencyMillis =
-                                2 * (int) (totalLatencyStartTimeMillis
-                                        - request.getBinderCallStartTimeMillis());
-                        long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
-                        int onExecutorLatencyMillis =
-                                (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
-                        int totalLatencyMillis =
-                                (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(callStatsBuilder
-                                .setPackageName(callingPackageName)
-                                .setStatusCode(statusCode)
-                                .setTotalLatencyMillis(totalLatencyMillis)
-                                .setCallReceivedTimestampMillis(callReceivedTimestampMillis)
-                                .setCallType(BaseStats.CALL_TYPE_INITIALIZE)
-                                .setExecutorAcquisitionLatencyMillis(
-                                        (int) (waitExecutorEndTimeMillis
-                                                - waitExecutorStartTimeMillis))
-                                .setOnExecutorLatencyMillis(onExecutorLatencyMillis)
-                                // TODO(b/173532925) check the existing binder call latency chart
-                                // is good enough for us:
-                                // http://dashboards/view/_72c98f9a_91d9_41d4_ab9a_bc14f79742b4
-                                .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
-                                .setNumOperationsSucceeded(operationSuccessCount)
-                                .setNumOperationsFailed(operationFailureCount)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
-                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
-                                .setGetUserInstanceLatency(
-                                        (int) (getUserInstanceEndTimeMillis
-                                                - getUserInstanceStartTimeMillis))
-                                .build());
+                        instance.getLogger().logStats(
+                                callStatsBuilder
+                                        .setLaunchVmEnabled(instance.isVmEnabled())
+                                        .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                        .build());
+                    } else if (Flags.enableInitLoggingFix()){
+                        InternalAppSearchLogger logger =
+                                AppSearchComponentFactory.createLoggerInstance(
+                                        mContext, mAppSearchConfig);
+                        boolean isVmEnabled = mIsolatedStorageServiceManager != null;
+                        boolean isAiSealEnabled =
+                                mIsolatedStorageServiceManager != null
+                                        && mIsolatedStorageServiceManager.isAiSealEnabled();
+                        logger.logStats(
+                                callStatsBuilder
+                                        .setLaunchVmEnabled(isVmEnabled)
+                                        .setLaunchAiSealEnabled(isAiSealEnabled)
+                                        .build());
                     }
                 }
             });

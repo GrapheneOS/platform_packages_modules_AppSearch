@@ -47,6 +47,7 @@ import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.FrameworkAppSearchEnvironment;
 import android.app.appsearch.exceptions.AppSearchException;
 import android.app.appsearch.flags.Flags;
+import android.app.appsearch.stats.BaseStats;
 import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.app.appsearch.testutil.FrameworkFlagUtils;
 import android.app.test.TestAlarmManager;
@@ -72,6 +73,7 @@ import com.android.dx.mockito.inline.extended.ExtendedMockito;
 import com.android.isolated_storage_service.IIcingSearchEngine;
 import com.android.modules.utils.testing.TestableDeviceConfig;
 import com.android.server.appsearch.external.localstorage.AppSearchImpl;
+import com.android.server.appsearch.external.localstorage.stats.CallStats;
 import com.android.server.appsearch.icing.proto.IcingSearchEngineOptions;
 import com.android.server.appsearch.icing.proto.PersistType;
 import com.android.server.appsearch.icing.proto.StatusProto;
@@ -200,7 +202,8 @@ public class AppSearchUserInstanceManagerTest {
                                 mExecutorManager,
                                 null,
                                 /* enableIsolatedStorageReverseMigration= */ false,
-                                /* isIsolatedStorageAvailable= */ false);
+                                /* isIsolatedStorageAvailable= */ false,
+                                /* callStatsBuilder= */ null);
 
         assertThat(userInstance).isNotNull();
         assertThat(userInstance.isVmEnabled()).isFalse();
@@ -209,6 +212,7 @@ public class AppSearchUserInstanceManagerTest {
     @Test
     public void getOrCreateUserInstance_sameThread_callTwice_returnsSameInstance()
             throws AppSearchException {
+        CallStats.Builder callStatsBuilder = new CallStats.Builder();
         AppSearchUserInstance originalInstance =
                 AppSearchUserInstanceManager.getInstance()
                         .getOrCreateUserInstance(
@@ -218,7 +222,10 @@ public class AppSearchUserInstanceManagerTest {
                                 mExecutorManager,
                                 null,
                                 /* enableIsolatedStorageReverseMigration= */ false,
-                                /* isIsolatedStorageAvailable= */ false);
+                                /* isIsolatedStorageAvailable= */ false,
+                                callStatsBuilder);
+        CallStats stats = callStatsBuilder.build();
+        assertThat(stats.getCallType()).isEqualTo(BaseStats.CALL_TYPE_INITIALIZE);
 
         AppSearchUserInstance newInstance =
                 AppSearchUserInstanceManager.getInstance()
@@ -229,14 +236,22 @@ public class AppSearchUserInstanceManagerTest {
                                 mExecutorManager,
                                 null,
                                 /* enableIsolatedStorageReverseMigration= */ false,
-                                /* isIsolatedStorageAvailable= */ false);
+                                /* isIsolatedStorageAvailable= */ false,
+                                callStatsBuilder);
         assertThat(originalInstance).isSameInstanceAs(newInstance);
+        stats = callStatsBuilder.build();
+        if (Flags.enableInitLoggingFix()) {
+            assertThat(stats.getCallType()).isEqualTo(BaseStats.CALL_TYPE_INITIALIZE_TRIVIAL);
+        } else {
+            assertThat(stats.getCallType()).isEqualTo(BaseStats.CALL_TYPE_INITIALIZE);
+        }
     }
 
     @Test
     public void getOrCreateUserInstance_multipleThreads_callTwice_returnsSameInstance()
             throws InterruptedException, ExecutionException {
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            CallStats.Builder callStatsBuilder1 = new CallStats.Builder();
             AppSearchUserInstanceManager manager = AppSearchUserInstanceManager.getInstance();
             Future<AppSearchUserInstance> originalInstanceFuture =
                     executor.submit(
@@ -248,8 +263,10 @@ public class AppSearchUserInstanceManagerTest {
                                             mExecutorManager,
                                             null,
                                             /* enableIsolatedStorageReverseMigration= */ false,
-                                            /* isIsolatedStorageAvailable= */ false));
+                                            /* isIsolatedStorageAvailable= */ false,
+                                            callStatsBuilder1));
 
+            CallStats.Builder callStatsBuilder2 = new CallStats.Builder();
             Future<AppSearchUserInstance> newInstanceFuture =
                     executor.submit(
                             () ->
@@ -260,10 +277,89 @@ public class AppSearchUserInstanceManagerTest {
                                             mExecutorManager,
                                             null,
                                             /* enableIsolatedStorageReverseMigration= */ false,
-                                            /* isIsolatedStorageAvailable= */ false));
+                                            /* isIsolatedStorageAvailable= */ false,
+                                            callStatsBuilder2));
             AppSearchUserInstance originalInstance = originalInstanceFuture.get();
             AppSearchUserInstance newInstance = newInstanceFuture.get();
             assertThat(originalInstance).isSameInstanceAs(newInstance);
+
+            CallStats stats1 = callStatsBuilder1.build();
+            assertThat(stats1.getCallType()).isEqualTo(BaseStats.CALL_TYPE_INITIALIZE);
+
+            CallStats stats2 = callStatsBuilder2.build();
+            if (Flags.enableInitLoggingFix()) {
+                assertThat(stats2.getCallType()).isEqualTo(BaseStats.CALL_TYPE_INITIALIZE_TRIVIAL);
+            } else {
+                assertThat(stats2.getCallType()).isEqualTo(BaseStats.CALL_TYPE_INITIALIZE);
+            }
+        }
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_INIT_LOGGING_FIX)
+    public void getOrCreateUserInstance_parallelCalls_returnsPending()
+            throws InterruptedException, ExecutionException {
+        AppSearchUserInstanceManager manager = AppSearchUserInstanceManager.getInstance();
+
+        CountDownLatch blockLatch = new CountDownLatch(1);
+        CountDownLatch proceedLatch = new CountDownLatch(1);
+
+        // Create a blocking config to ensure that the first getOrCreateUserInstance call is still
+        // executing when the second getOrCreateUserInstance call is made.
+        ServiceAppSearchConfig blockingConfig =
+                createBlockingConfig(mServiceConfig, blockLatch, proceedLatch);
+
+        CallStats.Builder firstCallStatsBuilder = new CallStats.Builder();
+        CallStats.Builder secondCallStatsBuilder = new CallStats.Builder();
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            // 1. Start the first call which will block in toIcingSearchEngineOptions
+            Future<AppSearchUserInstance> firstCallFuture =
+                    executor.submit(
+                            () ->
+                                    manager.getOrCreateUserInstance(
+                                            mContext,
+                                            mUserHandle,
+                                            blockingConfig,
+                                            mExecutorManager,
+                                            null,
+                                            /* enableIsolatedStorageReverseMigration= */ false,
+                                            /* isIsolatedStorageAvailable= */ false,
+                                            firstCallStatsBuilder));
+
+            // Wait for the first call to actually reach the block point
+            assertThat(blockLatch.await(5, TimeUnit.SECONDS)).isTrue();
+
+            // 2. Start the second call for the SAME user. It should find the pending future.
+            Future<AppSearchUserInstance> secondCallFuture =
+                    executor.submit(
+                            () ->
+                                    manager.getOrCreateUserInstance(
+                                            mContext,
+                                            mUserHandle,
+                                            mServiceConfig,
+                                            mExecutorManager,
+                                            null,
+                                            /* enableIsolatedStorageReverseMigration= */ false,
+                                            /* isIsolatedStorageAvailable= */ false,
+                                            secondCallStatsBuilder));
+
+            // Unblock the first call
+            proceedLatch.countDown();
+
+            // Wait for both to finish
+            AppSearchUserInstance firstInstance = firstCallFuture.get();
+            AppSearchUserInstance secondInstance = secondCallFuture.get();
+
+            assertThat(firstInstance).isNotNull();
+            assertThat(secondInstance).isSameInstanceAs(firstInstance);
+
+            // Now verify CallStats
+            CallStats firstStats = firstCallStatsBuilder.build();
+            CallStats secondStats = secondCallStatsBuilder.build();
+
+            assertThat(firstStats.getCallType()).isEqualTo(BaseStats.CALL_TYPE_INITIALIZE);
+            assertThat(secondStats.getCallType()).isEqualTo(BaseStats.CALL_TYPE_INITIALIZE_PENDING);
         }
     }
 
@@ -281,7 +377,8 @@ public class AppSearchUserInstanceManagerTest {
                         mExecutorManager,
                         null,
                         /* enableIsolatedStorageReverseMigration= */ false,
-                        /* isIsolatedStorageAvailable= */ false);
+                        /* isIsolatedStorageAvailable= */ false,
+                        /* callStatsBuilder= */ null);
         assertThat(instance).isNotNull();
 
         // Verify handle expired documents alarm was reset.
@@ -320,7 +417,8 @@ public class AppSearchUserInstanceManagerTest {
                                         null,
                                         null,
                                         /* enableIsolatedStorageReverseMigration= */ false,
-                                        /* isIsolatedStorageAvailable= */ false));
+                                        /* isIsolatedStorageAvailable= */ false,
+                                        /* callStatsBuilder= */ null));
         assertThat(exception.getCause()).isInstanceOf(CancellationException.class);
         Future<AppSearchUserInstance> cancelledFuture =
                 manager.getUserInstanceCreationFuture(mUserHandle);
@@ -338,7 +436,8 @@ public class AppSearchUserInstanceManagerTest {
                         null,
                         null,
                         /* enableIsolatedStorageReverseMigration= */ false,
-                        /* isIsolatedStorageAvailable= */ false);
+                        /* isIsolatedStorageAvailable= */ false,
+                        /* callStatsBuilder= */ null);
         assertThat(userInstance).isNotNull();
     }
 
@@ -365,7 +464,8 @@ public class AppSearchUserInstanceManagerTest {
                                         null,
                                         null,
                                         /* enableIsolatedStorageReverseMigration= */ false,
-                                        /* isIsolatedStorageAvailable= */ false));
+                                        /* isIsolatedStorageAvailable= */ false,
+                                        /* callStatsBuilder= */ null));
         assertThat(exception.getCause()).isInstanceOf(ExecutionException.class);
         Future<AppSearchUserInstance> exceptionInstance =
                 manager.getUserInstanceCreationFuture(mUserHandle);
@@ -382,7 +482,8 @@ public class AppSearchUserInstanceManagerTest {
                         null,
                         null,
                         /* enableIsolatedStorageReverseMigration= */ false,
-                        /* isIsolatedStorageAvailable= */ false);
+                        /* isIsolatedStorageAvailable= */ false,
+                        /* callStatsBuilder= */ null);
         assertThat(instance).isNotNull();
     }
 
@@ -411,7 +512,8 @@ public class AppSearchUserInstanceManagerTest {
                                         null,
                                         null,
                                         /* enableIsolatedStorageReverseMigration= */ false,
-                                        /* isIsolatedStorageAvailable= */ false));
+                                        /* isIsolatedStorageAvailable= */ false,
+                                        /* callStatsBuilder= */ null));
         assertThat(exception.getCause()).isInstanceOf(ExecutionException.class);
 
         // 2. Second attempt is made immediately.
@@ -431,7 +533,8 @@ public class AppSearchUserInstanceManagerTest {
                                         null,
                                         null,
                                         /* enableIsolatedStorageReverseMigration= */ false,
-                                        /* isIsolatedStorageAvailable= */ false));
+                                        /* isIsolatedStorageAvailable= */ false,
+                                        /* callStatsBuilder= */ null));
 
         assertThat(backoffException.getMessage())
                 .contains(
@@ -465,7 +568,8 @@ public class AppSearchUserInstanceManagerTest {
                                         null,
                                         null,
                                         /* enableIsolatedStorageReverseMigration= */ false,
-                                        /* isIsolatedStorageAvailable= */ false));
+                                        /* isIsolatedStorageAvailable= */ false,
+                                        /* callStatsBuilder= */ null));
         assertThat(exception.getCause()).isInstanceOf(ExecutionException.class);
 
         // 2. Second attempt is made immediately.
@@ -479,7 +583,8 @@ public class AppSearchUserInstanceManagerTest {
                         null,
                         null,
                         /* enableIsolatedStorageReverseMigration= */ false,
-                        /* isIsolatedStorageAvailable= */ false);
+                        /* isIsolatedStorageAvailable= */ false,
+                        /* callStatsBuilder= */ null);
 
         assertThat(instance).isNotNull();
     }
@@ -509,7 +614,8 @@ public class AppSearchUserInstanceManagerTest {
                                         null,
                                         null,
                                         /* enableIsolatedStorageReverseMigration= */ false,
-                                        /* isIsolatedStorageAvailable= */ false));
+                                        /* isIsolatedStorageAvailable= */ false,
+                                        /* callStatsBuilder= */ null));
         assertThat(exception.getCause()).isInstanceOf(CancellationException.class);
 
         // 2. Second attempt is made immediately.
@@ -525,7 +631,8 @@ public class AppSearchUserInstanceManagerTest {
                                         null,
                                         null,
                                         /* enableIsolatedStorageReverseMigration= */ false,
-                                        /* isIsolatedStorageAvailable= */ false));
+                                        /* isIsolatedStorageAvailable= */ false,
+                                        /* callStatsBuilder= */ null));
 
         assertThat(backoffException.getMessage())
                 .contains("User Instance creation failed repeatedly");
@@ -551,7 +658,8 @@ public class AppSearchUserInstanceManagerTest {
                                             null,
                                             null,
                                             /* enableIsolatedStorageReverseMigration= */ false,
-                                            /* isIsolatedStorageAvailable= */ false));
+                                            /* isIsolatedStorageAvailable= */ false,
+                                            /* callStatsBuilder= */ null));
             assertThat(exception.getResultCode()).isEqualTo(AppSearchResult.RESULT_ABORTED);
             assertThat(exception.getMessage()).contains("failed to complete");
         } finally {
@@ -573,7 +681,8 @@ public class AppSearchUserInstanceManagerTest {
                     mExecutorManager,
                     null,
                     /* enableIsolatedStorageReverseMigration= */ false,
-                    /* isIsolatedStorageAvailable= */ false);
+                    /* isIsolatedStorageAvailable= */ false,
+                    /* callStatsBuilder= */ null);
         }
         assertThat(manager.getAllUserHandles()).containsExactlyElementsIn(userHandles);
     }
@@ -588,7 +697,8 @@ public class AppSearchUserInstanceManagerTest {
                 mExecutorManager,
                 null,
                 /* enableIsolatedStorageReverseMigration= */ false,
-                /* isIsolatedStorageAvailable= */ false);
+                /* isIsolatedStorageAvailable= */ false,
+                /* callStatsBuilder= */ null);
 
         manager.closeAndRemoveUserInstance(mUserHandle, /* removeUserData= */ true);
         assertThat(manager.getAllUserHandles()).doesNotContain(mUserHandle);
@@ -621,7 +731,8 @@ public class AppSearchUserInstanceManagerTest {
                 mExecutorManager,
                 null,
                 /* enableIsolatedStorageReverseMigration= */ false,
-                /* isIsolatedStorageAvailable= */ false);
+                /* isIsolatedStorageAvailable= */ false,
+                /* callStatsBuilder= */ null);
 
         try (ExecutorService executor = Executors.newFixedThreadPool(1)) {
             manager.lockInstanceMap();
@@ -661,7 +772,8 @@ public class AppSearchUserInstanceManagerTest {
                                                             .getOrCreateUserScheduledExecutor(
                                                                     mUserHandle)),
                                             /* enableIsolatedStorageReverseMigration= */ false,
-                                            /* isIsolatedStorageAvailable= */ false));
+                                            /* isIsolatedStorageAvailable= */ false,
+                                            /* callStatsBuilder= */ null));
             assertThat(exception.getCause()).isInstanceOf(CancellationException.class);
             assertThat(manager.getAllUserHandles()).containsExactly(mUserHandle);
         } finally {
@@ -715,7 +827,8 @@ public class AppSearchUserInstanceManagerTest {
                                             mExecutorManager,
                                             issManager,
                                             /* enableIsolatedStorageReverseMigration= */ false,
-                                            /* isIsolatedStorageAvailable= */ false));
+                                            /* isIsolatedStorageAvailable= */ false,
+                                            /* callStatsBuilder= */ null));
             assertThat(exception.getCause()).isInstanceOf(CancellationException.class);
         } finally {
             cleanUpUserExecutor(mUserHandle);
@@ -777,7 +890,8 @@ public class AppSearchUserInstanceManagerTest {
                                             mExecutorManager,
                                             spyIsolatedStorageServiceManager,
                                             /* enableIsolatedStorageReverseMigration= */ false,
-                                            /* isIsolatedStorageAvailable= */ false));
+                                            /* isIsolatedStorageAvailable= */ false,
+                                            /* callStatsBuilder= */ null));
             assertThat(exception.getCause()).isInstanceOf(CancellationException.class);
         } finally {
             cleanUpUserExecutor(mUserHandle);
@@ -849,7 +963,8 @@ public class AppSearchUserInstanceManagerTest {
                             mExecutorManager,
                             issManager,
                             /* enableIsolatedStorageReverseMigration= */ false,
-                            /* isIsolatedStorageAvailable= */ false);
+                            /* isIsolatedStorageAvailable= */ false,
+                            /* callStatsBuilder= */ null);
 
             assertThat(userInstance).isNotNull();
 
@@ -912,7 +1027,8 @@ public class AppSearchUserInstanceManagerTest {
                     mExecutorManager,
                     issManager,
                     false,
-                    false);
+                    false,
+                    /* callStatsBuilder= */ null);
 
             // Wait a bit to ensure background task completes, and verify deleteMigrationVm was
             // NEVER called
@@ -972,7 +1088,8 @@ public class AppSearchUserInstanceManagerTest {
                     mExecutorManager,
                     issManager,
                     false,
-                    true);
+                    true,
+                    /* callStatsBuilder= */ null);
 
             verify(issManager, Mockito.timeout(5000).times(1)).deleteMigrationVm();
         } finally {
@@ -1038,6 +1155,32 @@ public class AppSearchUserInstanceManagerTest {
             }
         };
     }
+
+    private ServiceAppSearchConfig createBlockingConfig(
+            ServiceAppSearchConfig realConfig,
+            java.util.concurrent.CountDownLatch blockLatch,
+            java.util.concurrent.CountDownLatch proceedLatch) {
+        ServiceAppSearchConfig mockConfig =
+                Mockito.mock(
+                        ServiceAppSearchConfig.class,
+                        org.mockito.AdditionalAnswers.delegatesTo(realConfig));
+        doAnswer(
+                invocation -> {
+                    blockLatch.countDown();
+                    try {
+                        proceedLatch.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return realConfig.toIcingSearchEngineOptions(
+                            (String) invocation.getArguments()[0],
+                            (Boolean) invocation.getArguments()[1]);
+                })
+                .when(mockConfig)
+                .toIcingSearchEngineOptions(any(), anyBoolean());
+        return mockConfig;
+    }
+
 
     /**
      * Creates a ServiceAppSearchConfig that can be mocked as other implementations are final in
@@ -1353,7 +1496,8 @@ public class AppSearchUserInstanceManagerTest {
                                 mExecutorManager,
                                 null,
                                 /* enableIsolatedStorageReverseMigration= */ false,
-                                /* isIsolatedStorageAvailable= */ false);
+                                /* isIsolatedStorageAvailable= */ false,
+                                /* callStatsBuilder= */null);
 
         OnAccountsUpdateListener listener = userInstance.getOnAccountsUpdateListener();
         assertThat(listener).isNotNull();
