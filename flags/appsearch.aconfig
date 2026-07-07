@@ -845,7 +845,6 @@ flag {
     bug: "448886757"
 }
 
-
 flag {
     name: "enable_app_functions_package_level_limit"
     namespace: "appsearch"
@@ -893,6 +892,16 @@ flag {
     namespace: "appsearch"
     description: "Use blocking getUserInstance during isolated storage data migration to prevent race condition."
     bug: "447279705"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "enable_init_logging_fix"
+    namespace: "appsearch"
+    description: "Enables a fix to initialization logging"
+    bug: "437415704"
     metadata {
         purpose: PURPOSE_BUGFIX
     }

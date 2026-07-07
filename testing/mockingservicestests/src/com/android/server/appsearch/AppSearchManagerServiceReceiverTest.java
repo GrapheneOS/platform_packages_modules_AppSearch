@@ -190,7 +190,8 @@ public class AppSearchManagerServiceReceiverTest {
                                 mAppSearchManagerService.getExecutorManager(),
                                 /* isolatedStorageServiceManager= */ null,
                                 /* enableIsolatedStorageReverseMigration= */ false,
-                                /* isIsolatedStorageAvailable= */ false);
+                                /* isIsolatedStorageAvailable= */ false,
+                                /* callStatsBuilder= */ null);
     }
 
     @After
