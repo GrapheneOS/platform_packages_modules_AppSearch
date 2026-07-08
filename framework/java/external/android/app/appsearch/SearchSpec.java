@@ -779,7 +779,6 @@ public final class SearchSpec extends AbstractSafeParcelable {
     }
 
     /** Returns whether the LIST_FILTER_MATCH_SCORE_EXPRESSION_FUNCTION feature is enabled. */
-    @FlaggedApi(Flags.FLAG_ENABLE_LIST_FILTER_MATCH_SCORE_EXPRESSION_FUNCTION)
     public boolean isListFilterMatchScoreExpressionFunctionEnabled() {
         return mEnabledFeatures.contains(
                 FeatureConstants.LIST_FILTER_MATCH_SCORE_EXPRESSION_FUNCTION);
@@ -2028,7 +2027,6 @@ public final class SearchSpec extends AbstractSafeParcelable {
          * @param enabled Enables the feature if true, otherwise disables it
          */
         @CanIgnoreReturnValue
-        @FlaggedApi(Flags.FLAG_ENABLE_LIST_FILTER_MATCH_SCORE_EXPRESSION_FUNCTION)
         public @NonNull Builder setListFilterMatchScoreExpressionFunctionEnabled(boolean enabled) {
             modifyEnabledFeature(
                     FeatureConstants.LIST_FILTER_MATCH_SCORE_EXPRESSION_FUNCTION, enabled);

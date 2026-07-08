@@ -18,10 +18,6 @@ package android.app.appsearch;
 
 import static com.google.common.truth.Truth.assertThat;
 
-import android.platform.test.annotations.RequiresFlagsEnabled;
-
-import com.android.appsearch.flags.Flags;
-
 import com.google.common.collect.ImmutableMap;
 
 import org.junit.Test;
@@ -192,7 +188,6 @@ public class SearchSpecInternalTest {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_LIST_FILTER_MATCH_SCORE_EXPRESSION_FUNCTION)
     public void testGetBundle_matchScoreExpression() {
         SearchSpec searchSpec =
                 new SearchSpec.Builder()
