@@ -335,8 +335,7 @@ public interface IcingOptionsConfig {
                 .setEnableOptimizeImprovements(Flags.enableOptimizeImprovements())
                 .setEnableRepeatedFieldJoins(enableRepeatedFieldJoins())
                 .setEnableNonExistentQualifiedIdJoin(Flags.enableNonExistentQualifiedIdJoin())
-                .setEnableSkipSetSchemaTypeEqualityCheck(
-                        Flags.enableSkipSetSchemaTypeEqualityCheck())
+                .setEnableSkipSetSchemaTypeEqualityCheck(true)
                 .setEnableBackgroundTaskScheduler(enableIcingBackgroundTaskScheduler())
                 .setEnableSchemaDefinitionDeduping(Flags.enableSchemaDefinitionDeduping())
                 .setEnableDatabaseStablenessLog(Flags.enableDatabaseStablenessLog())
