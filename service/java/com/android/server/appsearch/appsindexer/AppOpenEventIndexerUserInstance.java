@@ -345,23 +345,20 @@ public final class AppOpenEventIndexerUserInstance {
     void doUpdate(@NonNull AppOpenEventStats.Builder appOpenEventStatsBuilder) {
         try {
             Objects.requireNonNull(appOpenEventStatsBuilder);
-            if (Flags.enableAppOpenEventsIndexerCheckPriorAttempt()) {
-                long now = System.currentTimeMillis();
-                long lastRun = mSettings.getLastAttemptedUpdateTimestampMillis();
-                long timeSinceLastRun = now - lastRun;
+            long now = System.currentTimeMillis();
+            long lastRun = mSettings.getLastAttemptedUpdateTimestampMillis();
+            long timeSinceLastRun = now - lastRun;
 
-                // If timeSinceLastRun is somehow negative, it means that the system clock
-                // must've turned back since the last run. We'll run the update in this case
-                if (timeSinceLastRun >= 0
-                        && timeSinceLastRun
-                                < mAppOpenEventIndexerConfig.getMinTimeBetweenSyncsMillis()) {
-                    // Last run was too recent, skip and leave timestamps alone
-                    return;
-                }
-
-                mSettings.setLastAttemptedUpdateTimestampMillis(now);
-                mSettingsStore.persist(mSettings);
+            // If timeSinceLastRun is somehow negative, it means that the system clock
+            // must've turned back since the last run. We'll run the update in this case
+            if (timeSinceLastRun >= 0
+                    && timeSinceLastRun
+                            < mAppOpenEventIndexerConfig.getMinTimeBetweenSyncsMillis()) {
+                // Last run was too recent, skip and leave timestamps alone
+                return;
             }
+            mSettings.setLastAttemptedUpdateTimestampMillis(now);
+            mSettingsStore.persist(mSettings);
 
             long lastUpdateMillis = mSettings.getLastUpdateTimestampMillis();
             long currentTimeMillis = System.currentTimeMillis();

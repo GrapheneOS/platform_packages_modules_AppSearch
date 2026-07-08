@@ -44,7 +44,6 @@ import android.app.usage.UsageEvents.Event;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.ContextWrapper;
-import android.platform.test.annotations.RequiresFlagsDisabled;
 import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.provider.DeviceConfig;
 
@@ -354,38 +353,6 @@ public class AppOpenEventIndexerUserInstanceTest {
         verify(mockJobScheduler).cancel(jobInfoArgumentCaptor.getValue().getId());
     }
 
-    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_APP_OPEN_EVENTS_INDEXER_CHECK_PRIOR_ATTEMPT)
-    @Test
-    public void testFirstRun_withoutCheckPriorAttempt_doesNotWrite() throws Exception {
-        long currentTimeMillis = System.currentTimeMillis();
-
-        mInstance =
-                AppOpenEventIndexerUserInstance.createInstance(
-                        mContext,
-                        mAppsDir,
-                        mAppOpenEventIndexerConfig,
-                        mAppOpenEventIndexerForceUpdateConfig,
-                        mSingleThreadedExecutor);
-
-        Event event =
-                createIndividualUsageEvent(
-                        UsageEvents.Event.MOVE_TO_FOREGROUND,
-                        currentTimeMillis + 1000L,
-                        "com.fake.package");
-        UsageEvents events = createUsageEvents(event);
-        setupMockUsageStatsManager(mMockUsageStatsManager, events);
-
-        CountDownLatch latch = new CountDownLatch(1);
-        mInstance.updateAsync(latch::countDown, /* isForceUpdateTriggered= */ false);
-
-        assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
-
-        AppOpenEventIndexerSettings settings = new AppOpenEventIndexerSettings();
-        long lastAttemptedUpdatedTimestampMillis = settings.getLastAttemptedUpdateTimestampMillis();
-        assertThat(lastAttemptedUpdatedTimestampMillis).isEqualTo(0);
-    }
-
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APP_OPEN_EVENTS_INDEXER_CHECK_PRIOR_ATTEMPT)
     @Test
     public void testFirstRun_lastRunInFuture_runsSync() throws Exception {
         long currentTimeMillis = System.currentTimeMillis();
@@ -420,7 +387,6 @@ public class AppOpenEventIndexerUserInstanceTest {
         assertThat(lastAttemptedUpdatedTimestampMillis).isAtMost(System.currentTimeMillis());
     }
 
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APP_OPEN_EVENTS_INDEXER_CHECK_PRIOR_ATTEMPT)
     @Test
     public void testFirstRun_persistsAttemptTimestamp() throws Exception {
         long currentTimeMillis = System.currentTimeMillis();
@@ -451,7 +417,6 @@ public class AppOpenEventIndexerUserInstanceTest {
         assertThat(lastAttemptedUpdatedTimestampMillis).isGreaterThan(0);
     }
 
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APP_OPEN_EVENTS_INDEXER_CHECK_PRIOR_ATTEMPT)
     @Test
     public void testFirstRun_waitsForMinTime() throws Exception {
         long currentTimeMillis = System.currentTimeMillis();
