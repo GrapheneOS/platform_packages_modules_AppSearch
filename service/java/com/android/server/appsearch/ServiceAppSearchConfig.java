@@ -337,7 +337,9 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
      * set for {@link #getCachedMinTimeOptimizeThresholdMs()} in the flag system.
      */
     default int defaultMinTimeOptimizeThresholdMillis() {
-        return DEFAULT_FOUR_HOUR_MIN_TIME_OPTIMIZE_THRESHOLD_MILLIS;
+        return Flags.enableFourHourMinTimeOptimizeThreshold()
+                ? DEFAULT_FOUR_HOUR_MIN_TIME_OPTIMIZE_THRESHOLD_MILLIS
+                : DEFAULT_MIN_TIME_OPTIMIZE_THRESHOLD_MILLIS;
     }
 
     /**
