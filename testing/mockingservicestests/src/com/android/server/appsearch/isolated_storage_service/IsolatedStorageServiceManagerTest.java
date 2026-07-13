@@ -24,9 +24,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import android.content.Context;
+import android.os.Build;
 import android.os.UserHandle;
 
 import androidx.test.core.app.ApplicationProvider;
+import androidx.test.filters.SdkSuppress;
 
 import com.android.isolated_storage_service.IIcingSearchEngine;
 import com.android.server.appsearch.ServiceAppSearchConfig;
@@ -41,6 +43,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 @RunWith(JUnit4.class)
+// Even though IsolatedStorage (with Aegis VM) was added in Android B, this test
+// also tests VM to VM migration cases and needs some AiSeal VM classes which were
+// added in Android C.
+@SdkSuppress(minSdkVersion = Build.VERSION_CODES.CINNAMON_BUN)
 public class IsolatedStorageServiceManagerTest {
     private Context mContext;
     private UserHandle mUserHandle;
