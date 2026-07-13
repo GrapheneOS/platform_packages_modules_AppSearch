@@ -52,6 +52,7 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
     public static final String PROPERTY_ENABLED_BY_DEFAULT = "enabledByDefault";
     public static final String PROPERTY_RESTRICT_CALLERS_WITH_EXECUTE_APP_FUNCTIONS =
             "restrictCallersWithExecuteAppFunctions";
+    public static final String PROPERTY_ACCESS_LEVEL = "accessLevel";
     public static final String PROPERTY_SCOPE = "scope";
 
     /**
@@ -64,6 +65,10 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
     // TODO: b/479798651 - Use constants from the AppFunctionMetadata API once it's available.
     public static final String SCOPE_GLOBAL = "global";
     public static final String SCOPE_ACTIVITY = "activity";
+
+    public static final String ACCESS_LEVEL_ANDROID_TRUSTED = "androidTrusted";
+    public static final String ACCESS_LEVEL_SYSTEM = "system";
+    public static final String ACCESS_LEVEL_SELF = "self";
 
     /** Service name for app functions which are defined on the application level. */
     public static final String APPLICATION_LEVEL_SERVICE_NAME = "@null";
@@ -86,6 +91,13 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
             new AppSearchSchema.LongPropertyConfig.Builder(PROPERTY_PACKAGE_NAME_HASH)
                     .setCardinality(AppSearchSchema.LongPropertyConfig.CARDINALITY_OPTIONAL)
                     .setScoringEnabled(true)
+                    .build();
+
+    public static final AppSearchSchema.StringPropertyConfig ACCESS_LEVEL_PROPERTY_CONFIG =
+            new AppSearchSchema.StringPropertyConfig.Builder(PROPERTY_ACCESS_LEVEL)
+                    .setCardinality(AppSearchSchema.StringPropertyConfig.CARDINALITY_OPTIONAL)
+                    .setIndexingType(AppSearchSchema.StringPropertyConfig.INDEXING_TYPE_EXACT_TERMS)
+                    .setTokenizerType(AppSearchSchema.StringPropertyConfig.TOKENIZER_TYPE_VERBATIM)
                     .build();
 
     public static final AppSearchSchema PARENT_TYPE_APPSEARCH_SCHEMA =
@@ -118,6 +130,10 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
             builder.addProperty(SERVICE_PROPERTY_CONFIG);
             builder.addProperty(SCOPE_PROPERTY_CONFIG);
             builder.addProperty(PACKAGE_NAME_HASH_PROPERTY_CONFIG);
+        }
+
+        if (android.app.appfunctions.flags.Flags.enableRestrictingFunctionCallers()) {
+            builder.addProperty(ACCESS_LEVEL_PROPERTY_CONFIG);
         }
 
         return builder.addProperty(
@@ -305,6 +321,14 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
         return getPropertyString(PROPERTY_SERVICE_NAME);
     }
 
+    public String getAccessLevel() {
+        String requiredAccessLevel = getPropertyString(PROPERTY_ACCESS_LEVEL);
+        if (requiredAccessLevel == null) {
+            return ACCESS_LEVEL_ANDROID_TRUSTED;
+        }
+        return requiredAccessLevel;
+    }
+
     /** Whether a parent type should be set for {@link AppFunctionStaticMetadata}. */
     public static boolean shouldSetParentType() {
         // While added to the SDK in V, addParentTypes() is safe to call on versions above U (Icing
@@ -345,6 +369,10 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
             setPropertyBoolean(PROPERTY_ENABLED_BY_DEFAULT, true);
             if (isAppLevelAppFunctionsEnabled()) {
                 super.setPropertyLong(PROPERTY_PACKAGE_NAME_HASH, packageName.hashCode());
+            }
+            if (android.app.appfunctions.flags.Flags.enableRestrictingFunctionCallers()) {
+                super.setPropertyString(
+                        PROPERTY_ACCESS_LEVEL, ACCESS_LEVEL_ANDROID_TRUSTED);
             }
         }
 
@@ -464,6 +492,18 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
             return this;
         }
 
+        /**
+         * Sets the access level required to call this function.
+         *
+         * @param requiredAccessLevel The access level required to call this function.
+         */
+        @NonNull
+        public Builder setAccessLevel(@NonNull String requiredAccessLevel) {
+            setPropertyString(
+                    PROPERTY_ACCESS_LEVEL, Objects.requireNonNull(requiredAccessLevel));
+            return this;
+        }
+
         @NonNull
         @Override
         public Builder setPropertyLong(@NonNull String propertyName, long... values) {
@@ -506,6 +546,12 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
                 throw new IllegalStateException(
                         "App level app functions must be disabled by default.");
             }
+            if (android.app.appfunctions.flags.Flags.enableRestrictingFunctionCallers()
+                    && !isRequiredAccessLevelValid(appFunctionStaticMetadata)) {
+                throw new IllegalStateException(
+                        "Invalid required access level: "
+                                + appFunctionStaticMetadata.getAccessLevel());
+            }
             return appFunctionStaticMetadata;
         }
 
@@ -540,6 +586,34 @@ public class AppFunctionStaticMetadata extends AppFunctionDocument {
             }
             // Other scope types are not supported, or scope is not set.
             return false;
+        }
+
+        /**
+         * Checks if the required access level is valid.
+         *
+         * <p>The required access level must be one of the following:
+         *
+         * <ul>
+         *   <li>{@link #ACCESS_LEVEL_ANDROID_TRUSTED}
+         *   <li>{@link #ACCESS_LEVEL_APP_TRUSTED}
+         *   <li>{@link #ACCESS_LEVEL_SYSTEM}
+         *   <li>{@link #ACCESS_LEVEL_SELF}
+         * </ul>
+         */
+        public static boolean isRequiredAccessLevelValid(
+                @NonNull AppFunctionStaticMetadata appFunctionStaticMetadata) {
+            final String requiredAccessLevel = appFunctionStaticMetadata.getAccessLevel();
+            if (requiredAccessLevel == null) {
+                return true;
+            }
+            switch (requiredAccessLevel) {
+                case ACCESS_LEVEL_ANDROID_TRUSTED:
+                case ACCESS_LEVEL_SYSTEM:
+                case ACCESS_LEVEL_SELF:
+                    return true;
+                default:
+                    return false;
+            }
         }
     }
 }

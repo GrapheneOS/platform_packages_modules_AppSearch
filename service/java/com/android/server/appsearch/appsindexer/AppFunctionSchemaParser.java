@@ -223,6 +223,17 @@ public class AppFunctionSchemaParser {
                                     seenPropertyNames.add(
                                             PACKAGE_NAME_HASH_PROPERTY_CONFIG.getName());
                                 }
+
+                                if (android.app.appfunctions.flags.Flags
+                                        .enableRestrictingFunctionCallers()) {
+                                    schemaBuilder.addProperty(
+                                            AppFunctionStaticMetadata
+                                                    .ACCESS_LEVEL_PROPERTY_CONFIG);
+                                    seenPropertyNames.add(
+                                            AppFunctionStaticMetadata
+                                                    .ACCESS_LEVEL_PROPERTY_CONFIG
+                                                    .getName());
+                                }
                             } else {
                                 if (isAppLevelAppFunctionsEnabled()
                                         && AppFunctionPackageMetadata.shouldSetParentType()) {
