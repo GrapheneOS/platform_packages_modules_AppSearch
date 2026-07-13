@@ -195,4 +195,45 @@ public class AppFunctionStaticMetadataTest {
                         builder.setPropertyLong(
                                 AppFunctionStaticMetadata.PROPERTY_PACKAGE_NAME_HASH, 123L));
     }
+
+    @Test
+    public void testRequiredAccessLevel_default() {
+        assumeFlagIsEnabled(
+                android.app.appfunctions.flags.Flags.FLAG_ENABLE_RESTRICTING_FUNCTION_CALLERS);
+        AppFunctionStaticMetadata appFunction =
+                new AppFunctionStaticMetadata.Builder("pkg", "id", "android")
+                        .setServiceName("some.service.Name")
+                        .build();
+
+        assertThat(
+                        appFunction.getPropertyString(
+                                AppFunctionStaticMetadata.PROPERTY_ACCESS_LEVEL))
+                .isEqualTo(AppFunctionStaticMetadata.ACCESS_LEVEL_ANDROID_TRUSTED);
+    }
+
+    @Test
+    public void testRequiredAccessLevel_valid() {
+        assumeFlagIsEnabled(
+                android.app.appfunctions.flags.Flags.FLAG_ENABLE_RESTRICTING_FUNCTION_CALLERS);
+        AppFunctionStaticMetadata appFunction =
+                new AppFunctionStaticMetadata.Builder("pkg", "id", "android")
+                        .setServiceName("some.service.Name")
+                        .setAccessLevel(AppFunctionStaticMetadata.ACCESS_LEVEL_SYSTEM)
+                        .build();
+
+        assertThat(appFunction.getAccessLevel())
+                .isEqualTo(AppFunctionStaticMetadata.ACCESS_LEVEL_SYSTEM);
+    }
+
+    @Test
+    public void testRequiredAccessLevel_invalid_throws() {
+        assumeFlagIsEnabled(
+                android.app.appfunctions.flags.Flags.FLAG_ENABLE_RESTRICTING_FUNCTION_CALLERS);
+        AppFunctionStaticMetadata.Builder builder =
+                new AppFunctionStaticMetadata.Builder("pkg", "id", "android")
+                        .setServiceName("some.service.Name")
+                        .setAccessLevel("invalid");
+
+        assertThrows(IllegalStateException.class, builder::build);
+    }
 }
