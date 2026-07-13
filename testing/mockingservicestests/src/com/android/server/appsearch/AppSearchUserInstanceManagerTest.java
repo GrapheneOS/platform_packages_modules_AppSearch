@@ -1445,6 +1445,11 @@ public class AppSearchUserInstanceManagerTest {
             }
 
             @Override
+            public int getMaxAccumulatedResultBytes() {
+                return realConfig.getMaxAccumulatedResultBytes();
+            }
+
+            @Override
             public int getMaxOpenBlobCount() {
                 return realConfig.getMaxOpenBlobCount();
             }
