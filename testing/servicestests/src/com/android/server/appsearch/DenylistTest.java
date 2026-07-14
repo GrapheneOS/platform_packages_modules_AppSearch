@@ -54,7 +54,8 @@ public class DenylistTest {
                             + "setBlobVisibility,appOpenEventIndexer,isolatedStorageDataMigration,"
                             + "prunePackageData,close,persistToDiskJob,onUserUnlocking,"
                             + "handlePackageRemoved,scheduledFlush,manuallyScheduleFlush,"
-                            + "maintainAnnIndexJob,initializeTrivial,initializePending");
+                            + "maintainAnnIndexJob,initializeTrivial,initializePending,"
+                            + "handleExpiredDocumentsJob");
         for (Integer apiType : CallStats.getAllApiCallTypes()) {
             assertThat(denylist.checkDeniedPackageDatabase("foo", "bar", apiType)).isTrue();
             assertThat(denylist.checkDeniedPackageDatabase("bar", "foo", apiType)).isFalse();

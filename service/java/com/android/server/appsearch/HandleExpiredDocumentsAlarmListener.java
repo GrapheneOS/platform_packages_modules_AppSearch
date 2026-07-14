@@ -26,7 +26,7 @@ import android.os.UserHandle;
 import android.util.Log;
 
 import com.android.appsearch.flags.Flags;
-import com.android.server.appsearch.external.localstorage.AppSearchImpl;
+import com.android.server.LocalManagerRegistry;
 
 import com.google.android.icing.proto.HandleExpiredDocumentsResultProto;
 
@@ -49,7 +49,6 @@ public class HandleExpiredDocumentsAlarmListener implements AlarmManager.OnAlarm
     @NonNull private final Handler mHandler;
 
     @NonNull private final UserHandle mUserHandle;
-    @NonNull private final AppSearchImpl mAppSearchImpl;
 
     private @CurrentTimeMillisLong long mTriggerAtMillis;
     private boolean mTerminated;
@@ -57,12 +56,10 @@ public class HandleExpiredDocumentsAlarmListener implements AlarmManager.OnAlarm
     public HandleExpiredDocumentsAlarmListener(
             @NonNull AlarmManager alarmManager,
             @NonNull Handler handler,
-            @NonNull UserHandle userHandle,
-            @NonNull AppSearchImpl appSearchImpl) {
+            @NonNull UserHandle userHandle) {
         mAlarmManager = Objects.requireNonNull(alarmManager);
         mHandler = Objects.requireNonNull(handler);
         mUserHandle = Objects.requireNonNull(userHandle);
-        mAppSearchImpl = Objects.requireNonNull(appSearchImpl);
         mTriggerAtMillis = -1;
         mTerminated = false;
     }
@@ -180,10 +177,21 @@ public class HandleExpiredDocumentsAlarmListener implements AlarmManager.OnAlarm
             }
 
             try {
+                AppSearchManagerService.LocalService service =
+                        LocalManagerRegistry.getManager(AppSearchManagerService.LocalService.class);
+                if (service == null) {
+                    Log.e(
+                            TAG,
+                            "Background job failed to trigger handleExpiredDocuments because "
+                                    + "AppSearchManagerService.LocalService is not available.");
+                    return;
+                }
                 HandleExpiredDocumentsResultProto resultProto =
-                        mAppSearchImpl.handleExpiredDocuments();
-                // Reset the alarm according to the result proto.
-                maybeReset(resultProto.getNextExpirationTimestampMs());
+                        service.doHandleExpiredDocumentsJobForUser(mUserHandle);
+                if (resultProto != null) {
+                    // Reset the alarm according to the result proto.
+                    maybeReset(resultProto.getNextExpirationTimestampMs());
+                }
             } catch (Throwable e) {
                 Log.e(TAG, "Failed to run handleExpiredDocuments alarm", e);
             }

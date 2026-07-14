@@ -578,8 +578,7 @@ public final class AppSearchUserInstanceManager {
                         new HandleExpiredDocumentsAlarmListener(
                                 alarmManager,
                                 new Handler(alarmHandlerThread.getLooper()),
-                                userHandle,
-                                appSearchImpl);
+                                userHandle);
             }
 
             AppSearchUserInstance userInstance =

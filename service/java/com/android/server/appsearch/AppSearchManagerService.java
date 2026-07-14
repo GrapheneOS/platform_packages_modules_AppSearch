@@ -152,6 +152,7 @@ import com.android.server.usage.StorageStatsManagerLocal.StorageStatsAugmenter;
 
 import com.google.android.icing.proto.DebugInfoProto;
 import com.google.android.icing.proto.DebugInfoVerbosity;
+import com.google.android.icing.proto.HandleExpiredDocumentsResultProto;
 import com.google.android.icing.proto.PersistType;
 import com.google.android.icing.proto.StorageInfoProto;
 
@@ -803,7 +804,7 @@ public class AppSearchManagerService extends SystemService {
             }
             mExecutorManager.executeLambdaForUserNoCallbackAsync(
                     targetUser,
-                    /*isReadOnly=*/ false,
+                    /* isReadOnly= */ false,
                     () -> {
                         long totalLatencyStartTimeMillis = SystemClock.elapsedRealtime();
                         long callReceivedTimestampMillis = System.currentTimeMillis();
@@ -819,9 +820,29 @@ public class AppSearchManagerService extends SystemService {
                             if (instance == null) {
                                 return;
                             }
-                            instance.getAppSearchImpl().maintainAnnIndex(
-                                    com.google.android.icing.proto.MaintainAnnIndexOptions
-                                            .getDefaultInstance());
+                            instance.getAppSearchImpl()
+                                    .maintainAnnIndex(
+                                            com.google.android.icing.proto.MaintainAnnIndexOptions
+                                                    .getDefaultInstance(),
+                                            callStatsBuilder);
+
+                            if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                                maybeSchedulePersistToDisk(
+                                        /* callingPackageName= */ null,
+                                        BaseStats.INTERNAL_CALL_TYPE_MAINTAIN_ANN_INDEX_JOB,
+                                        targetUser,
+                                        mAppSearchConfig.getLightweightPersistType(),
+                                        mAppSearchConfig.getCachedPersistDelayMillis(),
+                                        /* forceSchedule= */ false);
+                            } else {
+                                instance.getAppSearchImpl()
+                                        .persistToDisk(
+                                                /* callingPackageName= */ null,
+                                                BaseStats.INTERNAL_CALL_TYPE_MAINTAIN_ANN_INDEX_JOB,
+                                                mAppSearchConfig.getLightweightPersistType(),
+                                                instance.getLogger(),
+                                                callStatsBuilder);
+                            }
                         } catch (Throwable t) {
                             statusCode = throwableToFailedResult(t).getResultCode();
                             Log.e(TAG, "Unable to maintain ANN index for user " + userId, t);
@@ -852,6 +873,88 @@ public class AppSearchManagerService extends SystemService {
                         }
                     });
             return true;
+        }
+
+        /**
+         * Handles expired documents for the given user. It should be called by the scheduled alarm.
+         *
+         * @return {@link HandleExpiredDocumentsResultProto}
+         */
+        @WorkerThread
+        public @Nullable HandleExpiredDocumentsResultProto doHandleExpiredDocumentsJobForUser(
+                @NonNull UserHandle targetUser) {
+            if (mServiceImplHelper.isUserLocked(targetUser)) {
+                return null;
+            }
+
+            long totalLatencyStartTimeMillis = SystemClock.elapsedRealtime();
+            long callReceivedTimestampMillis = System.currentTimeMillis();
+            CallStats.Builder callStatsBuilder = new CallStats.Builder();
+            @AppSearchResult.ResultCode int statusCode = AppSearchResult.RESULT_OK;
+            long getUserInstanceStartTimeMillis = 0;
+            long getUserInstanceEndTimeMillis = 0;
+            AppSearchUserInstance instance = null;
+            try {
+                getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
+                instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
+                if (instance == null) {
+                    return null;
+                }
+
+                HandleExpiredDocumentsResultProto resultProto =
+                        instance.getAppSearchImpl().handleExpiredDocuments(callStatsBuilder);
+
+                if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
+                    maybeSchedulePersistToDisk(
+                            /* callingPackageName= */ null,
+                            BaseStats.INTERNAL_CALL_TYPE_HANDLE_EXPIRED_DOCUMENTS_JOB,
+                            targetUser,
+                            mAppSearchConfig.getLightweightPersistType(),
+                            mAppSearchConfig.getCachedPersistDelayMillis(),
+                            /* forceSchedule= */ false);
+                } else {
+                    instance.getAppSearchImpl()
+                            .persistToDisk(
+                                    /* callingPackageName= */ null,
+                                    BaseStats.INTERNAL_CALL_TYPE_HANDLE_EXPIRED_DOCUMENTS_JOB,
+                                    mAppSearchConfig.getLightweightPersistType(),
+                                    instance.getLogger(),
+                                    callStatsBuilder);
+                }
+                return resultProto;
+            } catch (Throwable t) {
+                statusCode = throwableToFailedResult(t).getResultCode();
+                Log.e(
+                        TAG,
+                        "Unable to handle expired documents for user " + targetUser.getIdentifier(),
+                        t);
+            } finally {
+                if (instance != null) {
+                    long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
+                    int totalLatencyMillis =
+                            (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
+
+                    instance.getLogger()
+                            .logStats(
+                                    callStatsBuilder
+                                            .setStatusCode(statusCode)
+                                            .setTotalLatencyMillis(totalLatencyMillis)
+                                            .setCallReceivedTimestampMillis(
+                                                    callReceivedTimestampMillis)
+                                            .setCallType(
+                                                    BaseStats
+                                                            .INTERNAL_CALL_TYPE_HANDLE_EXPIRED_DOCUMENTS_JOB)
+                                            .setLaunchVmEnabled(instance.isVmEnabled())
+                                            .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                                            .setGetUserInstanceLatency(
+                                                    (int)
+                                                            (getUserInstanceEndTimeMillis
+                                                                    - getUserInstanceStartTimeMillis))
+                                            .build());
+                }
+            }
+            return null;
         }
     }
 
