@@ -265,6 +265,7 @@ public class AppSearchUserInstanceManagerTest {
                                             /* enableIsolatedStorageReverseMigration= */ false,
                                             /* isIsolatedStorageAvailable= */ false,
                                             callStatsBuilder1));
+            AppSearchUserInstance originalInstance = originalInstanceFuture.get();
 
             CallStats.Builder callStatsBuilder2 = new CallStats.Builder();
             Future<AppSearchUserInstance> newInstanceFuture =
@@ -279,7 +280,6 @@ public class AppSearchUserInstanceManagerTest {
                                             /* enableIsolatedStorageReverseMigration= */ false,
                                             /* isIsolatedStorageAvailable= */ false,
                                             callStatsBuilder2));
-            AppSearchUserInstance originalInstance = originalInstanceFuture.get();
             AppSearchUserInstance newInstance = newInstanceFuture.get();
             assertThat(originalInstance).isSameInstanceAs(newInstance);
 
