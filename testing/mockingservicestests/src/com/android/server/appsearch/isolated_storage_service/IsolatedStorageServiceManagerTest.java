@@ -37,7 +37,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
 
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
 @RunWith(JUnit4.class)
@@ -53,7 +53,7 @@ public class IsolatedStorageServiceManagerTest {
         mContext = ApplicationProvider.getApplicationContext();
         mUserHandle = mContext.getUser();
         ServiceAppSearchConfig config = mock(ServiceAppSearchConfig.class);
-        ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
+        ExecutorService executor = mock(ExecutorService.class);
 
         // Mock executor just enough so it runs the task synchronously instead of queueing it
         doAnswer(

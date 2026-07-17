@@ -129,15 +129,12 @@ public interface VmBackend {
     boolean deleteVm();
 
     /**
-     * Checks and logs the status of VM.
+     * Checks and returns the status of VM.
      *
-     * <p>Intended to be called periodically (e.g., via a scheduled executor) to monitor the ongoing
-     * health and connection status of the VM backend. It throws RemoteException if the binder
-     * connection has died.
-     *
+     * @return the status of the VM.
      * @throws RemoteException if a binder error occurs.
      */
-    void checkVmStatus() throws RemoteException;
+    int getVmStatus() throws RemoteException;
 
     /**
      * Notifies the backend that the user has unlocked the device.

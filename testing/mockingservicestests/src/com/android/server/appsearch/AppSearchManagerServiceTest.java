@@ -1801,7 +1801,7 @@ public class AppSearchManagerServiceTest {
                 new IsolatedStorageServiceManager(
                         context,
                         appSearchConfig,
-                        ExecutorManager.createDefaultScheduledExecutorService());
+                        ExecutorManager.createDefaultExecutorService());
         // Ensure that AppSearch fails if the isolated storage service fails
         TestContext testContext =
                 new TestContext(

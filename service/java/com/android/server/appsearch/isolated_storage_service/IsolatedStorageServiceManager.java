@@ -66,7 +66,6 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
@@ -110,8 +109,6 @@ public class IsolatedStorageServiceManager {
     private static final int MAX_REINITIALIZATION_RETRIES = 9;
     private static final int AISEAL_RESTART_WAIT_SECONDS = 10;
     private static final int MAX_ICING_INITIALIZATION_RETRIES = 3;
-    private static final long VM_STATUS_CHECK_INITIAL_DELAY_SECONDS = TimeUnit.MINUTES.toSeconds(5);
-    private static final long VM_STATUS_CHECK_INTERVAL_SECONDS = TimeUnit.MINUTES.toSeconds(5);
 
     public static final int BACKEND_NONE = 0;
     public static final int BACKEND_AEGIS = 1;
@@ -142,7 +139,7 @@ public class IsolatedStorageServiceManager {
     @GuardedBy("mLock")
     private final Set<UserHandle> mUsersRunningDataMigration = new ArraySet<>();
 
-    private final ScheduledExecutorService mScheduledExecutorService;
+    private final ExecutorService mExecutorService;
     private final VmStateSignaler mVmStateSignaler;
     private final IsolatedStorageServiceDeathRecipient mIsolatedStorageServiceDeathRecipient =
             new IsolatedStorageServiceDeathRecipient();
@@ -174,11 +171,11 @@ public class IsolatedStorageServiceManager {
     public IsolatedStorageServiceManager(
             @NonNull Context context,
             @NonNull ServiceAppSearchConfig appSearchConfig,
-            @NonNull ScheduledExecutorService scheduledExecutorService) {
+            @NonNull ExecutorService executorService) {
         mContext = Objects.requireNonNull(context);
         mAppSearchConfig = Objects.requireNonNull(appSearchConfig);
-        mScheduledExecutorService = Objects.requireNonNull(scheduledExecutorService);
-        mVmStateSignaler = new VmStateSignaler(mScheduledExecutorService);
+        mExecutorService = Objects.requireNonNull(executorService);
+        mVmStateSignaler = new VmStateSignaler(mExecutorService);
         mAegisBackend = new AegisBackend(this);
         mAiSealBackend = new AiSealBackend(this);
         mAiSealEnabled = isAiSealEnabled(appSearchConfig);
@@ -188,16 +185,6 @@ public class IsolatedStorageServiceManager {
             mActiveVm = mAegisBackend;
         }
         mMigrationVm = null;
-        if (LogUtil.INFO) {
-            Log.i(TAG, "Scheduling VM status check");
-        }
-        if (IS_DEBUG_BUILD) {
-            mScheduledExecutorService.scheduleAtFixedRate(
-                    this::checkVmStatus,
-                    VM_STATUS_CHECK_INITIAL_DELAY_SECONDS,
-                    VM_STATUS_CHECK_INTERVAL_SECONDS,
-                    TimeUnit.SECONDS);
-        }
 
         // TODO(b/422197198): consider using logger from the user instance instead of creating a new
         //   one here. For now, only 1 user is allowed to use the vm, but we should plan for
@@ -205,18 +192,20 @@ public class IsolatedStorageServiceManager {
         mLogger = AppSearchComponentFactory.createLoggerInstance(mContext, appSearchConfig);
     }
 
-    private void checkVmStatus() {
+    /** Returns the status of the active VM. */
+    public int getVmStatus() {
         if (mLock.tryLock()) {
             try {
-                mActiveVm.checkVmStatus();
+                return mActiveVm.getVmStatus();
             } catch (Exception | OutOfMemoryError e) {
                 Log.e(TAG, "Unable to get VM status", e);
             } finally {
                 mLock.unlock();
             }
         } else {
-            Log.d(TAG, "Unable to lock mLock in checkVmStatus");
+            Log.d(TAG, "Unable to lock mLock in getVmStatus");
         }
+        return -1;
     }
 
     /**
@@ -843,7 +832,7 @@ public class IsolatedStorageServiceManager {
             getVmIsolatedStorageServiceAsync() {
         CompletableFuture<com.android.isolated_storage_service.IIsolatedStorageService> future =
                 new CompletableFuture<>();
-        mScheduledExecutorService.execute(
+        mExecutorService.execute(
                 () -> {
                     synchronized (mLock) {
                         try {
@@ -917,7 +906,7 @@ public class IsolatedStorageServiceManager {
     private Future<IIcingSearchEngine> getOrCreateSpecificVmIcingInstanceAsync(
             @NonNull UserHandle userHandle, boolean isActiveVm) {
         CompletableFuture<IIcingSearchEngine> future = new CompletableFuture<>();
-        mScheduledExecutorService.execute(
+        mExecutorService.execute(
                 () -> {
                     synchronized (mLock) {
                         try {
@@ -1105,7 +1094,7 @@ public class IsolatedStorageServiceManager {
 
         @Override
         public void onServiceConnected(ComponentName className, IBinder service) {
-            mScheduledExecutorService.execute(
+            mExecutorService.execute(
                     () -> {
                         Log.i(TAG, "Establishing mIsolatedStorageService interface");
                         mIsolatedStorageService = IIsolatedStorageService.Stub.asInterface(service);
@@ -1129,7 +1118,7 @@ public class IsolatedStorageServiceManager {
         @Override
         public void onServiceDisconnected(ComponentName className) {
             Log.i(TAG, "IsolatedStorageService disconnected");
-            mScheduledExecutorService.execute(
+            mExecutorService.execute(
                     () -> {
                         synchronized (mLock) {
                             mIsolatedStorageService = null;
@@ -1143,7 +1132,7 @@ public class IsolatedStorageServiceManager {
         public void onBindingDied(ComponentName className) {
             // TODO(b/416509934): properly handle this when it's correctly triggered
             Log.i(TAG, "IsolatedStorageService binding died");
-            mScheduledExecutorService.execute(
+            mExecutorService.execute(
                     () -> {
                         synchronized (mLock) {
                             mIsolatedStorageService = null;
@@ -1168,7 +1157,7 @@ public class IsolatedStorageServiceManager {
                 Log.i(TAG, "VM initiated valid shutdown request. Not attempting to reconnect");
                 return;
             }
-            mScheduledExecutorService.execute(
+            mExecutorService.execute(
                     () -> {
                         synchronized (mLock) {
                             mIsolatedStorageService = null;
@@ -1186,7 +1175,7 @@ public class IsolatedStorageServiceManager {
             Log.i(TAG, "VM initiated valid shutdown request. Not attempting to reconnect");
             return;
         }
-        mScheduledExecutorService.execute(
+        mExecutorService.execute(
                 () -> {
                     synchronized (mLock) {
                         mVmUnlocker.onVmUnavailable();
