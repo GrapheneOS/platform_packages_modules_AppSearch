@@ -100,6 +100,7 @@ import com.android.server.appsearch.external.localstorage.visibilitystore.Caller
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityChecker;
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityStore;
 import com.android.server.appsearch.external.localstorage.visibilitystore.VisibilityToDocumentConverter;
+import com.android.server.appsearch.icing.proto.BlobProto;
 import com.android.server.appsearch.icing.proto.DebugInfoProto;
 import com.android.server.appsearch.icing.proto.DebugInfoVerbosity;
 import com.android.server.appsearch.icing.proto.DocumentGroupInfoProto;
@@ -13139,6 +13140,90 @@ public class AppSearchImplTest {
 
     @Test
     @RequiresFlagsEnabled(Flags.FLAG_ENABLE_SCHEMAS_WIPEOUT_ACCOUNT_PROPERTY_PATHS)
+    public void testWipeoutAccount_removeByAccountName_whenAccountIdIsMissing() throws Exception {
+        // Setup: set a schema with account property and create an account.
+        AppSearchSchema email =
+                new AppSearchSchema.Builder("Email")
+                        .addProperty(
+                                new AppSearchSchema.DocumentPropertyConfig.Builder(
+                                                "account", AppSearchAccount.SCHEMA_TYPE)
+                                        .setCardinality(
+                                                AppSearchSchema.PropertyConfig.CARDINALITY_OPTIONAL)
+                                        .setShouldIndexNestedProperties(true)
+                                        .build())
+                        .build();
+
+        InternalSetSchemaResponse internalSetSchemaResponse =
+                mAppSearchImpl.setSchema(
+                        "package",
+                        "database",
+                        ImmutableList.of(email, AppSearchAccount.SCHEMA),
+                        /* visibilityConfigs= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ ImmutableMap.of(
+                                "Email", ImmutableSet.of("account")),
+                        /* forceOverride= */ false,
+                        /* version= */ 0,
+                        /* setSchemaStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null);
+        assertThat(internalSetSchemaResponse.isSuccess()).isTrue();
+
+        Account account = new Account("accountName", "accountType");
+        mAppSearchImpl.updateAccountStore(
+                ImmutableSet.of(account), /* renamedAccounts= */ ImmutableMap.of());
+
+        // Put a document with account property that only has AccountName and AccountType,
+        // but NO AccountId.
+        GenericDocument document =
+                new GenericDocument.Builder<>("namespace", "id", "Email")
+                        .setPropertyDocument(
+                                "account",
+                                new AppSearchAccount.Builder("namespace", "account1")
+                                        .setAccountType("accountType")
+                                        .setAccountName("accountName")
+                                        .build())
+                        .build();
+        mAppSearchImpl.putDocument(
+                "package",
+                "database",
+                document,
+                /* sendChangeNotifications= */ false,
+                /* logger= */ null,
+                /* callStatsBuilder= */ null);
+
+        // Verify the document exists
+        GenericDocument outDocument =
+                mAppSearchImpl.getDocument(
+                        "package",
+                        "database",
+                        "namespace",
+                        "id",
+                        /* typePropertyPaths= */ Collections.emptyMap(),
+                        /* callStatsBuilder= */ null);
+        assertThat(outDocument).isEqualTo(document);
+
+        // Remove account. Because accountId was missing in the document, removal must fall back
+        // to matching by accountName. In the old buggy code, this would query by accountId
+        // and fail to remove the document.
+        mAppSearchImpl.updateAccountStore(
+                /* allExistingAccounts= */ ImmutableSet.of(),
+                /* renamedAccounts= */ ImmutableMap.of());
+        AppSearchException e =
+                assertThrows(
+                        AppSearchException.class,
+                        () ->
+                                mAppSearchImpl.getDocument(
+                                        "package",
+                                        "database",
+                                        "namespace",
+                                        "id",
+                                        /* typePropertyPaths= */ Collections.emptyMap(),
+                                        /* callStatsBuilder= */ null));
+        assertThat(e.getMessage()).endsWith("not found.");
+        assertThat(e.getResultCode()).isEqualTo(AppSearchResult.RESULT_NOT_FOUND);
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_SCHEMAS_WIPEOUT_ACCOUNT_PROPERTY_PATHS)
     public void testWipeoutAccount_removeSpecialAccountName() throws Exception {
         // Setup: set a schema with account property and create an account.
         AppSearchSchema email =
@@ -15087,5 +15172,139 @@ public class AppSearchImplTest {
             }
         }
         return null;
+    }
+
+    @Test
+    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_ACCOUNT_PROPERTY_INCOMPATIBILITY_CHECK)
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_SCHEMAS_WIPEOUT_ACCOUNT_PROPERTY_PATHS)
+    public void testSetSchema_promoteToAccountProperty_compatible() throws Exception {
+        List<AppSearchSchema> schemas =
+                ImmutableList.of(
+                        new AppSearchSchema.Builder("Type")
+                                .addProperty(
+                                        new AppSearchSchema.DocumentPropertyConfig.Builder(
+                                                        "account", AppSearchAccount.SCHEMA_TYPE)
+                                                .setCardinality(
+                                                        AppSearchSchema.PropertyConfig
+                                                                .CARDINALITY_OPTIONAL)
+                                                .setShouldIndexNestedProperties(true)
+                                                .build())
+                                .build(),
+                        AppSearchAccount.SCHEMA);
+
+        mAppSearchImpl.setSchema(
+                "package",
+                "database1",
+                schemas,
+                /* visibilityConfigs= */ Collections.emptyList(),
+                /* accountPropertyPaths= */ ImmutableMap.of(),
+                /* forceOverride= */ false,
+                /* version= */ 0,
+                /* setSchemaStatsBuilder= */ null,
+                /* callStatsBuilder= */ null);
+
+        InternalSetSchemaResponse internalSetSchemaResponse =
+                mAppSearchImpl.setSchema(
+                        "package",
+                        "database1",
+                        schemas,
+                        /* visibilityConfigs= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ ImmutableMap.of(
+                                "Type", Collections.singleton("account")),
+                        /* forceOverride= */ false,
+                        /* version= */ 0,
+                        /* setSchemaStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null);
+
+        assertThat(internalSetSchemaResponse.isSuccess()).isTrue();
+        assertThat(internalSetSchemaResponse.getSetSchemaResponse().getIncompatibleTypes())
+                .isEmpty();
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_ACCOUNT_PROPERTY_INCOMPATIBILITY_CHECK)
+    public void testSetSchema_promoteToAccountProperty_incompatible() throws Exception {
+        List<AppSearchSchema> schemas =
+                ImmutableList.of(
+                        new AppSearchSchema.Builder("Type")
+                                .addProperty(
+                                        new AppSearchSchema.DocumentPropertyConfig.Builder(
+                                                        "account", AppSearchAccount.SCHEMA_TYPE)
+                                                .setCardinality(
+                                                        AppSearchSchema.PropertyConfig
+                                                                .CARDINALITY_OPTIONAL)
+                                                .setShouldIndexNestedProperties(true)
+                                                .build())
+                                .build(),
+                        AppSearchAccount.SCHEMA);
+
+        mAppSearchImpl.setSchema(
+                "package",
+                "database1",
+                schemas,
+                /* visibilityConfigs= */ Collections.emptyList(),
+                /* accountPropertyPaths= */ ImmutableMap.of(),
+                /* forceOverride= */ false,
+                /* version= */ 0,
+                /* setSchemaStatsBuilder= */ null,
+                /* callStatsBuilder= */ null);
+
+        InternalSetSchemaResponse internalSetSchemaResponse =
+                mAppSearchImpl.setSchema(
+                        "package",
+                        "database1",
+                        schemas,
+                        /* visibilityConfigs= */ Collections.emptyList(),
+                        /* accountPropertyPaths= */ ImmutableMap.of(
+                                "Type", Collections.singleton("account")),
+                        /* forceOverride= */ false,
+                        /* version= */ 0,
+                        /* setSchemaStatsBuilder= */ null,
+                        /* callStatsBuilder= */ null);
+
+        assertThat(internalSetSchemaResponse.isSuccess()).isFalse();
+        assertThat(internalSetSchemaResponse.getSetSchemaResponse().getIncompatibleTypes())
+                .containsExactly("Type");
+    }
+
+    @Test
+    public void testRetrieveFileDescriptor_pathTraversalBlocked() throws Exception {
+        // This test only applies if managing blob files is enabled.
+        org.junit.Assume.assumeTrue(Flags.enableAppSearchManageBlobFiles());
+
+        setUpSuccessfulMocksForCreation();
+
+        // Mock openWriteBlob to return a BlobProto with a path traversal
+        // file name
+        BlobProto pathTraversalBlob =
+                BlobProto.newBuilder()
+                        .setStatus(StatusProto.newBuilder().setCode(StatusProto.Code.OK).build())
+                        .setFileName("../../../etc/passwd")
+                        .build();
+        when(mMockIcingSearchEngine.openWriteBlob(any())).thenReturn(pathTraversalBlob);
+
+        mAppSearchImpl =
+                AppSearchImpl.create(
+                        mAppSearchDir,
+                        new AppSearchConfigImpl(
+                                new UnlimitedLimitConfig(), new LocalStorageIcingOptionsConfig()),
+                        new AppSearchUserPlugins.Builder()
+                                .setIcingSearchEngine(mMockIcingSearchEngine)
+                                .setRevocableFileDescriptorStore(
+                                        new JetpackRevocableFileDescriptorStore(mUnlimitedConfig))
+                                .build(),
+                        ALWAYS_OPTIMIZE);
+
+        AppSearchBlobHandle handle =
+                AppSearchBlobHandle.createWithSha256(new byte[32], "package", "db1", "ns");
+
+        AppSearchException exception =
+                assertThrows(
+                        AppSearchException.class,
+                        () ->
+                                mAppSearchImpl.openWriteBlob(
+                                        "package", "db1", handle, /* callStatsBuilder= */ null));
+        assertThat(exception.getResultCode()).isEqualTo(AppSearchResult.RESULT_SECURITY_ERROR);
+        assertThat(exception.getMessage()).contains("Path traversal detected");
     }
 }

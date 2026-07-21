@@ -114,7 +114,6 @@ public class GenericDocument {
      * @param dest The {@link Parcel} to write to.
      * @param flags The flags to use for parceling.
      */
-    @Hide
     // GenericDocument is an open class that can be extended, whereas parcelable classes must be
     // final in those methods. Thus, we make this a system api to avoid 3p apps depending on it
     // and getting confused by the inheritability.
@@ -129,7 +128,6 @@ public class GenericDocument {
      *
      * @param parcel The {@link Parcel} to read from.
      */
-    @Hide
     // GenericDocument is an open class that can be extended, whereas parcelable classes must be
     // final in those methods. Thus, we make this a system api to avoid 3p apps depending on it
     // and getting confused by the inheritability.
