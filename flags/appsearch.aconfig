@@ -906,3 +906,10 @@ flag {
     description: "Enables database stableness log in Icing."
     bug: "520087591"
 }
+
+flag {
+    name: "enable_account_property_incompatibility_check"
+    namespace: "appsearch"
+    description: "Enables incompatibility check when promoting a regular property to an account property."
+    bug: "506060010"
+}

@@ -449,7 +449,7 @@ public class AccountStore {
                                     new PropertyRestrictNode(
                                             getFullAccountPropertyPath(
                                                     accountPropertyPath,
-                                                    AppSearchAccount.PROPERTY_ACCOUNT_ID),
+                                                    AppSearchAccount.PROPERTY_ACCOUNT_NAME),
                                             accountName));
                 }
                 if (finalNode == null) {
