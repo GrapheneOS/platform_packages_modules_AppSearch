@@ -145,6 +145,7 @@ import com.android.dx.mockito.inline.extended.ExtendedMockito;
 import com.android.modules.utils.build.SdkLevel;
 import com.android.modules.utils.testing.ExtendedMockitoRule;
 import com.android.modules.utils.testing.TestableDeviceConfig;
+import com.android.server.SystemService.TargetUser;
 import com.android.server.appsearch.ServiceTestUtil.MockServiceManager;
 import com.android.server.appsearch.contactsindexer.AppSearchHelper;
 import com.android.server.appsearch.contactsindexer.appsearchtypes.ContactPoint;
@@ -160,7 +161,6 @@ import com.android.server.appsearch.external.localstorage.usagereporting.ClickAc
 import com.android.server.appsearch.external.localstorage.usagereporting.SearchActionGenericDocument;
 import com.android.server.appsearch.isolated_storage_service.IsolatedStorageServiceManager;
 import com.android.server.appsearch.util.ExecutorManager;
-import com.android.server.SystemService.TargetUser;
 
 import libcore.io.IoBridge;
 
@@ -173,6 +173,8 @@ import org.junit.Test;
 import org.junit.rules.RuleChain;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockitoSession;
+import org.mockito.quality.Strictness;
 
 import java.io.File;
 import java.io.FileDescriptor;
@@ -204,7 +206,6 @@ public class AppSearchManagerServiceTest {
     public ExtendedMockitoRule mExtendedMockitoRule = new ExtendedMockitoRule.Builder()
             .addStaticMockFixtures(() -> mMockServiceManager, TestableDeviceConfig::new)
             .spyStatic(Process.class)
-            .spyStatic(AppSearchUserInstanceManager.class)
             .spyStatic(AppSearchComponentFactory.class)
             .build();
 
@@ -321,53 +322,67 @@ public class AppSearchManagerServiceTest {
     @Test
     @RequiresFlagsEnabled(Flags.FLAG_ENABLE_INIT_LOGGING_FIX)
     public void testInitialize_UserInstanceInitFailure() throws Exception {
-        // Stub AppSearchUserInstanceManager.getInstance() to return a mock
-        AppSearchUserInstanceManager mockManager = mock(AppSearchUserInstanceManager.class);
-        ExtendedMockito.doReturn(mockManager).when(AppSearchUserInstanceManager::getInstance);
+        MockitoSession session =
+                ExtendedMockito.mockitoSession()
+                        .mockStatic(AppSearchUserInstanceManager.class)
+                        .strictness(Strictness.LENIENT)
+                        .startMocking();
 
-        // Stub getOrCreateUserInstance on the mock to throw an AppSearchException
-        when(mockManager.getOrCreateUserInstance(
-                any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any()))
-                .thenThrow(new AppSearchException(
-                        AppSearchResult.RESULT_INTERNAL_ERROR, "Failed to init user instance"));
+        try {
+            // Stub AppSearchUserInstanceManager.getInstance() to return a mock
+            AppSearchUserInstanceManager mockManager = mock(AppSearchUserInstanceManager.class);
+            ExtendedMockito.doReturn(mockManager).when(AppSearchUserInstanceManager::getInstance);
 
-        // Mock InternalAppSearchLogger
-        InternalAppSearchLogger mockLogger = mock(InternalAppSearchLogger.class);
-        ExtendedMockito.doReturn(mockLogger)
-                .when(() -> AppSearchComponentFactory.createLoggerInstance(any(), any()));
+            // Stub getOrCreateUserInstance on the mock to throw an AppSearchException
+            when(mockManager.getOrCreateUserInstance(
+                            any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any()))
+                    .thenThrow(
+                            new AppSearchException(
+                                    AppSearchResult.RESULT_INTERNAL_ERROR,
+                                    "Failed to init user instance"));
 
-        // Reconstruct AppSearchManagerService so it uses our mocked AppSearchUserInstanceManager
-        AppSearchManagerService testService =
-                new AppSearchManagerService(mContext, new AppSearchModule.Lifecycle(mContext));
-        testService.onStart();
+            // Mock InternalAppSearchLogger
+            InternalAppSearchLogger mockLogger = mock(InternalAppSearchLogger.class);
+            ExtendedMockito.doReturn(mockLogger)
+                    .when(() -> AppSearchComponentFactory.createLoggerInstance(any(), any()));
 
-        // Get the new stub
-        IAppSearchManager.Stub testServiceStub = mMockServiceManager.mStubCaptor.getValue();
-        assertThat(testServiceStub).isNotNull();
+            // Reconstruct AppSearchManagerService so it uses our mocked
+            // AppSearchUserInstanceManager
+            AppSearchManagerService testService =
+                    new AppSearchManagerService(mContext, new AppSearchModule.Lifecycle(mContext));
+            testService.onStart();
 
-        // Call initialize
-        TestResultCallback callback = new TestResultCallback();
-        testServiceStub.initialize(
-                new InitializeAidlRequest(
-                        AppSearchAttributionSource.createAttributionSource(mContext, mCallingPid),
-                        mUserHandle,
-                        BINDER_CALL_START_TIME),
-                callback);
+            // Get the new stub
+            IAppSearchManager.Stub testServiceStub = mMockServiceManager.mStubCaptor.getValue();
+            assertThat(testServiceStub).isNotNull();
 
-        // Verify result is failure
-        AppSearchResult<?> result = callback.get();
-        assertThat(result.isSuccess()).isFalse();
-        assertThat(result.getResultCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+            // Call initialize
+            TestResultCallback callback = new TestResultCallback();
+            testServiceStub.initialize(
+                    new InitializeAidlRequest(
+                            AppSearchAttributionSource.createAttributionSource(
+                                    mContext, mCallingPid),
+                            mUserHandle,
+                            BINDER_CALL_START_TIME),
+                    callback);
 
-        // Verify CallStats logging
-        ArgumentCaptor<CallStats> callStatsCaptor = ArgumentCaptor.forClass(CallStats.class);
-        verify(mockLogger, timeout(1000).times(1)).logStats(callStatsCaptor.capture());
-        // We don't check callType here. That's because AppSearchUserInstanceManager is the
-        // component responsible for setting the calltype. That behavior is covered in the
-        // AppSearchUserInstanceManagerTest.
-        CallStats callStats = callStatsCaptor.getValue();
-        assertThat(callStats.getPackageName()).isEqualTo(mContext.getPackageName());
-        assertThat(callStats.getStatusCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+            // Verify result is failure
+            AppSearchResult<?> result = callback.get();
+            assertThat(result.isSuccess()).isFalse();
+            assertThat(result.getResultCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+
+            // Verify CallStats logging
+            ArgumentCaptor<CallStats> callStatsCaptor = ArgumentCaptor.forClass(CallStats.class);
+            verify(mockLogger, timeout(1000).times(1)).logStats(callStatsCaptor.capture());
+            // We don't check callType here. That's because AppSearchUserInstanceManager is the
+            // component responsible for setting the calltype. That behavior is covered in the
+            // AppSearchUserInstanceManagerTest.
+            CallStats callStats = callStatsCaptor.getValue();
+            assertThat(callStats.getPackageName()).isEqualTo(mContext.getPackageName());
+            assertThat(callStats.getStatusCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+        } finally {
+            session.finishMocking();
+        }
     }
 
     @Test
@@ -392,42 +407,56 @@ public class AppSearchManagerServiceTest {
     @Test
     @RequiresFlagsEnabled(Flags.FLAG_ENABLE_INIT_LOGGING_FIX)
     public void testOnUserUnlocking_UserInstanceInitFailure() throws Exception {
-        // Stub AppSearchUserInstanceManager.getInstance() to return a mock
-        AppSearchUserInstanceManager mockManager = mock(AppSearchUserInstanceManager.class);
-        ExtendedMockito.doReturn(mockManager).when(AppSearchUserInstanceManager::getInstance);
+        MockitoSession session =
+                ExtendedMockito.mockitoSession()
+                        .mockStatic(AppSearchUserInstanceManager.class)
+                        .strictness(Strictness.LENIENT)
+                        .startMocking();
 
-        // Stub getOrCreateUserInstance on the mock to throw an AppSearchException
-        when(mockManager.getOrCreateUserInstance(
-                any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any()))
-                .thenThrow(new AppSearchException(
-                        AppSearchResult.RESULT_INTERNAL_ERROR, "Failed to init user instance"));
+        try {
+            // Stub AppSearchUserInstanceManager.getInstance() to return a mock
+            AppSearchUserInstanceManager mockManager = mock(AppSearchUserInstanceManager.class);
+            ExtendedMockito.doReturn(mockManager).when(AppSearchUserInstanceManager::getInstance);
 
-        // Mock InternalAppSearchLogger
-        InternalAppSearchLogger mockLogger = mock(InternalAppSearchLogger.class);
-        ExtendedMockito.doReturn(mockLogger)
-                .when(() -> AppSearchComponentFactory.createLoggerInstance(any(), any()));
+            // Stub getOrCreateUserInstance on the mock to throw an AppSearchException
+            when(mockManager.getOrCreateUserInstance(
+                            any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any()))
+                    .thenThrow(
+                            new AppSearchException(
+                                    AppSearchResult.RESULT_INTERNAL_ERROR,
+                                    "Failed to init user instance"));
 
-        // Reconstruct AppSearchManagerService so it uses our mocked AppSearchUserInstanceManager
-        AppSearchManagerService testService =
-                new AppSearchManagerService(mContext, new AppSearchModule.Lifecycle(mContext));
-        testService.onStart();
+            // Mock InternalAppSearchLogger
+            InternalAppSearchLogger mockLogger = mock(InternalAppSearchLogger.class);
+            ExtendedMockito.doReturn(mockLogger)
+                    .when(() -> AppSearchComponentFactory.createLoggerInstance(any(), any()));
 
-        // Mock TargetUser
-        TargetUser mockTargetUser = mock(TargetUser.class);
-        when(mockTargetUser.getUserHandle()).thenReturn(mUserHandle);
+            // Reconstruct AppSearchManagerService so it uses our mocked
+            // AppSearchUserInstanceManager
+            AppSearchManagerService testService =
+                    new AppSearchManagerService(mContext, new AppSearchModule.Lifecycle(mContext));
+            testService.onStart();
 
-        // Call onUserUnlocking
-        testService.onUserUnlocking(mockTargetUser);
+            // Mock TargetUser
+            TargetUser mockTargetUser = mock(TargetUser.class);
+            when(mockTargetUser.getUserHandle()).thenReturn(mUserHandle);
 
-        // Verify CallStats logging
-        ArgumentCaptor<CallStats> callStatsCaptor = ArgumentCaptor.forClass(CallStats.class);
-        verify(mockLogger, timeout(1000).times(1)).logStats(callStatsCaptor.capture());
-        // We don't check callType here. That's because AppSearchUserInstanceManager is the
-        // component responsible for setting the calltype. That behavior is covered in the
-        // AppSearchUserInstanceManagerTest.
-        CallStats callStats = callStatsCaptor.getValue();
-        assertThat(callStats.getPackageName()).isNull(); // System events don't have package name
-        assertThat(callStats.getStatusCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+            // Call onUserUnlocking
+            testService.onUserUnlocking(mockTargetUser);
+
+            // Verify CallStats logging
+            ArgumentCaptor<CallStats> callStatsCaptor = ArgumentCaptor.forClass(CallStats.class);
+            verify(mockLogger, timeout(1000).times(1)).logStats(callStatsCaptor.capture());
+            // We don't check callType here. That's because AppSearchUserInstanceManager is the
+            // component responsible for setting the calltype. That behavior is covered in the
+            // AppSearchUserInstanceManagerTest.
+            CallStats callStats = callStatsCaptor.getValue();
+            assertThat(callStats.getPackageName())
+                    .isNull(); // System events don't have package name
+            assertThat(callStats.getStatusCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+        } finally {
+            session.finishMocking();
+        }
     }
 
     @Test
