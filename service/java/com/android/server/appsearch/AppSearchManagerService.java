@@ -254,7 +254,7 @@ public class AppSearchManagerService extends SystemService {
                     new IsolatedStorageServiceManager(
                             mContext,
                             mAppSearchConfig,
-                            ExecutorManager.createDefaultScheduledExecutorService());
+                            ExecutorManager.createDefaultExecutorService());
         } else {
             Log.i(TAG, "Isolated storage is not enabled.");
         }
@@ -513,7 +513,7 @@ public class AppSearchManagerService extends SystemService {
                         new IsolatedStorageServiceManager(
                                 mContext,
                                 mAppSearchConfig,
-                                ExecutorManager.createDefaultScheduledExecutorService());
+                                ExecutorManager.createDefaultExecutorService());
             }
         }
         if (mIsolatedStorageServiceManager != null) {
@@ -4263,6 +4263,21 @@ public class AppSearchManagerService extends SystemService {
             try {
                 AppSearchUserInstance instance = mAppSearchUserInstanceManager.getUserInstance(
                         currentUser);
+
+                String storageType;
+                if (instance.isAiSealEnabled() || instance.isVmEnabled()) {
+                    storageType = instance.isAiSealEnabled() ? "AiSeal" : "Aegis";
+                    int vmStatus =
+                            mIsolatedStorageServiceManager != null
+                                    ? mIsolatedStorageServiceManager.getVmStatus()
+                                    : -1;
+                    pw.println("User " + currentUser + " using storage type: " + storageType);
+                    pw.println("VM Status: " + vmStatus);
+                } else {
+                    storageType = "Host";
+                    pw.println("User " + currentUser + " using storage type: " + storageType);
+                }
+                pw.println();
 
                 // Print out the recorded last called APIs.
                 List<ApiCallRecord> lastCalledApis = instance.getLogger().getLastCalledApis();

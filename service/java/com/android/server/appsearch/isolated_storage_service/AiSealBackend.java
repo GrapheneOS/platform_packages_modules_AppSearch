@@ -28,7 +28,6 @@ import android.system.virtualmachine.VirtualMachineException;
 import android.util.Log;
 
 import com.android.internal.annotations.GuardedBy;
-
 import com.android.isolated_storage_service.IIcingSearchEngine;
 import com.android.isolated_storage_service.IIsolatedStorageService;
 import com.android.server.appsearch.stats.VmInitializationStats;
@@ -161,11 +160,13 @@ final class AiSealBackend implements VmBackend {
     }
 
     @Override
-    public void checkVmStatus() throws RemoteException {
+    public int getVmStatus() throws RemoteException {
         if (getVmIsolatedStorageService() != null) {
             Log.i(TAG, "Isolated storage service is connected");
+            return 1;
         } else {
             Log.i(TAG, "Isolated storage service not connected");
+            return -1;
         }
     }
 
