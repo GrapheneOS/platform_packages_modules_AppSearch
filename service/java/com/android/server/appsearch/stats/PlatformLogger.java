@@ -810,7 +810,13 @@ public class PlatformLogger implements InternalAppSearchLogger {
                             ? 0
                             : childStats.getNativeNumQuantizedEmbeddingsScored(), // 75
                     childStats == null ? 0 : childStats.getNativeNumEmbeddingShardsRead(), // 76
-                    childStats == null ? 0L : childStats.getNativeNumEmbeddingBytesRead()); // 77
+                    childStats == null ? 0L : childStats.getNativeNumEmbeddingBytesRead(), // 77
+                    parentStats == null
+                            ? 0
+                            : parentStats.getNativeNumAnnEmbeddingsScored(), // 78
+                    childStats == null
+                            ? 0
+                            : childStats.getNativeNumAnnEmbeddingsScored()); // 79
         } catch (NoSuchAlgorithmException | UnsupportedEncodingException e) {
             // TODO(b/184204720) report hashing error to statsd
             //  We need to set a special value(e.g. 0xFFFFFFFF) for the hashing of the database,
