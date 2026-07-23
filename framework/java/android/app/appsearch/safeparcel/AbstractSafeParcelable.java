@@ -30,7 +30,6 @@ import com.android.appsearch.flags.Flags;
 // Include the SafeParcel source code directly in AppSearch until it gets officially open-sourced.
 public abstract class AbstractSafeParcelable implements SafeParcelable {
 
-    @Hide
     @FlaggedApi(Flags.FLAG_ENABLE_SAFE_PARCELABLE_2)
     @Override
     public final int describeContents() {
