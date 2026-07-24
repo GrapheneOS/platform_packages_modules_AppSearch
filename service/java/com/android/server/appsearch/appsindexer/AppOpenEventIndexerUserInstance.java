@@ -260,10 +260,7 @@ public final class AppOpenEventIndexerUserInstance {
                         schedulePeriodicUpdate();
                         appOpenEventStatsBuilder.setTotalLatencyMillis(
                                 System.currentTimeMillis() - startTimeMillis);
-                        if (Flags.appOpenEventIndexerStatsLoggingEnabled()
-                                && mAppOpenEventIndexerConfig.isLoggingEnabled()) {
-                            mLogger.logStats(appOpenEventStatsBuilder.build());
-                        }
+                        mLogger.logStats(appOpenEventStatsBuilder.build());
                     } finally {
                         callback.run();
                     }
