@@ -21,7 +21,7 @@ import org.junit.Test;
 
 public class DataMigrationStatsTest {
     @Test
-    public void TestGetterAndSetterForNonBundleProperties() {
+    public void testGetterAndSetterForNonBundleProperties() {
         DataMigrationStats stats = new DataMigrationStats();
         int[] putStatus = {1, 2, 3};
 
@@ -35,6 +35,9 @@ public class DataMigrationStatsTest {
         stats.setNumberOfDocsSucceeded(6);
         stats.setNumberOfDocsFailed(7);
         stats.setDataMigrationRunCounter(8);
+        stats.setDataMigrationDirection("Aegis to AISeal");
+        stats.setDataMigrationTimestampMillis(123456789L);
+        stats.setDataMigrationDurationMillis(45);
 
         assertThat(stats.getDataMigrationStatus()).isEqualTo(0);
         assertThat(stats.getVMInitStatus()).isEqualTo(1);
@@ -46,10 +49,13 @@ public class DataMigrationStatsTest {
         assertThat(stats.getNumberOfDocsSucceeded()).isEqualTo(6);
         assertThat(stats.getNumberOfDocsFailed()).isEqualTo(7);
         assertThat(stats.getDataMigrationRunCounter()).isEqualTo(8);
+        assertThat(stats.getDataMigrationDirection()).isEqualTo("Aegis to AISeal");
+        assertThat(stats.getDataMigrationTimestampMillis()).isEqualTo(123456789L);
+        assertThat(stats.getDataMigrationDurationMillis()).isEqualTo(45);
     }
 
     @Test
-    public void TestGetterAndSetterForBundle() {
+    public void testGetterAndSetterForBundle() {
         DataMigrationStats stats = new DataMigrationStats();
         int[] putStatus = {1, 2, 3};
         stats.setDataMigrationStatus(0);
@@ -62,6 +68,9 @@ public class DataMigrationStatsTest {
         stats.setNumberOfDocsSucceeded(6);
         stats.setNumberOfDocsFailed(7);
         stats.setDataMigrationRunCounter(8);
+        stats.setDataMigrationDirection("Aegis to AISeal");
+        stats.setDataMigrationTimestampMillis(123456789L);
+        stats.setDataMigrationDurationMillis(45);
 
         DataMigrationStats statsCopy = new DataMigrationStats();
         statsCopy.setBundle(stats.getBundle());
@@ -76,10 +85,13 @@ public class DataMigrationStatsTest {
         assertThat(statsCopy.getNumberOfDocsSucceeded()).isEqualTo(6);
         assertThat(statsCopy.getNumberOfDocsFailed()).isEqualTo(7);
         assertThat(statsCopy.getDataMigrationRunCounter()).isEqualTo(8);
+        assertThat(statsCopy.getDataMigrationDirection()).isEqualTo("Aegis to AISeal");
+        assertThat(statsCopy.getDataMigrationTimestampMillis()).isEqualTo(123456789L);
+        assertThat(statsCopy.getDataMigrationDurationMillis()).isEqualTo(45);
     }
 
     @Test
-    public void TestDefaultValues() {
+    public void testDefaultValues() {
         DataMigrationStats stats = new DataMigrationStats();
 
         assertThat(stats.getDataMigrationStatus()).isEqualTo(DataMigrationStats.VALUE_NOT_SET);
@@ -92,5 +104,26 @@ public class DataMigrationStatsTest {
         assertThat(stats.getNumberOfDocsSucceeded()).isEqualTo(0);
         assertThat(stats.getNumberOfDocsFailed()).isEqualTo(0);
         assertThat(stats.getDataMigrationRunCounter()).isEqualTo(DataMigrationStats.VALUE_NOT_SET);
+        assertThat(stats.getDataMigrationDirection()).isEqualTo("N/A");
+        assertThat(stats.getDataMigrationTimestampMillis())
+                .isEqualTo(DataMigrationStats.VALUE_NOT_SET);
+        assertThat(stats.getDataMigrationDurationMillis())
+                .isEqualTo(DataMigrationStats.VALUE_NOT_SET);
+    }
+
+    @Test
+    public void testToString() {
+        DataMigrationStats stats = new DataMigrationStats();
+        stats.setDataMigrationDirection("Aegis to AISeal");
+        stats.setDataMigrationDurationMillis(45);
+        stats.setDataMigrationRunCounter(1);
+        stats.setDataMigrationStatus(1);
+
+        assertThat(stats.toString()).contains("Direction of Data Migration: Aegis to AISeal.");
+        assertThat(stats.toString()).contains("Duration of Data Migration: 45 ms.");
+        assertThat(stats.toString()).contains("Number of Data Migration runs: 1.");
+
+        DataMigrationStats defaultStats = new DataMigrationStats();
+        assertThat(defaultStats.toString()).contains("Duration of Data Migration: N/A.");
     }
 }

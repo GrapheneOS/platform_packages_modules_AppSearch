@@ -107,6 +107,28 @@ public class DataMigrationUtil {
     public static final int MIGRATE_AEGIS_TO_AISEAL = 2;
     public static final int MIGRATE_VM_TO_HOST = 3;
     public static final int MIGRATE_AISEAL_TO_AEGIS = 4;
+    public static final int MIGRATE_AISEAL_TO_HOST = 5;
+
+    /** Converts a {@link DataMigrationStatus} int to a human-readable direction string. */
+    @NonNull
+    public static String getMigrationDirectionString(@DataMigrationStatus int status) {
+        switch (status) {
+            case MIGRATE_HOST_TO_VM:
+                return "Host to VM";
+            case MIGRATE_AEGIS_TO_AISEAL:
+                return "Aegis to AISeal";
+            case MIGRATE_VM_TO_HOST:
+                return "VM (Aegis) to Host";
+            case MIGRATE_AISEAL_TO_AEGIS:
+                return "AISeal to Aegis";
+            case MIGRATE_AISEAL_TO_HOST:
+                return "AISeal to Host";
+            case MIGRATION_COMPLETED:
+                return "N/A";
+            default:
+                return "Unknown (" + status + ")";
+        }
+    }
 
     /** Checks if data migration is needed from AppSearch to Isolated Storage. */
     // TODO(b/407815165) Right now just check if the icing/version on host exists
@@ -404,10 +426,9 @@ public class DataMigrationUtil {
     }
 
     /**
-     * Runs data migration for the specified user to move data from {@code instance} to {@code
-     * isolatedIcingInterface}.
+     * Runs data migration for the specified user to move data from {@code source} to {@code dest}.
      *
-     * <p>{@code isolatedIcingInterface} must be instantiated with all VM options enabled.
+     * <p>{@code dest} must be instantiated with all VM options enabled.
      *
      * @param userContext User Context
      * @param userHandle User to run migration for
@@ -415,6 +436,8 @@ public class DataMigrationUtil {
      * @param dest {@link IcingSearchEngineInterface} instance for the destination.
      * @param enableVm Whether to enable VM after migration for the destination.
      * @param logger {@link AppSearchLogger} to log the migration stats if available.
+     * @param statusFileName Name of the marker file to persist migration status.
+     * @param dataMigrationStatus The migration direction or type enum.
      */
     @NonNull
     public static DataMigrationStats runDataMigrationForUser(
@@ -424,7 +447,8 @@ public class DataMigrationUtil {
             @NonNull IcingSearchEngineInterface dest,
             boolean enableVm,
             @Nullable AppSearchLogger logger,
-            @NonNull String statusFileName) {
+            @NonNull String statusFileName,
+            @DataMigrationStatus int dataMigrationStatus) {
         long totalLatencyStartTimeMillis =
                 SystemClock.elapsedRealtime();
         @AppSearchResult.ResultCode int statusCode =
@@ -456,6 +480,9 @@ public class DataMigrationUtil {
             prevNumberOfMigrationRun = prevDataMigrationStats.getDataMigrationRunCounter();
             migrationStats.setDataMigrationRunCounter(
                     prevNumberOfMigrationRun + 1);
+            migrationStats.setDataMigrationDirection(
+                    getMigrationDirectionString(dataMigrationStatus));
+            migrationStats.setDataMigrationTimestampMillis(System.currentTimeMillis());
 
             DataMigrationUtil.runDataMigrationForUserImpl(
                     userContext, userHandle, source, dest, enableVm, migrationStats);
@@ -470,12 +497,12 @@ public class DataMigrationUtil {
                     .getResultCode();
         } finally {
             // Always dump the migration stats if method gets called.
+            int totalLatencyMillis =
+                    (int) (SystemClock.elapsedRealtime() - totalLatencyStartTimeMillis);
+            migrationStats.setDataMigrationDurationMillis(totalLatencyMillis);
             DataMigrationUtil.writeMigrationStatus(appSearchDir, statusFileName, migrationStats);
 
             if (logger != null) {
-                int totalLatencyMillis =
-                        (int) (SystemClock.elapsedRealtime()
-                                - totalLatencyStartTimeMillis);
                 CallStats.Builder callStatsBuilder =
                         new CallStats.Builder()
                                 .setStatusCode(statusCode)
