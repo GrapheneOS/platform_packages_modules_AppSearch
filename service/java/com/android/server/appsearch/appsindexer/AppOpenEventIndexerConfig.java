@@ -41,10 +41,6 @@ public interface AppOpenEventIndexerConfig {
      * regardless of whether the sync completes or not.
      */
     long DEFAULT_APP_OPEN_EVENT_MIN_TIME_BETWEEN_SYNCS_MILLIS = TimeUnit.HOURS.toMillis(1);
-
-    /** Returns the default sampling rate for App Open Event Indexer stats logging. */
-    boolean DEFAULT_APP_OPEN_EVENT_INDEXER_STATS_LOGGING_ENABLED = true;
-
     /** Returns the default sampling rate for App Open Event Indexer stats logging. */
     int DEFAULT_APP_OPEN_EVENT_INDEXER_STATS_LOGGING_SAMPLING_RATE = 10;
 
@@ -69,10 +65,6 @@ public interface AppOpenEventIndexerConfig {
 
     /** Returns the amount of time in each paginated read in millis. */
     long getPaginationIntervalMs();
-
-    /** Returns whether App Open Event Indexer stats logging is enabled. */
-    boolean isLoggingEnabled();
-
     /** Returns the sampling rate for App Open Event Indexer stats logging. */
     int getLoggingSamplingRate();
 }
