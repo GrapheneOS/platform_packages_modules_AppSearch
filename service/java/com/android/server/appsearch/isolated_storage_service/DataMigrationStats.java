@@ -22,6 +22,10 @@ import android.os.PersistableBundle;
 
 import com.android.internal.annotations.VisibleForTesting;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 
 /**
@@ -30,6 +34,9 @@ import java.util.Arrays;
 @Hide
 public class DataMigrationStats {
     private static final String DATA_MIGRATION_RUN_COUNTER = "data_migration_run_counter";
+    private static final String DATA_MIGRATION_DIRECTION = "data_migration_direction";
+    private static final String DATA_MIGRATION_TIMESTAMP_MILLIS = "data_migration_timestamp_millis";
+    private static final String DATA_MIGRATION_DURATION_MILLIS = "data_migration_duration_millis";
 
     private static final String DATA_MIGRATION_STATUS = "data_migration_status";
     private static final String DATA_MIGRATION_VM_INIT_STATUS = "data_migration_vm_init_status";
@@ -54,18 +61,66 @@ public class DataMigrationStats {
     @Override
     public String toString() {
         // TODO(b/430610163) Switch to StringBuilder.
-        String str = "Number of Data Migration runs: " + getDataMigrationRunCounter() + ".\n"
-                + "Data Migration status: " + getDataMigrationStatus() + ".\n"
-                + "VM initialization Status: " + getVMInitStatus() + ".\n"
-                + "Reset Status: " + getResetStatus() + ".\n"
-                + "SetSchema status: " + getSetSchemaStatus() + ".\n"
-                + "Flush status: " + getFlushStatus() + ".\n"
-                + "Query status: " + getQueryStatus() + ".\n"
-                + "Put status: " + Arrays.toString(getPutStatus()) + ".\n"
-                + "# of docs succeeded: " + getNumberOfDocsSucceeded() + ".\n"
-                + "# of docs failed: " + getNumberOfDocsFailed() + ".\n";
+        String timeString =
+                getDataMigrationTimestampMillis() > 0
+                        ? formatTimestamp(getDataMigrationTimestampMillis())
+                        : "N/A";
+        String durationString =
+                getDataMigrationDurationMillis() >= 0
+                        ? getDataMigrationDurationMillis() + " ms"
+                        : "N/A";
+        String str =
+                "Direction of Data Migration: "
+                        + getDataMigrationDirection()
+                        + ".\n"
+                        + "Time of Data Migration: "
+                        + timeString
+                        + ".\n"
+                        + "Duration of Data Migration: "
+                        + durationString
+                        + ".\n"
+                        + "Number of Data Migration runs: "
+                        + getDataMigrationRunCounter()
+                        + ".\n"
+                        + "Data Migration status: "
+                        + getDataMigrationStatus()
+                        + ".\n"
+                        + "VM initialization Status: "
+                        + getVMInitStatus()
+                        + ".\n"
+                        + "Reset Status: "
+                        + getResetStatus()
+                        + ".\n"
+                        + "SetSchema status: "
+                        + getSetSchemaStatus()
+                        + ".\n"
+                        + "Flush status: "
+                        + getFlushStatus()
+                        + ".\n"
+                        + "Query status: "
+                        + getQueryStatus()
+                        + ".\n"
+                        + "Put status: "
+                        + Arrays.toString(getPutStatus())
+                        + ".\n"
+                        + "# of docs succeeded: "
+                        + getNumberOfDocsSucceeded()
+                        + ".\n"
+                        + "# of docs failed: "
+                        + getNumberOfDocsFailed()
+                        + ".\n";
 
         return str;
+    }
+
+    private static String formatTimestamp(long timestampInMillis) {
+        LocalDateTime dateTime =
+                LocalDateTime.ofInstant(
+                        Instant.ofEpochMilli(timestampInMillis), ZoneId.systemDefault());
+        return dateTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                + " ("
+                + timestampInMillis
+                + " ms)";
     }
 
     /** Gets the number of times data migration has been run.
@@ -194,5 +249,36 @@ public class DataMigrationStats {
     /** Sets the number of docs failed to be put. */
     public void setNumberOfDocsFailed(long numOfDocFailed) {
         mBundle.putLong(DATA_MIGRATION_NUMBER_OF_DOCS_FAILED, numOfDocFailed);
+    }
+
+    /** Gets the data migration direction string. */
+    @NonNull
+    public String getDataMigrationDirection() {
+        return mBundle.getString(DATA_MIGRATION_DIRECTION, "N/A");
+    }
+
+    /** Sets the data migration direction string. */
+    public void setDataMigrationDirection(@NonNull String direction) {
+        mBundle.putString(DATA_MIGRATION_DIRECTION, direction);
+    }
+
+    /** Gets the timestamp in millis when migration occurred. */
+    public long getDataMigrationTimestampMillis() {
+        return mBundle.getLong(DATA_MIGRATION_TIMESTAMP_MILLIS, VALUE_NOT_SET);
+    }
+
+    /** Sets the timestamp in millis when migration occurred. */
+    public void setDataMigrationTimestampMillis(long timestampMillis) {
+        mBundle.putLong(DATA_MIGRATION_TIMESTAMP_MILLIS, timestampMillis);
+    }
+
+    /** Gets the duration in millis of the migration run. */
+    public int getDataMigrationDurationMillis() {
+        return mBundle.getInt(DATA_MIGRATION_DURATION_MILLIS, VALUE_NOT_SET);
+    }
+
+    /** Sets the duration in millis of the migration run. */
+    public void setDataMigrationDurationMillis(int durationMillis) {
+        mBundle.putInt(DATA_MIGRATION_DURATION_MILLIS, durationMillis);
     }
 }

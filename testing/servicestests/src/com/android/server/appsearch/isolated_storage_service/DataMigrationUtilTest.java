@@ -486,7 +486,8 @@ public class DataMigrationUtilTest {
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
         assertThat(appSearchImpl.isVmEnabled()).isTrue();
 
         // check stats
@@ -501,6 +502,9 @@ public class DataMigrationUtilTest {
         assertThat(stats.getNumberOfDocsSucceeded()).isEqualTo(docCount);
         assertThat(stats.getNumberOfDocsFailed()).isEqualTo(0);
         assertThat(stats.getDataMigrationRunCounter()).isEqualTo(1);
+        assertThat(stats.getDataMigrationDirection()).isEqualTo("Host to VM");
+        assertThat(stats.getDataMigrationTimestampMillis()).isGreaterThan(0L);
+        assertThat(stats.getDataMigrationDurationMillis()).isAtLeast(0);
 
         // check dumpsys file
         assertThat(dataMigrationStatusFile.exists()).isTrue();
@@ -508,6 +512,9 @@ public class DataMigrationUtilTest {
                 PersistableBundleSettingsStore.readBundle(dataMigrationStatusFile);
         stats.setBundle(bundle);
         assertThat(stats.getDataMigrationStatus()).isEqualTo(okStatusCode);
+        assertThat(stats.getDataMigrationDirection()).isEqualTo("Host to VM");
+        assertThat(stats.getDataMigrationTimestampMillis()).isGreaterThan(0L);
+        assertThat(stats.getDataMigrationDurationMillis()).isAtLeast(0);
         assertThat(stats.getVMInitStatus()).isEqualTo(okStatusCode);
         assertThat(stats.getResetStatus()).isEqualTo(okStatusCode);
         assertThat(stats.getSetSchemaStatus()).isEqualTo(okStatusCode);
@@ -582,7 +589,8 @@ public class DataMigrationUtilTest {
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
         assertThat(appSearchImpl.isVmEnabled()).isTrue();
 
         // Verify host account_dir is not wiped
@@ -654,7 +662,8 @@ public class DataMigrationUtilTest {
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AISEAL_MIGRATION_FILE);
+                        DataMigrationUtil.AISEAL_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_AEGIS_TO_AISEAL);
         assertThat(appSearchImpl.isVmEnabled()).isTrue();
 
         // check stats
@@ -754,7 +763,8 @@ public class DataMigrationUtilTest {
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
         assertThat(appSearchImpl.isVmEnabled()).isTrue();
 
         // check stats
@@ -851,7 +861,8 @@ public class DataMigrationUtilTest {
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
         assertThat(appSearchImpl.isVmEnabled()).isTrue();
 
         // check stats
@@ -948,7 +959,8 @@ public class DataMigrationUtilTest {
                         icingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
 
         // check stats
         assertThat(appSearchImpl.isVmEnabled()).isFalse();
@@ -1030,7 +1042,8 @@ public class DataMigrationUtilTest {
                         icingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
 
         // check stats
         assertThat(appSearchImpl.isVmEnabled()).isFalse();
@@ -1073,7 +1086,8 @@ public class DataMigrationUtilTest {
                         icingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
 
         // check stats
         assertThat(appSearchImpl.isVmEnabled()).isTrue();
@@ -1120,7 +1134,8 @@ public class DataMigrationUtilTest {
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
         assertThat(mAppSearchImpl.isVmEnabled()).isTrue();
 
         // check stats
@@ -1171,7 +1186,8 @@ public class DataMigrationUtilTest {
                 mVmIcingSearchEngine,
                 /* enableVm= */ true,
                 /* logger= */ null,
-                DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                DataMigrationUtil.MIGRATE_HOST_TO_VM);
         assertThat(appSearchImpl.isVmEnabled()).isTrue();
 
         // Check AppSearchImpl after migration
@@ -1225,7 +1241,8 @@ public class DataMigrationUtilTest {
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
 
         int okStatusCode = StatusProto.Code.OK.getNumber();
         assertThat(appSearchImpl.isVmEnabled()).isTrue();
@@ -1256,7 +1273,8 @@ public class DataMigrationUtilTest {
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
 
         assertThat(stats.getDataMigrationStatus()).isEqualTo(okStatus);
         assertThat(stats.getVMInitStatus()).isEqualTo(okStatus);
@@ -1325,7 +1343,8 @@ public class DataMigrationUtilTest {
                         destIcing,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
 
         assertThat(stats.getDataMigrationStatus()).isEqualTo(okStatus);
         assertThat(stats.getVMInitStatus()).isEqualTo(okStatus);
@@ -1375,7 +1394,8 @@ public class DataMigrationUtilTest {
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
         assertThat(mAppSearchImpl.isVmEnabled()).isTrue();
 
         // check stats
@@ -1460,7 +1480,8 @@ public class DataMigrationUtilTest {
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
         assertThat(mAppSearchImpl.isVmEnabled()).isTrue();
 
         // check stats
@@ -1503,7 +1524,8 @@ public class DataMigrationUtilTest {
                         mVmIcingSearchEngine,
                         /* enableVm= */ true,
                         /* logger= */ null,
-                        DataMigrationUtil.AEGIS_MIGRATION_FILE);
+                        DataMigrationUtil.AEGIS_MIGRATION_FILE,
+                        DataMigrationUtil.MIGRATE_HOST_TO_VM);
         assertThat(mAppSearchImpl.isVmEnabled()).isTrue();
 
         // check stats

@@ -1235,7 +1235,10 @@ public final class AppSearchUserInstanceManager {
                                     hostIcingInstance,
                                     /* enableVm= */ false,
                                     instance.getLogger(),
-                                    sourceStatusFile);
+                                    sourceStatusFile,
+                                    sourceStatusFile.equals(DataMigrationUtil.AISEAL_MIGRATION_FILE)
+                                            ? DataMigrationUtil.MIGRATE_AISEAL_TO_HOST
+                                            : DataMigrationUtil.MIGRATE_VM_TO_HOST);
                             // Delete the VM and data migration status file.
                             // TODO(b/465465109): Though we don't want to run reverse migration over
                             // and over if we can't delete the vm.
@@ -1302,7 +1305,8 @@ public final class AppSearchUserInstanceManager {
                             isolatedIcingInterface,
                             /* enableVm= */ true,
                             instance.getLogger(),
-                            statusFileName);
+                            statusFileName,
+                            dataMigrationStatus);
         } finally {
             isolatedStorageServiceManager.setDataMigrationRunningForUser(userHandle, false);
         }
