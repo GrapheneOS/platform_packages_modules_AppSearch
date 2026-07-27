@@ -388,26 +388,25 @@ public final class AppsIndexerUserInstance {
 
             boolean isFullUpdateRequired = isAppIndexerUpdated || isOtaUpdate;
 
-            if (Flags.enableAppsIndexerLocaleChangeFullUpdate()) {
-                LocaleList localeList = mContext.getResources().getConfiguration().getLocales();
-                if (!localeList.isEmpty()) {
-                    // https://developer.android.com/reference/android/content/res/Configuration:
-                    // If only the primary locale is needed, getLocales().get(0) is now the
-                    // preferred accessor
-                    String currentLocaleCode = localeList.get(0).getLanguage();
-                    String previousLocaleCode = mSettings.getPreviousLocaleCode();
-                    if (!previousLocaleCode.isEmpty()
-                            && !previousLocaleCode.equals(currentLocaleCode)) {
-                        // Only if previousLocaleCode is not empty will we initiate a locale change
-                        // triggered update
-                        isFullUpdateRequired = true;
-                    }
+            // Handle locale change update.
+            LocaleList localeList = mContext.getResources().getConfiguration().getLocales();
+            if (!localeList.isEmpty()) {
+                // https://developer.android.com/reference/android/content/res/Configuration:
+                // If only the primary locale is needed, getLocales().get(0) is now the
+                // preferred accessor
+                String currentLocaleCode = localeList.get(0).getLanguage();
+                String previousLocaleCode = mSettings.getPreviousLocaleCode();
+                if (!previousLocaleCode.isEmpty()
+                        && !previousLocaleCode.equals(currentLocaleCode)) {
+                    // Only if previousLocaleCode is not empty will we initiate a locale change
+                    // triggered update
+                    isFullUpdateRequired = true;
+                }
 
-                    if (currentLocaleCode != null) {
-                        // Always save locale to settings if current locale is not null, as it is
-                        // similar in nature to timestamp
-                        mSettings.setPreviousLocaleCode(currentLocaleCode);
-                    }
+                if (currentLocaleCode != null) {
+                    // Always save locale to settings if current locale is not null, as it is
+                    // similar in nature to timestamp
+                    mSettings.setPreviousLocaleCode(currentLocaleCode);
                 }
             }
 

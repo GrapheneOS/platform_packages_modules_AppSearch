@@ -790,7 +790,6 @@ public class AppsIndexerUserInstanceTest extends AppsIndexerTestBase {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APPS_INDEXER_LOCALE_CHANGE_FULL_UPDATE)
     public void testSync_localeChange_triggersFullUpdate() throws Exception {
         final Semaphore semaphore = new Semaphore(0);
         mSingleThreadedExecutor =
@@ -896,7 +895,6 @@ public class AppsIndexerUserInstanceTest extends AppsIndexerTestBase {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APPS_INDEXER_LOCALE_CHANGE_FULL_UPDATE)
     public void testSync_previousLocaleNull_noFullUpdate() throws Exception {
         final Semaphore semaphore = new Semaphore(0);
         mSingleThreadedExecutor =

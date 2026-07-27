@@ -445,7 +445,6 @@ public class AppsIndexerManagerServiceTest extends AppsIndexerTestBase {
     }
 
     @Test
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APPS_INDEXER_LOCALE_CHANGE_FULL_UPDATE)
     public void testLocaleChange() throws Exception {
         // Populate fake PackageManager with 1 fake package
         List<PackageInfo> fakePackages = ImmutableList.of(createFakePackageInfo(0));
