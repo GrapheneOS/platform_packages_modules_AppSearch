@@ -3740,134 +3740,51 @@ public class AppSearchManagerService extends SystemService {
                     return;
                 }
 
-                boolean isVmEnabled = isVmEnabledForUser(targetUser);
-                // If the vm is enabled or the flag is on, then schedule a persistToDisk job and let
-                // it fire in the background later instead of waiting it.
-                if (isVmEnabled || Flags.enableNoOpManualPersist()) {
-                    Log.w(
-                            TAG,
-                            "Received persistToDisk call. Use AppSearchManagerService persistence "
-                                    + "schedule.");
-                    maybeSchedulePersistToDisk(
-                            callingPackageName,
-                            BaseStats.CALL_TYPE_FLUSH,
-                            targetUser,
-                            mAppSearchConfig.getLightweightPersistType(),
-                            mAppSearchConfig.getCachedPersistDelayMillis(),
-                            /* forceSchedule= */ true);
+                Log.w(
+                        TAG,
+                        "Received persistToDisk call. Use AppSearchManagerService persistence "
+                                + "schedule.");
+                maybeSchedulePersistToDisk(
+                        callingPackageName,
+                        BaseStats.CALL_TYPE_FLUSH,
+                        targetUser,
+                        mAppSearchConfig.getLightweightPersistType(),
+                        mAppSearchConfig.getCachedPersistDelayMillis(),
+                        /* forceSchedule= */ true);
 
-                    // Report stats.
-                    try {
-                        long getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
-                        AppSearchUserInstance instance =
-                                mAppSearchUserInstanceManager.getUserInstance(targetUser);
-                        long getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
+                // Report stats.
+                try {
+                    long getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
+                    AppSearchUserInstance instance =
+                            mAppSearchUserInstanceManager.getUserInstance(targetUser);
+                    long getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
 
-                        int estimatedBinderLatencyMillis =
-                                2 * (int) (totalLatencyStartTimeMillis
-                                        - request.getBinderCallStartTimeMillis());
-                        long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
-                        int totalLatencyMillis =
-                                (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                        instance.getLogger().logStats(callStatsBuilder
-                                .setPackageName(callingPackageName)
-                                .setStatusCode(RESULT_OK)
-                                .setTotalLatencyMillis(totalLatencyMillis)
-                                .setCallReceivedTimestampMillis(callReceivedTimestampMillis)
-                                .setCallType(BaseStats.CALL_TYPE_MANUALLY_SCHEDULE_FLUSH)
-                                // TODO(b/173532925) check the existing binder call latency
-                                // chart is good enough for us:
-                                // http://dashboards/view/_72c98f9a_91d9_41d4_ab9a_bc14f79742b4
-                                .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
-                                .setNumOperationsSucceeded(1)
-                                .setNumOperationsFailed(0)
-                                .setLaunchVmEnabled(instance.isVmEnabled())
-                                .setLaunchAiSealEnabled(instance.isAiSealEnabled())
-                                .setGetUserInstanceLatency(
-                                        (int) (getUserInstanceEndTimeMillis
-                                                - getUserInstanceStartTimeMillis))
-                                .build());
-                    } catch (CancellationException | InterruptedException | ExecutionException e) {
-                        Log.w(TAG, "Unable to report CallStats for manually schedule flush", e);
-                    }
-                    return;
-                }
-
-                long waitExecutorStartTimeMillis = SystemClock.elapsedRealtime();
-                boolean callAccepted = mExecutorManager.executeLambdaForUserNoCallbackAsync(
-                        targetUser, callingPackageName, BaseStats.CALL_TYPE_FLUSH,
-                        () -> {
-                    long waitExecutorEndTimeMillis = SystemClock.elapsedRealtime();
-                    @AppSearchResult.ResultCode int statusCode = RESULT_OK;
-                    AppSearchUserInstance instance = null;
-                    int operationSuccessCount = 0;
-                    int operationFailureCount = 0;
-                    long getUserInstanceStartTimeMillis = 0;
-                    long getUserInstanceEndTimeMillis = 0;
-                    try {
-                        getUserInstanceStartTimeMillis = SystemClock.elapsedRealtime();
-                        instance = mAppSearchUserInstanceManager.getUserInstance(targetUser);
-                        getUserInstanceEndTimeMillis = SystemClock.elapsedRealtime();
-                        instance.getAppSearchImpl().persistToDisk(
-                                callingPackageName,
-                                BaseStats.CALL_TYPE_FLUSH,
-                                PersistType.Code.FULL,
-                                instance.getLogger(),
-                                callStatsBuilder);
-                        ++operationSuccessCount;
-                    } catch (AppSearchException | RuntimeException | InterruptedException
-                             | ExecutionException e) {
-                        ++operationFailureCount;
-                        statusCode = throwableToFailedResult(e).getResultCode();
-                        // We will print two error messages if we rethrow, but I would rather keep
-                        // this print statement here, so we know where the actual exception
-                        // comes from.
-                        Log.e(TAG, "Unable to persist the data to disk", e);
-                        ExceptionUtil.handleException(e);
-                    } finally {
-                        if (instance != null) {
-                            int estimatedBinderLatencyMillis =
-                                    2 * (int) (totalLatencyStartTimeMillis
-                                            - request.getBinderCallStartTimeMillis());
-                            long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
-                            int onExecutorLatencyMillis =
-                                    (int) (totalLatencyEndTimeMillis - waitExecutorEndTimeMillis);
-                            int totalLatencyMillis =
-                                    (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
-                            instance.getLogger().logStats(callStatsBuilder
-                                    .setPackageName(callingPackageName)
-                                    .setStatusCode(statusCode)
-                                    .setTotalLatencyMillis(totalLatencyMillis)
-                                    .setCallReceivedTimestampMillis(callReceivedTimestampMillis)
-                                    .setCallType(BaseStats.CALL_TYPE_FLUSH)
-                                    .setExecutorAcquisitionLatencyMillis(
-                                            (int) (waitExecutorEndTimeMillis
-                                                    - waitExecutorStartTimeMillis))
-                                    .setOnExecutorLatencyMillis(onExecutorLatencyMillis)
-                                    // TODO(b/173532925) check the existing binder call latency
-                                    // chart is good enough for us:
-                                    // http://dashboards/view/_72c98f9a_91d9_41d4_ab9a_bc14f79742b4
-                                    .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
-                                    .setNumOperationsSucceeded(operationSuccessCount)
-                                    .setNumOperationsFailed(operationFailureCount)
-                                    .setLaunchVmEnabled(instance.isVmEnabled())
-                                    .setLaunchAiSealEnabled(instance.isAiSealEnabled())
-                                    .setGetUserInstanceLatency(
-                                            (int) (getUserInstanceEndTimeMillis
-                                                    - getUserInstanceStartTimeMillis))
-                                    .build());
-                        }
-                    }
-                });
-                if (!callAccepted) {
-                    int executorAcquisitionLatencyMillis =
-                            (int) (SystemClock.elapsedRealtime() - waitExecutorStartTimeMillis);
-                    logRateLimitedOrCallDeniedCallStats(
-                            callingPackageName, /* callingDatabaseName= */ null,
-                            BaseStats.CALL_TYPE_FLUSH, targetUser,
-                            request.getBinderCallStartTimeMillis(), totalLatencyStartTimeMillis,
-                            executorAcquisitionLatencyMillis,
-                            /* numOperations= */ 1, RESULT_RATE_LIMITED);
+                    int estimatedBinderLatencyMillis =
+                            2 * (int) (totalLatencyStartTimeMillis
+                                    - request.getBinderCallStartTimeMillis());
+                    long totalLatencyEndTimeMillis = SystemClock.elapsedRealtime();
+                    int totalLatencyMillis =
+                            (int) (totalLatencyEndTimeMillis - totalLatencyStartTimeMillis);
+                    instance.getLogger().logStats(callStatsBuilder
+                            .setPackageName(callingPackageName)
+                            .setStatusCode(RESULT_OK)
+                            .setTotalLatencyMillis(totalLatencyMillis)
+                            .setCallReceivedTimestampMillis(callReceivedTimestampMillis)
+                            .setCallType(BaseStats.CALL_TYPE_MANUALLY_SCHEDULE_FLUSH)
+                            // TODO(b/173532925) check the existing binder call latency
+                            // chart is good enough for us:
+                            // http://dashboards/view/_72c98f9a_91d9_41d4_ab9a_bc14f79742b4
+                            .setEstimatedBinderLatencyMillis(estimatedBinderLatencyMillis)
+                            .setNumOperationsSucceeded(1)
+                            .setNumOperationsFailed(0)
+                            .setLaunchVmEnabled(instance.isVmEnabled())
+                            .setLaunchAiSealEnabled(instance.isAiSealEnabled())
+                            .setGetUserInstanceLatency(
+                                    (int) (getUserInstanceEndTimeMillis
+                                            - getUserInstanceStartTimeMillis))
+                            .build());
+                } catch (CancellationException | InterruptedException | ExecutionException e) {
+                    Log.w(TAG, "Unable to report CallStats for manually schedule flush", e);
                 }
             } catch (RuntimeException e) {
                 Log.e(TAG, "Unable to persist the data to disk", e);

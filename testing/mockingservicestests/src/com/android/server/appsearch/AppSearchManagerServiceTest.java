@@ -1028,18 +1028,6 @@ public class AppSearchManagerServiceTest {
                 mContext.getPackageName(), DATABASE_NAME, CallStats.CALL_TYPE_GET_STORAGE_INFO, callReceivedTimestampMillis);
     }
 
-    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_NO_OP_MANUAL_PERSIST)
-    @Test
-    public void testPersistToDiskStatsLogging() throws Exception {
-        final long callReceivedTimestampMillis = System.currentTimeMillis();
-        mAppSearchManagerServiceStub.persistToDisk(
-                new PersistToDiskAidlRequest(
-                        AppSearchAttributionSource.createAttributionSource(mContext,
-                                mCallingPid), mUserHandle,
-                        BINDER_CALL_START_TIME));
-        verifyCallStats(mContext.getPackageName(), CallStats.CALL_TYPE_FLUSH, callReceivedTimestampMillis);
-    }
-
     @Test
     public void testRegisterObserverCallbackStatsLogging() throws Exception {
         final long callReceivedTimestampMillis = System.currentTimeMillis();
@@ -1301,7 +1289,6 @@ public class AppSearchManagerServiceTest {
         verifyGlobalGetNextPageResult(AppSearchResult.RESULT_OK);
         verifyInvalidateNextPageTokenResult(AppSearchResult.RESULT_OK);
         verifyGlobalReportUsageResult(AppSearchResult.RESULT_OK);
-        verifyPersistToDiskResult(AppSearchResult.RESULT_OK);
         verifyRegisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyUnregisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyInitializeResult(AppSearchResult.RESULT_OK);
@@ -1340,7 +1327,6 @@ public class AppSearchManagerServiceTest {
         verifyGlobalGetNextPageResult(RESULT_RATE_LIMITED);
         verifyInvalidateNextPageTokenResult(RESULT_RATE_LIMITED);
         verifyGlobalReportUsageResult(RESULT_RATE_LIMITED);
-        verifyPersistToDiskResult(RESULT_RATE_LIMITED);
 
         // initialize, registerObserver and unregisterObserver do not have rate limit.
     }
@@ -1396,7 +1382,6 @@ public class AppSearchManagerServiceTest {
         verifyGlobalGetNextPageResult(AppSearchResult.RESULT_OK);
         verifyInvalidateNextPageTokenResult(AppSearchResult.RESULT_OK);
         verifyGlobalReportUsageResult(AppSearchResult.RESULT_OK);
-        verifyPersistToDiskResult(AppSearchResult.RESULT_OK);
         verifyRegisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyUnregisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyInitializeResult(AppSearchResult.RESULT_OK);
@@ -1446,7 +1431,6 @@ public class AppSearchManagerServiceTest {
         verifyGlobalGetNextPageResult(AppSearchResult.RESULT_OK);
         verifyInvalidateNextPageTokenResult(AppSearchResult.RESULT_OK);
         verifyGlobalReportUsageResult(AppSearchResult.RESULT_OK);
-        verifyPersistToDiskResult(AppSearchResult.RESULT_OK);
         verifyRegisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyUnregisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyInitializeResult(AppSearchResult.RESULT_OK);
@@ -1489,7 +1473,6 @@ public class AppSearchManagerServiceTest {
         verifyGlobalGetNextPageResult(AppSearchResult.RESULT_OK);
         verifyInvalidateNextPageTokenResult(AppSearchResult.RESULT_OK);
         verifyGlobalReportUsageResult(AppSearchResult.RESULT_OK);
-        verifyPersistToDiskResult(AppSearchResult.RESULT_OK);
         verifyRegisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyUnregisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyInitializeResult(AppSearchResult.RESULT_OK);
@@ -1521,7 +1504,6 @@ public class AppSearchManagerServiceTest {
         verifyGlobalGetNextPageResult(AppSearchResult.RESULT_OK);
         verifyInvalidateNextPageTokenResult(AppSearchResult.RESULT_OK);
         verifyGlobalReportUsageResult(AppSearchResult.RESULT_OK);
-        verifyPersistToDiskResult(AppSearchResult.RESULT_OK);
         verifyRegisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyUnregisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyInitializeResult(AppSearchResult.RESULT_OK);
@@ -1542,7 +1524,6 @@ public class AppSearchManagerServiceTest {
         verifyGlobalGetNextPageResult(AppSearchResult.RESULT_OK);
         verifyInvalidateNextPageTokenResult(AppSearchResult.RESULT_OK);
         verifyGlobalReportUsageResult(AppSearchResult.RESULT_OK);
-        verifyPersistToDiskResult(AppSearchResult.RESULT_OK);
         verifyRegisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyUnregisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyInitializeResult(AppSearchResult.RESULT_OK);
@@ -1575,7 +1556,6 @@ public class AppSearchManagerServiceTest {
         verifyGlobalGetNextPageResult(AppSearchResult.RESULT_OK);
         verifyInvalidateNextPageTokenResult(AppSearchResult.RESULT_OK);
         verifyGlobalReportUsageResult(AppSearchResult.RESULT_OK);
-        verifyPersistToDiskResult(AppSearchResult.RESULT_OK);
         verifyRegisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyUnregisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyInitializeResult(AppSearchResult.RESULT_OK);
@@ -1598,7 +1578,6 @@ public class AppSearchManagerServiceTest {
         verifyGlobalGetNextPageResult(AppSearchResult.RESULT_OK);
         verifyInvalidateNextPageTokenResult(AppSearchResult.RESULT_OK);
         verifyGlobalReportUsageResult(AppSearchResult.RESULT_OK);
-        verifyPersistToDiskResult(AppSearchResult.RESULT_OK);
         verifyRegisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyUnregisterObserverCallbackResult(AppSearchResult.RESULT_OK);
         verifyInitializeResult(AppSearchResult.RESULT_OK);
@@ -2265,7 +2244,6 @@ public class AppSearchManagerServiceTest {
         verifyGlobalGetNextPageResult(resultCode);
         verifyInvalidateNextPageTokenResult(resultCode);
         verifyGlobalReportUsageResult(resultCode);
-        verifyPersistToDiskResult(resultCode);
         verifyRegisterObserverCallbackResult(resultCode);
         verifyUnregisterObserverCallbackResult(resultCode);
         verifyInitializeResult(resultCode);
@@ -2540,17 +2518,6 @@ public class AppSearchManagerServiceTest {
                         mUserHandle, BINDER_CALL_START_TIME),
                 callback);
         verifyCallResult(resultCode, CallStats.CALL_TYPE_GET_STORAGE_INFO, callback.get());
-    }
-
-    private void verifyPersistToDiskResult(int resultCode) throws Exception {
-        if (!Flags.enableNoOpManualPersist()) {
-            mAppSearchManagerServiceStub.persistToDisk(
-                    new PersistToDiskAidlRequest(
-                            AppSearchAttributionSource.createAttributionSource(mContext,
-                                    mCallingPid), mUserHandle,
-                            BINDER_CALL_START_TIME));
-            verifyCallResult(resultCode, CallStats.CALL_TYPE_FLUSH, /* result= */ null);
-        }
     }
 
     private void verifyRegisterObserverCallbackResult(int resultCode) throws Exception {
