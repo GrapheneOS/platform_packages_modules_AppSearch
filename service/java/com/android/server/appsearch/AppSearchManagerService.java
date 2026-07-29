@@ -467,15 +467,13 @@ public class AppSearchManagerService extends SystemService {
                                             /*callStatsBuilder=*/null);
                             instance.getAppSearchImpl().clearPackageData(packageName);
 
-                            if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
-                                maybeSchedulePersistToDisk(
-                                        /* callingPackageName= */ null,
-                                        BaseStats.INTERNAL_CALL_TYPE_HANDLE_PACKAGE_REMOVED,
-                                        userHandle,
-                                        mAppSearchConfig.getLightweightPersistType(),
-                                        mAppSearchConfig.getCachedPersistDelayMillis(),
-                                        /* forceSchedule= */ false);
-                            }
+                            maybeSchedulePersistToDisk(
+                                    /* callingPackageName= */ null,
+                                    BaseStats.INTERNAL_CALL_TYPE_HANDLE_PACKAGE_REMOVED,
+                                    userHandle,
+                                    mAppSearchConfig.getLightweightPersistType(),
+                                    mAppSearchConfig.getCachedPersistDelayMillis(),
+                                    /* forceSchedule= */ false);
 
                             dispatchChangeNotifications(instance);
                             instance.getLogger().removeCacheForPackage(packageName);
@@ -591,15 +589,13 @@ public class AppSearchManagerService extends SystemService {
 
                             // Note: this is different from the "daily fully persist job" scheduled
                             //   in the next section.
-                            if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
-                                maybeSchedulePersistToDisk(
-                                        /* callingPackageName= */ null,
-                                        BaseStats.INTERNAL_CALL_TYPE_ON_USER_UNLOCKING,
-                                        userHandle,
-                                        mAppSearchConfig.getLightweightPersistType(),
-                                        mAppSearchConfig.getCachedPersistDelayMillis(),
-                                        /* forceSchedule= */ false);
-                            }
+                            maybeSchedulePersistToDisk(
+                                    /* callingPackageName= */ null,
+                                    BaseStats.INTERNAL_CALL_TYPE_ON_USER_UNLOCKING,
+                                    userHandle,
+                                    mAppSearchConfig.getLightweightPersistType(),
+                                    mAppSearchConfig.getCachedPersistDelayMillis(),
+                                    /* forceSchedule= */ false);
                             ++operationSuccessCount;
                         } catch (AppSearchException | RuntimeException e) {
                             Log.e(TAG, "Unable to prune packages for " + user, e);
@@ -781,7 +777,7 @@ public class AppSearchManagerService extends SystemService {
             UserHandle targetUser = UserHandle.getUserHandleForUid(userId);
             // Due to b/408269409, the job wasn't scheduled correctly before, so we don't need the
             // else here.
-            if (Flags.enableDelayedPersistToDisk() && Flags.enableScheduleMaintenanceJob()) {
+            if (Flags.enableScheduleMaintenanceJob()) {
                 maybeSchedulePersistToDisk(
                         /* callingPackageName= */ null,
                         BaseStats.INTERNAL_CALL_TYPE_PERSIST_TO_DISK_JOB,
@@ -1027,15 +1023,13 @@ public class AppSearchManagerService extends SystemService {
                     invokeCallbackOnResult(callback, AppSearchResultParcel
                             .fromInternalSetSchemaResponse(internalSetSchemaResponse));
 
-                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
-                        maybeSchedulePersistToDisk(
-                                callingPackageName,
-                                BaseStats.CALL_TYPE_SET_SCHEMA,
-                                targetUser,
-                                mAppSearchConfig.getLightweightPersistType(),
-                                mAppSearchConfig.getCachedPersistDelayMillis(),
-                                /* forceSchedule= */ false);
-                    }
+                    maybeSchedulePersistToDisk(
+                            callingPackageName,
+                            BaseStats.CALL_TYPE_SET_SCHEMA,
+                            targetUser,
+                            mAppSearchConfig.getLightweightPersistType(),
+                            mAppSearchConfig.getCachedPersistDelayMillis(),
+                            /* forceSchedule= */ false);
 
                     // Schedule a task to dispatch change notifications. See requirements for where
                     // the method is called documented in the method description.
@@ -1474,6 +1468,7 @@ public class AppSearchManagerService extends SystemService {
                                         PersistType.Code.UNKNOWN,
                                         callStatsBuilder);
 
+                        // Now that the batch has been written, persist the newly written data.
                         maybeSchedulePersistToDisk(
                                 callingPackageName,
                                 BaseStats.CALL_TYPE_PUT_DOCUMENTS,
@@ -2380,15 +2375,13 @@ public class AppSearchManagerService extends SystemService {
                             visibilityConfigs,
                             callStatsBuilder);
 
-                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
-                        maybeSchedulePersistToDisk(
-                                callingPackageName,
-                                BaseStats.CALL_TYPE_SET_BLOB_VISIBILITY,
-                                targetUser,
-                                mAppSearchConfig.getLightweightPersistType(),
-                                mAppSearchConfig.getCachedPersistDelayMillis(),
-                                /* forceSchedule= */ false);
-                    }
+                    maybeSchedulePersistToDisk(
+                            callingPackageName,
+                            BaseStats.CALL_TYPE_SET_BLOB_VISIBILITY,
+                            targetUser,
+                            mAppSearchConfig.getLightweightPersistType(),
+                            mAppSearchConfig.getCachedPersistDelayMillis(),
+                            /* forceSchedule= */ false);
 
                     ++operationSuccessCount;
                     invokeCallbackOnResult(callback, AppSearchResultParcelV2.fromVoid());
@@ -3114,30 +3107,21 @@ public class AppSearchManagerService extends SystemService {
                         checkForOptimize(targetUser, instance, /*scheduleWithDelay=*/ false);
                     }
 
-                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
-                        maybeSchedulePersistToDisk(
-                                callingPackageName,
-                                BaseStats.CALL_TYPE_PUT_DOCUMENTS_FROM_FILE,
-                                targetUser,
-                                mAppSearchConfig.getLightweightPersistType(),
-                                mAppSearchConfig.getCachedPersistDelayMillis(),
-                                /* forceSchedule= */ false);
-                    } else {
-                        instance.getAppSearchImpl().persistToDisk(
-                                callingPackageName,
-                                BaseStats.CALL_TYPE_PUT_DOCUMENTS_FROM_FILE,
-                                mAppSearchConfig.getLightweightPersistType(),
-                                instance.getLogger(),
-                                callStatsBuilder);
-                    }
+                    maybeSchedulePersistToDisk(
+                            callingPackageName,
+                            BaseStats.CALL_TYPE_PUT_DOCUMENTS_FROM_FILE,
+                            targetUser,
+                            mAppSearchConfig.getLightweightPersistType(),
+                            mAppSearchConfig.getCachedPersistDelayMillis(),
+                            /* forceSchedule= */ false);
 
                     schemaMigrationStatsBuilder
                             .setTotalSuccessMigratedDocumentCount(operationSuccessCount)
                             .setMigrationFailureCount(migrationFailures.size());
                     invokeCallbackOnResult(callback, AppSearchResultParcel
                             .fromMigrationFailuresList(migrationFailures));
-                } catch (AppSearchException | IOException | RuntimeException
-                         | InterruptedException | ExecutionException e) {
+                } catch (IOException | RuntimeException | InterruptedException
+                         | ExecutionException e) {
                     ++operationFailureCount;
                     AppSearchResult<Void> failedResult = throwableToFailedResult(e);
                     statusCode = failedResult.getResultCode();
@@ -3521,21 +3505,13 @@ public class AppSearchManagerService extends SystemService {
                         operationFailureCount = request.getRemoveByDocumentIdRequest().getIds().size();
                     }
 
-                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
-                        maybeSchedulePersistToDisk(callingPackageName,
-                                BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_ID,
-                                targetUser,
-                                mAppSearchConfig.getLightweightPersistType(),
-                                mAppSearchConfig.getCachedPersistDelayMillis(),
-                                /* forceSchedule= */ false);
-                    } else {
-                        instance.getAppSearchImpl().persistToDisk(
-                                callingPackageName,
-                                BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_ID,
-                                mAppSearchConfig.getLightweightPersistType(),
-                                instance.getLogger(),
-                                callStatsBuilder);
-                    }
+                    maybeSchedulePersistToDisk(callingPackageName,
+                            BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_ID,
+                            targetUser,
+                            mAppSearchConfig.getLightweightPersistType(),
+                            mAppSearchConfig.getCachedPersistDelayMillis(),
+                            /* forceSchedule= */ false);
+
                     invokeCallbackOnResult(callback, AppSearchBatchResultParcel.fromStringToVoid(
                             resultBuilder.build()));
 
@@ -3545,8 +3521,7 @@ public class AppSearchManagerService extends SystemService {
 
                     checkForOptimize(targetUser, instance,
                             request.getRemoveByDocumentIdRequest().getIds().size());
-                } catch (AppSearchException | RuntimeException | InterruptedException
-                         | ExecutionException e) {
+                } catch (RuntimeException | InterruptedException | ExecutionException e) {
                     ++operationFailureCount;
                     AppSearchResult<Void> failedResult = throwableToFailedResult(e);
                     statusCode = failedResult.getResultCode();
@@ -3649,21 +3624,13 @@ public class AppSearchManagerService extends SystemService {
                             /* removeStatsBuilder= */ null,
                             callStatsBuilder);
 
-                    if (Flags.enableDelayedPersistToDisk() || instance.isVmEnabled()) {
-                        maybeSchedulePersistToDisk(callingPackageName,
-                                BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_SEARCH,
-                                targetUser,
-                                mAppSearchConfig.getLightweightPersistType(),
-                                mAppSearchConfig.getCachedPersistDelayMillis(),
-                                /* forceSchedule= */ false);
-                    } else {
-                        instance.getAppSearchImpl().persistToDisk(
-                                callingPackageName,
-                                BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_SEARCH,
-                                mAppSearchConfig.getLightweightPersistType(),
-                                instance.getLogger(),
-                                callStatsBuilder);
-                    }
+                    maybeSchedulePersistToDisk(callingPackageName,
+                            BaseStats.CALL_TYPE_REMOVE_DOCUMENTS_BY_SEARCH,
+                            targetUser,
+                            mAppSearchConfig.getLightweightPersistType(),
+                            mAppSearchConfig.getCachedPersistDelayMillis(),
+                            /* forceSchedule= */ false);
+
                     ++operationSuccessCount;
                     invokeCallbackOnResult(callback, AppSearchResultParcel.fromVoid());
 
@@ -4135,15 +4102,13 @@ public class AppSearchManagerService extends SystemService {
                     // TODO(b/448886757): Once Icing can indicate whether the embedding index
                     //  requires running K-means in the response, schedule MaintainAnnIndex if
                     //  requested.
-                    if (Flags.enableDelayedPersistToDisk()) {
-                        maybeSchedulePersistToDisk(
-                                callingPackageName,
-                                BaseStats.CALL_TYPE_INITIALIZE,
-                                targetUser,
-                                mAppSearchConfig.getLightweightPersistType(),
-                                mAppSearchConfig.getCachedPersistDelayMillis(),
-                                /* forceSchedule= */ false);
-                    }
+                    maybeSchedulePersistToDisk(
+                            callingPackageName,
+                            BaseStats.CALL_TYPE_INITIALIZE,
+                            targetUser,
+                            mAppSearchConfig.getLightweightPersistType(),
+                            mAppSearchConfig.getCachedPersistDelayMillis(),
+                            /* forceSchedule= */ false);
                     ++operationSuccessCount;
                     invokeCallbackOnResult(callback, AppSearchResultParcel.fromVoid());
                 } catch (AppSearchException | RuntimeException e) {
