@@ -135,9 +135,7 @@ public final class AppsIndexerManagerService extends SystemService {
         appChangedFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
         appChangedFilter.addAction(Intent.ACTION_PACKAGE_REPLACED);
         appChangedFilter.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
-        if (Flags.enableAppsIndexerLocaleChangeFullUpdate()) {
-            appChangedFilter.addAction(Intent.ACTION_LOCALE_CHANGED);
-        }
+        appChangedFilter.addAction(Intent.ACTION_LOCALE_CHANGED);
         appChangedFilter.addDataScheme("package");
         if (Flags.enableAppsIndexerReceiverHighPriority()) {
             appChangedFilter.setPriority(IntentFilter.SYSTEM_HIGH_PRIORITY);
@@ -237,12 +235,6 @@ public final class AppsIndexerManagerService extends SystemService {
                     case Intent.ACTION_PACKAGE_REPLACED:
                     case Intent.ACTION_PACKAGE_FULLY_REMOVED:
                     case Intent.ACTION_LOCALE_CHANGED:
-                        // TODO(b/437400460): Remove if statement once flag is rolled out.
-                        if (intent.getAction().equals(Intent.ACTION_LOCALE_CHANGED)
-                                && !Flags.enableAppsIndexerLocaleChangeFullUpdate()) {
-                            // Skip if flag is not enabled
-                            break;
-                        }
                         // TODO(b/275592563): handle more efficiently based on package event type
                         // TODO(b/275592563): determine if batching is necessary in the case of
                         //  rapid updates
