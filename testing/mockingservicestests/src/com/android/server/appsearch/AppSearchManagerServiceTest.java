@@ -178,6 +178,9 @@ import org.mockito.quality.Strictness;
 
 import java.io.File;
 import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -2478,6 +2481,64 @@ public class AppSearchManagerServiceTest {
         } finally {
             mUiAutomation.dropShellPermissionIdentity();
         }
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_INITIALIZATION_LOG)
+    public void testDump_withInitializationLogEnabled() throws Exception {
+        TestResultCallback callback = new TestResultCallback();
+        mAppSearchManagerServiceStub.initialize(
+                new InitializeAidlRequest(
+                        AppSearchAttributionSource.createAttributionSource(
+                                mContext, mCallingPid),
+                        mUserHandle,
+                        BINDER_CALL_START_TIME),
+                callback);
+        assertThat(callback.get().getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
+
+        File dumpFile = mTemporaryFolder.newFile();
+        mUiAutomation.adoptShellPermissionIdentity(Manifest.permission.DUMP);
+        try (FileOutputStream out = new FileOutputStream(dumpFile)) {
+            mAppSearchManagerServiceStub.dump(out.getFD(), /* args= */ null);
+        } finally {
+            mUiAutomation.dropShellPermissionIdentity();
+        }
+
+        String dumpOutput =
+                new String(Files.readAllBytes(dumpFile.toPath()), StandardCharsets.UTF_8);
+        assertThat(dumpOutput).contains("using storage type: ");
+        assertThat(dumpOutput).contains("lite_index_info:");
+        assertThat(dumpOutput).contains("main_index_info:");
+        assertThat(dumpOutput).contains("Initialization Log:");
+    }
+
+    @Test
+    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_INITIALIZATION_LOG)
+    public void testDump_withInitializationLogDisabled() throws Exception {
+        TestResultCallback callback = new TestResultCallback();
+        mAppSearchManagerServiceStub.initialize(
+                new InitializeAidlRequest(
+                        AppSearchAttributionSource.createAttributionSource(
+                                mContext, mCallingPid),
+                        mUserHandle,
+                        BINDER_CALL_START_TIME),
+                callback);
+        assertThat(callback.get().getResultCode()).isEqualTo(AppSearchResult.RESULT_OK);
+
+        File dumpFile = mTemporaryFolder.newFile();
+        mUiAutomation.adoptShellPermissionIdentity(Manifest.permission.DUMP);
+        try (FileOutputStream out = new FileOutputStream(dumpFile)) {
+            mAppSearchManagerServiceStub.dump(out.getFD(), /* args= */ null);
+        } finally {
+            mUiAutomation.dropShellPermissionIdentity();
+        }
+
+        String dumpOutput =
+                new String(Files.readAllBytes(dumpFile.toPath()), StandardCharsets.UTF_8);
+        assertThat(dumpOutput).contains("using storage type: ");
+        assertThat(dumpOutput).contains("lite_index_info:");
+        assertThat(dumpOutput).contains("main_index_info:");
+        assertThat(dumpOutput).doesNotContain("Initialization Log:");
     }
 
     private void verifyRemoveByDocumentIdResult(int resultCode) throws Exception {
