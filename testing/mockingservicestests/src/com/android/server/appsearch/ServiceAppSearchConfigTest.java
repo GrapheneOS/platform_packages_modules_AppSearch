@@ -38,6 +38,7 @@ import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_I
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_ICING_USE_READ_ONLY_SEARCH;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_LIGHTWEIGHT_PERSIST_TYPE;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_LIMIT_CONFIG_DOCUMENT_COUNT_LIMIT_START_THRESHOLD;
+import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_LIMIT_CONFIG_MAX_DOCUMENT_SIZE_BYTES;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_LIMIT_CONFIG_MAX_SUGGESTION_COUNT;
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_LIMIT_CONFIG_PER_PACKAGE_DOCUMENT_COUNT_LIMIT;
@@ -73,6 +74,7 @@ import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_FULLY_
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_ICING_CONFIG_USE_READ_ONLY_SEARCH;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_INTEGER_INDEX_BUCKET_SPLIT_THRESHOLD;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LIMIT_CONFIG_DOCUMENT_COUNT_LIMIT_START_THRESHOLD;
+import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LIMIT_CONFIG_MAX_DOCUMENT_SIZE_BYTES;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LIMIT_CONFIG_MAX_SUGGESTION_COUNT;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LIMIT_CONFIG_PER_PACKAGE_DOCUMENT_COUNT_LIMIT;
@@ -217,6 +219,8 @@ public class ServiceAppSearchConfigTest {
                 .isEqualTo(DEFAULT_LIMIT_CONFIG_DOCUMENT_COUNT_LIMIT_START_THRESHOLD);
         assertThat(appSearchConfig.getMaxSuggestionCount()).isEqualTo(
                 DEFAULT_LIMIT_CONFIG_MAX_SUGGESTION_COUNT);
+        assertThat(appSearchConfig.getMaxAccumulatedResultBytes())
+                .isEqualTo(DEFAULT_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES);
         assertThat(appSearchConfig.getCachedBytesOptimizeThreshold()).isEqualTo(
                 DEFAULT_BYTES_OPTIMIZE_THRESHOLD);
         assertThat(appSearchConfig.getCachedTimeOptimizeThresholdMs()).isEqualTo(
@@ -704,6 +708,28 @@ public class ServiceAppSearchConfigTest {
                 /*makeDefault=*/ false);
 
         assertThat(appSearchConfig.getMaxSuggestionCount()).isEqualTo(1777);
+    }
+
+    @Test
+    public void testCustomizedValueOverride_maxAccumulatedResultBytes() {
+        DeviceConfig.setProperty(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES,
+                Integer.toString(2003),
+                /* makeDefault= */ false);
+
+        ServiceAppSearchConfig appSearchConfig =
+                FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);
+        assertThat(appSearchConfig.getMaxAccumulatedResultBytes()).isEqualTo(2003);
+
+        // Override
+        DeviceConfig.setProperty(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES,
+                Integer.toString(1777),
+                /* makeDefault= */ false);
+
+        assertThat(appSearchConfig.getMaxAccumulatedResultBytes()).isEqualTo(1777);
     }
 
     @Test
