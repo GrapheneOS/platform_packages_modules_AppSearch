@@ -84,6 +84,8 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             "limit_config_document_count_limit_start_threshold";
     public static final String KEY_LIMIT_CONFIG_MAX_SUGGESTION_COUNT =
             "limit_config_max_suggestion_count";
+    public static final String KEY_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES =
+            "limit_config_max_accumulated_result_bytes";
     public static final String KEY_BYTES_OPTIMIZE_THRESHOLD = "bytes_optimize_threshold";
     public static final String KEY_TIME_OPTIMIZE_THRESHOLD_MILLIS = "time_optimize_threshold";
     public static final String KEY_DOC_COUNT_OPTIMIZE_THRESHOLD = "doc_count_optimize_threshold";
@@ -175,6 +177,7 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
         KEY_LIMIT_CONFIG_PER_PACKAGE_DOCUMENT_COUNT_LIMIT,
         KEY_LIMIT_CONFIG_DOCUMENT_COUNT_LIMIT_START_THRESHOLD,
         KEY_LIMIT_CONFIG_MAX_SUGGESTION_COUNT,
+        KEY_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES,
         KEY_BYTES_OPTIMIZE_THRESHOLD,
         KEY_TIME_OPTIMIZE_THRESHOLD_MILLIS,
         KEY_DOC_COUNT_OPTIMIZE_THRESHOLD,
@@ -466,6 +469,16 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             return mBundleLocked.getInt(
                     KEY_LIMIT_CONFIG_MAX_SUGGESTION_COUNT,
                     DEFAULT_LIMIT_CONFIG_MAX_SUGGESTION_COUNT);
+        }
+    }
+
+    @Override
+    public int getMaxAccumulatedResultBytes() {
+        synchronized (mLock) {
+            throwIfClosedLocked();
+            return mBundleLocked.getInt(
+                    KEY_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES,
+                    DEFAULT_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES);
         }
     }
 
@@ -1012,6 +1025,14 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                 synchronized (mLock) {
                     mBundleLocked.putInt(
                             key, properties.getInt(key, DEFAULT_LIMIT_CONFIG_MAX_SUGGESTION_COUNT));
+                }
+                break;
+            case KEY_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES:
+                synchronized (mLock) {
+                    mBundleLocked.putInt(
+                            key,
+                            properties.getInt(
+                                    key, DEFAULT_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES));
                 }
                 break;
             case KEY_BYTES_OPTIMIZE_THRESHOLD:
