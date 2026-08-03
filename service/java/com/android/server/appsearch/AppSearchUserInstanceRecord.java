@@ -22,21 +22,25 @@ import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.exceptions.AppSearchException;
 import android.os.SystemClock;
 
+import com.android.internal.annotations.VisibleForTesting;
+
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
 
 /**
  * Encapsulates the Future of an AppSearchUserInstance along with metadata tracking its creation
  * status to support exponential back-off on repeated failures.
  *
- * <p>This class is not thread safe.
+ * <p>This class is thread-safe.
  */
 public final class AppSearchUserInstanceRecord {
     private static final String TAG = "AppSearchUserInstanceRe";
 
-    @NonNull private Future<AppSearchUserInstance> mUserInstanceFuture;
+    @NonNull private CompletableFuture<AppSearchUserInstance> mOriginalFuture;
+    @NonNull private CompletableFuture<AppSearchUserInstance> mChainedFuture;
     @AppSearchResult.ResultCode private int mStatusCode;
     @Nullable private String mErrorMessage;
     private int mConsecutiveFailureCount;
@@ -44,31 +48,39 @@ public final class AppSearchUserInstanceRecord {
     private boolean mIsFailedAndProcessed;
 
     /** Creates a new record for a user instance. */
-    public AppSearchUserInstanceRecord(@NonNull Future<AppSearchUserInstance> userInstanceFuture) {
-        mUserInstanceFuture = Objects.requireNonNull(userInstanceFuture);
+    public AppSearchUserInstanceRecord(
+            @NonNull CompletableFuture<AppSearchUserInstance> originalFuture) {
+        mOriginalFuture = Objects.requireNonNull(originalFuture);
         mStatusCode = AppSearchResult.RESULT_OK;
+        setupCallbackLocked();
     }
 
     @NonNull
-    public Future<AppSearchUserInstance> getFuture() {
-        return mUserInstanceFuture;
+    public synchronized CompletableFuture<AppSearchUserInstance> getFuture() {
+        return mChainedFuture;
+    }
+
+    @VisibleForTesting
+    @NonNull
+    public synchronized CompletableFuture<AppSearchUserInstance> getOriginalFuture() {
+        return mOriginalFuture;
     }
 
     @AppSearchResult.ResultCode
-    public int getStatusCode() {
+    public synchronized int getStatusCode() {
         return mStatusCode;
     }
 
     @Nullable
-    public String getErrorMessage() {
+    public synchronized String getErrorMessage() {
         return mErrorMessage;
     }
 
-    public int getConsecutiveFailureCount() {
+    public synchronized int getConsecutiveFailureCount() {
         return mConsecutiveFailureCount;
     }
 
-    public long getLastAttemptTimestampMillis() {
+    public synchronized long getLastAttemptTimestampMillis() {
         return mLastAttemptTimestampMillis;
     }
 
@@ -79,40 +91,66 @@ public final class AppSearchUserInstanceRecord {
      * uncertain - it may have completed successfully, still be running or have completed
      * unsuccessfully.
      */
-    public boolean isFailedAndProcessed() {
+    public synchronized boolean isFailedAndProcessed() {
         return mIsFailedAndProcessed;
     }
 
     /** Updates the record with a new future for a retry attempt. */
-    public void update(@NonNull Future<AppSearchUserInstance> instanceFuture) {
-        mUserInstanceFuture = Objects.requireNonNull(instanceFuture);
+    public synchronized void update(
+            @NonNull CompletableFuture<AppSearchUserInstance> originalFuture) {
+        mOriginalFuture = Objects.requireNonNull(originalFuture);
         mStatusCode = AppSearchResult.RESULT_OK;
         mErrorMessage = null;
         mIsFailedAndProcessed = false;
+        setupCallbackLocked();
+    }
+
+    /** Cancels the original creation future. */
+    public synchronized boolean cancel(boolean mayInterruptIfRunning) {
+        return mOriginalFuture.cancel(mayInterruptIfRunning);
+    }
+
+    private void setupCallbackLocked() {
+        final CompletableFuture<AppSearchUserInstance> finalFuture = mOriginalFuture;
+        mChainedFuture =
+                mOriginalFuture.whenComplete(
+                        (instance, throwable) -> {
+                            synchronized (this) {
+                                if (mOriginalFuture != finalFuture) {
+                                    return; // Ignore obsolete callback
+                                }
+                                if (throwable != null) {
+                                    reportFailure(throwable);
+                                } else {
+                                    resetFailureCount();
+                                }
+                            }
+                        });
     }
 
     /**
      * Reports a failure and updates the failure count and status.
      *
      * <p>This ensures that only the first failure for a given attempt increments the counter.
-     * Failures are reported to the {@link AppSearchUserInstanceRecord} when the future is retrieved
-     * rather than when the failure occurs. Consequently, the same failure will be reported multiple
-     * times if there are multiple {@code get()} calls on the future.
+     * Failures are reported automatically via the internal callback when the background creation
+     * future completes.
      */
-    public void reportFailure(Exception e) {
+    @VisibleForTesting
+    synchronized void reportFailure(@NonNull Throwable t) {
         if (mIsFailedAndProcessed) {
             return;
         }
         mStatusCode = AppSearchResult.RESULT_INTERNAL_ERROR;
-        mErrorMessage = e.getMessage();
-        if (e instanceof ExecutionException) {
-            Throwable cause = e.getCause();
-            if (cause instanceof AppSearchException) {
-                AppSearchException ase = (AppSearchException) cause;
-                mStatusCode = ase.getResultCode();
-                mErrorMessage = ase.getMessage();
-            }
-        } else if (e instanceof CancellationException) {
+        mErrorMessage = t.getMessage();
+        Throwable cause = t;
+        if (t instanceof ExecutionException || t instanceof CompletionException) {
+            cause = t.getCause();
+        }
+        if (cause instanceof AppSearchException) {
+            AppSearchException ase = (AppSearchException) cause;
+            mStatusCode = ase.getResultCode();
+            mErrorMessage = ase.getMessage();
+        } else if (cause instanceof CancellationException) {
             mStatusCode = AppSearchResult.RESULT_ABORTED;
         }
         mConsecutiveFailureCount++;
@@ -125,7 +163,8 @@ public final class AppSearchUserInstanceRecord {
      *
      * <p>This should be called when the user instance is successfully created.
      */
-    public void resetFailureCount() {
+    @VisibleForTesting
+    synchronized void resetFailureCount() {
         mConsecutiveFailureCount = 0;
     }
 
@@ -135,7 +174,8 @@ public final class AppSearchUserInstanceRecord {
      * <p>The rule is: currentTime > lastAttemptTimestamp + (2^failure_count - 1) ms. Cooldown
      * starts at 1ms for failure_count=1.
      */
-    public boolean shouldRetry(long currentTimeMillis, @NonNull ServiceAppSearchConfig config) {
+    public synchronized boolean shouldRetry(
+            long currentTimeMillis, @NonNull ServiceAppSearchConfig config) {
         if (!mIsFailedAndProcessed || mConsecutiveFailureCount == 0) {
             return true;
         }
