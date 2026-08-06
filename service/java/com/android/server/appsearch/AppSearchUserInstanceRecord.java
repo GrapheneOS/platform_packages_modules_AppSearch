@@ -39,8 +39,16 @@ import java.util.concurrent.ExecutionException;
 public final class AppSearchUserInstanceRecord {
     private static final String TAG = "AppSearchUserInstanceRe";
 
+    public enum InstanceState {
+        CREATING,
+        CREATED,
+        FAILED,
+        CLOSED
+    }
+
     @NonNull private CompletableFuture<AppSearchUserInstance> mOriginalFuture;
     @NonNull private CompletableFuture<AppSearchUserInstance> mChainedFuture;
+    private InstanceState mState;
     @AppSearchResult.ResultCode private int mStatusCode;
     @Nullable private String mErrorMessage;
     private int mConsecutiveFailureCount;
@@ -52,6 +60,7 @@ public final class AppSearchUserInstanceRecord {
             @NonNull CompletableFuture<AppSearchUserInstance> originalFuture) {
         mOriginalFuture = Objects.requireNonNull(originalFuture);
         mStatusCode = AppSearchResult.RESULT_OK;
+        mState = InstanceState.CREATING;
         setupCallbackLocked();
     }
 
@@ -64,6 +73,19 @@ public final class AppSearchUserInstanceRecord {
     @NonNull
     public synchronized CompletableFuture<AppSearchUserInstance> getOriginalFuture() {
         return mOriginalFuture;
+    }
+
+    @NonNull
+    public InstanceState getState() {
+        return mState;
+    }
+
+    private void setCreated() {
+        mState = InstanceState.CREATED;
+    }
+
+    void close() {
+        mState = InstanceState.CLOSED;
     }
 
     @AppSearchResult.ResultCode
@@ -102,6 +124,7 @@ public final class AppSearchUserInstanceRecord {
         mStatusCode = AppSearchResult.RESULT_OK;
         mErrorMessage = null;
         mIsFailedAndProcessed = false;
+        mState = InstanceState.CREATING;
         setupCallbackLocked();
     }
 
@@ -122,6 +145,7 @@ public final class AppSearchUserInstanceRecord {
                                 if (throwable != null) {
                                     reportFailure(throwable);
                                 } else {
+                                    setCreated();
                                     resetFailureCount();
                                 }
                             }
@@ -135,8 +159,7 @@ public final class AppSearchUserInstanceRecord {
      * Failures are reported automatically via the internal callback when the background creation
      * future completes.
      */
-    @VisibleForTesting
-    synchronized void reportFailure(@NonNull Throwable t) {
+    private synchronized void reportFailure(@NonNull Throwable t) {
         if (mIsFailedAndProcessed) {
             return;
         }
@@ -156,6 +179,7 @@ public final class AppSearchUserInstanceRecord {
         mConsecutiveFailureCount++;
         mIsFailedAndProcessed = true;
         mLastAttemptTimestampMillis = SystemClock.elapsedRealtime();
+        mState = InstanceState.FAILED;
     }
 
     /**
@@ -163,8 +187,7 @@ public final class AppSearchUserInstanceRecord {
      *
      * <p>This should be called when the user instance is successfully created.
      */
-    @VisibleForTesting
-    synchronized void resetFailureCount() {
+    private synchronized void resetFailureCount() {
         mConsecutiveFailureCount = 0;
     }
 
