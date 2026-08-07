@@ -59,7 +59,7 @@ public class AppSearchUserInstanceRecordTest {
     public void testShouldRetry_backoffNotExpired_returnsFalse() {
         CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
         AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
-        record.reportFailure(new Exception("error"));
+        future.completeExceptionally(new Exception("error"));
         long failureTime = record.getLastAttemptTimestampMillis();
         // 1 failure -> backoff is 2^1 - 1 = 1ms. So at failureTime, backoff is not expired.
         assertThat(record.shouldRetry(failureTime, mMockConfig)).isFalse();
@@ -69,7 +69,7 @@ public class AppSearchUserInstanceRecordTest {
     public void testShouldRetry_atBoundary_returnsFalse() {
         CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
         AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
-        record.reportFailure(new Exception("error"));
+        future.completeExceptionally(new Exception("error"));
         long failureTime = record.getLastAttemptTimestampMillis();
 
         // 1 failure -> backoff is 1ms. At boundary (failureTime + 1), it should still return false.
@@ -80,7 +80,7 @@ public class AppSearchUserInstanceRecordTest {
     public void testShouldRetry_backoffExpired_returnsTrue() {
         CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
         AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
-        record.reportFailure(new Exception("error"));
+        future.completeExceptionally(new Exception("error"));
         long failureTime = record.getLastAttemptTimestampMillis();
         // 1 failure -> backoff is 2^1 - 1 = 1ms. So failureTime + 2 is after the backoff expires.
         assertThat(record.shouldRetry(failureTime + 2, mMockConfig)).isTrue();
@@ -89,12 +89,13 @@ public class AppSearchUserInstanceRecordTest {
     @Test
     public void testShouldRetry_exponentialBackoff() {
         CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
+        AppSearchUserInstanceRecord record2 = new AppSearchUserInstanceRecord(future);
 
         // 2 failures -> backoff is 2^2 - 1 = 3ms
-        AppSearchUserInstanceRecord record2 = new AppSearchUserInstanceRecord(future);
-        record2.reportFailure(new Exception("error"));
-        record2.update(new CompletableFuture<>());
-        record2.reportFailure(new Exception("error"));
+        future.completeExceptionally(new Exception("error"));
+        CompletableFuture<AppSearchUserInstance> future2 = new CompletableFuture<>();
+        record2.update(future2);
+        future2.completeExceptionally(new Exception("error"));
 
         long failureTime2 = record2.getLastAttemptTimestampMillis();
         assertThat(record2.shouldRetry(failureTime2 + 2, mMockConfig)).isFalse();
@@ -103,12 +104,15 @@ public class AppSearchUserInstanceRecordTest {
         assertThat(record2.shouldRetry(failureTime2 + 4, mMockConfig)).isTrue();
 
         // 3 failures -> backoff is 2^3 - 1 = 7ms
-        AppSearchUserInstanceRecord record3 = new AppSearchUserInstanceRecord(future);
-        record3.reportFailure(new Exception("error"));
-        record3.update(new CompletableFuture<>());
-        record3.reportFailure(new Exception("error"));
-        record3.update(new CompletableFuture<>());
-        record3.reportFailure(new Exception("error"));
+        CompletableFuture<AppSearchUserInstance> future3 = new CompletableFuture<>();
+        AppSearchUserInstanceRecord record3 = new AppSearchUserInstanceRecord(future3);
+        future3.completeExceptionally(new Exception("error"));
+        CompletableFuture<AppSearchUserInstance> future4 = new CompletableFuture<>();
+        record3.update(future4);
+        future4.completeExceptionally(new Exception("error"));
+        CompletableFuture<AppSearchUserInstance> future5 = new CompletableFuture<>();
+        record3.update(future5);
+        future5.completeExceptionally(new Exception("error"));
 
         long failureTime3 = record3.getLastAttemptTimestampMillis();
         assertThat(record3.shouldRetry(failureTime3 + 6, mMockConfig)).isFalse();
@@ -121,10 +125,14 @@ public class AppSearchUserInstanceRecordTest {
     public void testShouldRetry_capsAt24Hours() {
         CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
         AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
+        CompletableFuture<AppSearchUserInstance> currentFuture = future;
         // 30 failures -> backoff would be 2^30 - 1 = ~298 hours, which should cap at 24 hours.
         for (int i = 0; i < 30; i++) {
-            record.update(new CompletableFuture<>());
-            record.reportFailure(new Exception("error"));
+            if (i > 0) {
+                currentFuture = new CompletableFuture<>();
+                record.update(currentFuture);
+            }
+            currentFuture.completeExceptionally(new Exception("error"));
         }
 
         long failureTime = record.getLastAttemptTimestampMillis();
@@ -138,7 +146,7 @@ public class AppSearchUserInstanceRecordTest {
         CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
         AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
 
-        record.reportFailure(new Exception("test failure"));
+        future.completeExceptionally(new Exception("test failure"));
 
         assertThat(record.getConsecutiveFailureCount()).isEqualTo(1);
         assertThat(record.getStatusCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
@@ -151,8 +159,8 @@ public class AppSearchUserInstanceRecordTest {
         CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
         AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
 
-        record.reportFailure(new Exception("test failure 1"));
-        record.reportFailure(new Exception("test failure 2"));
+        future.completeExceptionally(new Exception("test failure 1"));
+        future.completeExceptionally(new Exception("test failure 2"));
 
         assertThat(record.getConsecutiveFailureCount()).isEqualTo(1);
         assertThat(record.getErrorMessage()).isEqualTo("test failure 1");
@@ -161,15 +169,22 @@ public class AppSearchUserInstanceRecordTest {
     @Test
     public void testUpdate_resetsState() {
         CompletableFuture<AppSearchUserInstance> future1 = new CompletableFuture<>();
-        CompletableFuture<AppSearchUserInstance> future2 = new CompletableFuture<>();
         AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future1);
+        CompletableFuture<AppSearchUserInstance> currentFuture = future1;
         for (int i = 0; i < 5; i++) {
-            record.reportFailure(new Exception("error"));
-            if (i < 4) {
-                record.update(new CompletableFuture<>());
+            if (i > 0) {
+                currentFuture = new CompletableFuture<>();
+                record.update(currentFuture);
             }
+            currentFuture.completeExceptionally(new Exception("error"));
         }
 
+        assertThat(record.getConsecutiveFailureCount()).isEqualTo(5);
+        assertThat(record.getStatusCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+        assertThat(record.getErrorMessage()).isEqualTo("error");
+        assertThat(record.isFailedAndProcessed()).isTrue();
+
+        CompletableFuture<AppSearchUserInstance> future2 = new CompletableFuture<>();
         record.update(future2);
 
         assertThat(record.getOriginalFuture()).isSameInstanceAs(future2);
@@ -180,20 +195,75 @@ public class AppSearchUserInstanceRecordTest {
     }
 
     @Test
-    public void testResetFailureCount_resetsToZero() {
+    public void testResetFailureCount_resetsToZero() throws Exception {
         CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
         AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
+        CompletableFuture<AppSearchUserInstance> currentFuture = future;
         for (int i = 0; i < 5; i++) {
-            record.reportFailure(new Exception("error"));
-            if (i < 4) {
-                record.update(new CompletableFuture<>());
+            if (i > 0) {
+                currentFuture = new CompletableFuture<>();
+                record.update(currentFuture);
             }
+            currentFuture.completeExceptionally(new Exception("error"));
         }
 
         assertThat(record.getConsecutiveFailureCount()).isEqualTo(5);
 
-        record.resetFailureCount();
+        // Update and complete successfully to reset failure count
+        CompletableFuture<AppSearchUserInstance> successFuture = new CompletableFuture<>();
+        record.update(successFuture);
+        successFuture.complete(mock(AppSearchUserInstance.class));
 
         assertThat(record.getConsecutiveFailureCount()).isEqualTo(0);
+    }
+
+    @Test
+    public void testInitialState_isCreating() {
+        CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
+        AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
+
+        assertThat(record.getState()).isEqualTo(AppSearchUserInstanceRecord.InstanceState.CREATING);
+    }
+
+    @Test
+    public void testSetCreated_transitionsToCreated() throws Exception {
+        CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
+        AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
+
+        future.complete(mock(AppSearchUserInstance.class));
+
+        assertThat(record.getState()).isEqualTo(AppSearchUserInstanceRecord.InstanceState.CREATED);
+    }
+
+    @Test
+    public void testClose_transitionsToClosed() {
+        CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
+        AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
+
+        record.close();
+
+        assertThat(record.getState()).isEqualTo(AppSearchUserInstanceRecord.InstanceState.CLOSED);
+    }
+
+    @Test
+    public void testUpdate_transitionsToCreating() {
+        CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
+        AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
+
+        record.close();
+        assertThat(record.getState()).isEqualTo(AppSearchUserInstanceRecord.InstanceState.CLOSED);
+
+        record.update(new CompletableFuture<>());
+        assertThat(record.getState()).isEqualTo(AppSearchUserInstanceRecord.InstanceState.CREATING);
+    }
+
+    @Test
+    public void testReportFailure_transitionsToFailed() {
+        CompletableFuture<AppSearchUserInstance> future = new CompletableFuture<>();
+        AppSearchUserInstanceRecord record = new AppSearchUserInstanceRecord(future);
+
+        future.completeExceptionally(new Exception("test failure"));
+
+        assertThat(record.getState()).isEqualTo(AppSearchUserInstanceRecord.InstanceState.FAILED);
     }
 }
