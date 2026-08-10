@@ -28,7 +28,11 @@ filegroup {
         ":framework-appsearch-external-sources",
         ":framework-appsearch-internal-sources",
     ],
-    visibility: ["//packages/modules/AppSearch:__subpackages__"],
+    visibility: [
+        // To help detect AIDL stub calls -> API impls call in xTS tests.
+        "//cts/tools/shell-api-extractor",
+        "//packages/modules/AppSearch:__subpackages__",
+    ],
 }
 
 filegroup {
