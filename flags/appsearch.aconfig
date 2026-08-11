@@ -630,6 +630,15 @@ flag {
     bug: "420892441"
 }
 
+flag {
+    name: "enable_apps_indexer_locale_change_full_update_2"
+    namespace: "appsearch"
+    description: "2nd attempt to trigger a full update when the locale changes"
+    bug: "437400460"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
 
 flag {
     name: "enable_throttling_check_optimize_info"

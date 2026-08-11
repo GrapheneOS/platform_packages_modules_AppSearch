@@ -136,6 +136,25 @@ public final class AppsIndexerUserInstanceManager {
     }
 
     /**
+     * Triggers an AppsIndexer update for all active users.
+     *
+     * @param firstRun boolean indicating if this is a first run and that settings should be checked
+     *     for the last update timestamp.
+     * @param isForceUpdateTriggered indicates if a force update is triggered.
+     */
+    public void handleUpdateForAllUsers(boolean firstRun, boolean isForceUpdateTriggered) {
+        Log.i(TAG, "handleUpdateForAllUsers: firstRun: "
+                        + firstRun
+                        + ", isForceUpdateTriggered: "
+                        + isForceUpdateTriggered);
+        synchronized (mInstancesLocked) {
+            for (AppsIndexerUserInstance instance : mInstancesLocked.values()) {
+                instance.updateAsync(firstRun, isForceUpdateTriggered);
+            }
+        }
+    }
+
+    /**
      * Gets an instance of {@link AppsIndexerUserInstance} for the given user, or returns null if
      * none exists.
      *
