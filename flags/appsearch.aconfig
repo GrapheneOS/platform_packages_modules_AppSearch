@@ -835,6 +835,9 @@ flag {
     namespace: "appsearch"
     description: "Sets system high priority on the apps indexer broadcast receiver."
     bug: "517841088"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
 }
 
 flag {
