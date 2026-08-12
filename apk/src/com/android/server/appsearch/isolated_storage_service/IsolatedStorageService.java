@@ -584,6 +584,13 @@ public class IsolatedStorageService extends Service {
         public boolean deleteVm() {
             try {
                 synchronized (mLock) {
+                    if (mVm != null && mVm.getStatus() == VirtualMachine.STATUS_RUNNING) {
+                        try {
+                            mVm.stop();
+                        } catch (VirtualMachineException e) {
+                            Log.w(TAG, "Failed to stop VM before deletion", e);
+                        }
+                    }
                     // setting this to null to prevent the deleted vm from being used
                     mVm = null;
                     return deleteCurrentVmIfExists();
