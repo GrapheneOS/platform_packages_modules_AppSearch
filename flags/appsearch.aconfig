@@ -880,3 +880,10 @@ flag {
     description: "Enables incompatibility check when promoting a regular property to an account property."
     bug: "506060010"
 }
+
+flag {
+    name: "enable_initialization_log"
+    namespace: "appsearch"
+    description: "Enables persistent initialization log for AppSearch."
+    bug: "448883117"
+}

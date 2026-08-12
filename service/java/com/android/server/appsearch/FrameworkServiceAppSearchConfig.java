@@ -155,6 +155,8 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
     public static final String KEY_EMBEDDING_INDEX_NUM_SHARDS = "embedding_index_num_shards";
     public static final String KEY_MAINTAIN_ANN_INDEX_DELAY_MILLIS =
             "maintain_ann_index_delay_millis";
+    public static final String KEY_INITIALIZATION_LOG_RETENTION_PERIOD_MILLIS =
+            "initialization_log_retention_period_millis";
 
     /**
      * This config does not need to be cached in FrameworkServiceAppSearchConfig as it is only
@@ -805,6 +807,15 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
                 KEY_ISOLATED_STORAGE_MEMORY_BYTES,
                 IsolatedStorageServiceManager.DEFAULT_MEMORY_BYTES);
     }
+
+    @Override
+    public long getInitializationLogRetentionPeriodMillis() {
+        return DeviceConfig.getLong(
+                DeviceConfig.NAMESPACE_APPSEARCH,
+                KEY_INITIALIZATION_LOG_RETENTION_PERIOD_MILLIS,
+                DEFAULT_INITIALIZATION_LOG_RETENTION_PERIOD_MILLIS);
+    }
+
 
     @Override
     public boolean getIsolatedStorageDisabled() {

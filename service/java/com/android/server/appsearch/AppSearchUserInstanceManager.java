@@ -100,6 +100,9 @@ public final class AppSearchUserInstanceManager {
     @GuardedBy("mStorageInfoLocked")
     private final Map<UserHandle, UserStorageInfo> mStorageInfoLocked = new ArrayMap<>();
 
+    @GuardedBy("mInitializationLogLocked")
+    private final Map<UserHandle, InitializationLog> mInitializationLogLocked = new ArrayMap<>();
+
     @GuardedBy("mPerUserMigrationFutureLocked")
     private final Map<UserHandle, ScheduledFuture<?>> mPerUserMigrationFutureLocked =
             new ArrayMap();
@@ -207,7 +210,16 @@ public final class AppSearchUserInstanceManager {
         synchronized (mStorageInfoLocked) {
             mStorageInfoLocked.remove(userHandle);
         }
+        if (Flags.enableInitializationLog()) {
+            synchronized (mInitializationLogLocked) {
+                InitializationLog log = mInitializationLogLocked.remove(userHandle);
+                if (log != null && removeUserData) {
+                    log.clear();
+                }
+            }
+        }
     }
+
 
     /**
      * Cancels {@link AppSearchUserInstance} creation for the given user.
@@ -388,6 +400,53 @@ public final class AppSearchUserInstanceManager {
     }
 
     /**
+     * Gets an {@link InitializationLog} for the given user.
+     *
+     * @param userContext Context for the user.
+     * @param userHandle The multi-user handle of the device user
+     * @param config The service configuration.
+     * @return An initialized {@link InitializationLog} for this user
+     */
+    @NonNull
+    public InitializationLog getOrCreateInitializationLogInstance(
+            @NonNull Context userContext,
+            @NonNull UserHandle userHandle,
+            @NonNull ServiceAppSearchConfig config) {
+        Objects.requireNonNull(userContext);
+        Objects.requireNonNull(userHandle);
+        Objects.requireNonNull(config);
+        synchronized (mInitializationLogLocked) {
+            InitializationLog initializationLog = mInitializationLogLocked.get(userHandle);
+            if (initializationLog == null) {
+                File appSearchDir =
+                        AppSearchEnvironmentFactory.getEnvironmentInstance()
+                                .getAppSearchDir(userContext, userHandle);
+                initializationLog = new InitializationLog(appSearchDir, config);
+                mInitializationLogLocked.put(userHandle, initializationLog);
+            }
+            return initializationLog;
+        }
+    }
+
+
+    /**
+     * Gets an {@link InitializationLog} for the given user, or {@code null} if not found.
+     *
+     * @param userContext Context for the user.
+     * @param userHandle The multi-user handle of the device user
+     * @return An initialized {@link InitializationLog} for this user, or {@code null} if not found.
+     */
+    @Nullable
+    public InitializationLog getInitializationLogInstanceOrNull(
+            @NonNull Context userContext, @NonNull UserHandle userHandle) {
+        Objects.requireNonNull(userContext);
+        Objects.requireNonNull(userHandle);
+        synchronized (mInitializationLogLocked) {
+            return mInitializationLogLocked.get(userHandle);
+        }
+    }
+
+    /**
      * Returns the list of all {@link UserHandle}s.
      *
      * <p>It can return an empty list if there is no {@link AppSearchUserInstance} created yet.
@@ -531,6 +590,7 @@ public final class AppSearchUserInstanceManager {
                         && isolatedStorageServiceManager.isAiSealEnabled()
                         && IsolatedStorageServiceManager.isAiSealAvailable(userContext));
         AppSearchImpl appSearchImpl = null;
+        String errorMessage = null;
         try {
             appSearchImpl =
                     AppSearchImpl.create(
@@ -602,6 +662,7 @@ public final class AppSearchUserInstanceManager {
             }
             return userInstance;
         } catch (AppSearchException e) {
+            errorMessage = e.getMessage();
             AppSearchResult<Void> failedResult = throwableToFailedResult(e);
             statusCode = failedResult.getResultCode();
             LogUtil.criticalError(TAG, "Failed to create AppSearch instance", e);
@@ -612,6 +673,7 @@ public final class AppSearchUserInstanceManager {
             }
             throw e;
         } catch (Exception e) {
+            errorMessage = e.getMessage();
             LogUtil.criticalError(TAG, "Failed to create AppSearch instance", e);
             AppSearchResult<Void> failedResult = throwableToFailedResult(e);
             statusCode = failedResult.getResultCode();
@@ -626,7 +688,13 @@ public final class AppSearchUserInstanceManager {
                     .setTotalLatencyMillis(
                             (int) (SystemClock.elapsedRealtime() - totalLatencyStartMillis))
                     .setStatusCode(statusCode);
-            logger.logStats(initStatsBuilder.build());
+            InitializeStats initStats = initStatsBuilder.build();
+            logger.logStats(initStats);
+            if (Flags.enableInitializationLog()) {
+                InitializationLog initializationLog =
+                        getOrCreateInitializationLogInstance(userContext, userHandle, config);
+                initializationLog.logInitialization(initStats, errorMessage);
+            }
         }
     }
 

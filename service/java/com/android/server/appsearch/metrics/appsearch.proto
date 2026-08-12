@@ -60,3 +60,85 @@ message AppSearchVmStartAttempts {
   }
   repeated Stats stats = 1;
 }
+
+/**
+ * Log of AppSearch initializations over time for a user, used to detect potential data loss.
+ *
+ * Next tag: 2
+ */
+message AppSearchInitializationLog {
+  /**
+   * Record of a single AppSearch initialization attempt.
+   *
+   * Next tag: 14
+   */
+  message Record {
+    /** Timestamp at which the initialization occurred in milliseconds since epoch. */
+    optional int64 timestamp_millis = 1;
+
+    /**
+     * The status of the initialization.
+     * Corresponds to AppSearchResult.ResultCode.
+     */
+    optional int32 status_code = 2;
+
+    /** Whether a reset occurred during initialization. */
+    optional bool has_reset = 3;
+
+    /**
+     * The document store data status.
+     * Corresponds to InitializeStats.DocumentStoreDataStatus.
+     */
+    optional int32 document_store_data_status = 4;
+
+    /**
+     * The recovery cause for the schema store.
+     * Corresponds to InitializeStats.RecoveryCause.
+     */
+    optional int32 schema_store_recovery_cause = 5;
+
+    /**
+     * The recovery cause for the document store.
+     * Corresponds to InitializeStats.RecoveryCause.
+     */
+    optional int32 document_store_recovery_cause = 6;
+
+    /**
+     * The restoration cause for the index.
+     * Corresponds to InitializeStats.RecoveryCause.
+     */
+    optional int32 index_restoration_cause = 7;
+
+    /** The total document count in the index. */
+    optional int32 total_document_count = 8;
+
+    /** If an exception occurred, the error message of the exception. */
+    optional string error_message = 9;
+
+    /**
+     * The restoration cause for the integer index.
+     * Corresponds to InitializeStats.RecoveryCause.
+     */
+    optional int32 integer_index_restoration_cause = 10;
+
+    /**
+     * The restoration cause for the embedding index.
+     * Corresponds to InitializeStats.RecoveryCause.
+     */
+    optional int32 embedding_index_restoration_cause = 11;
+
+    /**
+     * The restoration cause for the qualified id join index.
+     * Corresponds to InitializeStats.RecoveryCause.
+     */
+    optional int32 qualified_id_join_index_restoration_cause = 12;
+
+    /**
+     * The native failure stage.
+     * Corresponds to InitializeStatsProto.FailureStage.Code.
+     */
+    optional int32 native_failure_stage = 13;
+  }
+  repeated Record records = 1;
+}
+

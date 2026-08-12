@@ -133,6 +133,10 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     /** The default delay in seconds before triggering data migration. */
     int DEFAULT_ISOLATED_STORAGE_MIGRATION_DELAY_SECONDS = (int) TimeUnit.MINUTES.toSeconds(1);
 
+    /** The default time period to retain logs about the outcome of initialization. */
+    long DEFAULT_INITIALIZATION_LOG_RETENTION_PERIOD_MILLIS = TimeUnit.DAYS.toMillis(30);
+
+
     /** Returns cached value for minTimeIntervalBetweenSamplesMillis. */
     long getCachedMinTimeIntervalBetweenSamplesMillis();
 
@@ -442,6 +446,13 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
     @Override
     default long getExpiredDocumentPurgingThresholdMillis() {
         return DEFAULT_EXPIRED_DOCUMENT_PURGING_THRESHOLD_MILLIS;
+    }
+
+    /**
+     * Returns the retention period in milliseconds for the initialization log records.
+     */
+    default long getInitializationLogRetentionPeriodMillis() {
+        return DEFAULT_INITIALIZATION_LOG_RETENTION_PERIOD_MILLIS;
     }
 
     /**
