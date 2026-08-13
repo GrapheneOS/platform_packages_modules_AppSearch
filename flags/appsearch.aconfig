@@ -630,6 +630,15 @@ flag {
     bug: "420892441"
 }
 
+flag {
+    name: "enable_apps_indexer_locale_change_full_update_2"
+    namespace: "appsearch"
+    description: "2nd attempt to trigger a full update when the locale changes"
+    bug: "437400460"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}
 
 flag {
     name: "enable_throttling_check_optimize_info"
@@ -835,6 +844,9 @@ flag {
     namespace: "appsearch"
     description: "Sets system high priority on the apps indexer broadcast receiver."
     bug: "517841088"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
 }
 
 flag {
@@ -886,4 +898,11 @@ flag {
     namespace: "appsearch"
     description: "Enables persistent initialization log for AppSearch."
     bug: "448883117"
+}
+
+flag {
+    name: "enable_executor_await_termination_timeout_change"
+    namespace: "appsearch"
+    description: "Enables the change on executor await termination timeout."
+    bug: "544755916"
 }

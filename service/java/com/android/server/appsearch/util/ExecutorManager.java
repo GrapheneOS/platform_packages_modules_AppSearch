@@ -62,7 +62,11 @@ import java.util.function.Supplier;
  */
 @Hide
 public class ExecutorManager {
-    private static final long AWAIT_DURATION_MS = 30 * 1000;
+    private static final long AWAIT_DURATION_MS = 30 * 1000; // TODO(b/439850795): deprecate
+    // The timeout for ANR detection is 19-20 seconds, according to the past ANR incidents caused by
+    // awaitTermination blocking. Therefore, choose 15s as the await timeout to unblock earlier than
+    // the ANR timeout to prevent similar bugs.
+    private static final long NEW_AWAIT_DURATION_MS = TimeUnit.SECONDS.toMillis(15);
 
     /**
      * Creates a new {@link ExecutorService} with default settings for use in AppSearch.
@@ -263,6 +267,9 @@ public class ExecutorManager {
         // them.
         long awaitStartTimeMs = SystemClock.elapsedRealtime();
         long awaitDurationMs = AWAIT_DURATION_MS;
+        if (Flags.enableExecutorAwaitTerminationTimeoutChange()) {
+            awaitDurationMs = NEW_AWAIT_DURATION_MS;
+        }
         if (executor != null) {
             executor.awaitTermination(awaitDurationMs, TimeUnit.MILLISECONDS);
         }

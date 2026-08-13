@@ -68,6 +68,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.android.appsearch.flags.Flags;
 import com.android.modules.utils.testing.TestableDeviceConfig;
+import com.android.server.LocalManagerRegistry;
 import com.android.server.SystemService;
 import com.android.server.appsearch.appsindexer.appsearchtypes.MobileApplication;
 
@@ -99,6 +100,8 @@ public class AppsIndexerManagerServiceTest extends AppsIndexerTestBase {
     private final ExecutorService mSingleThreadedExecutor = Executors.newSingleThreadExecutor();
     private AppsIndexerManagerService mAppsIndexerManagerService;
     private UiAutomation mUiAutomation;
+    private final List<IntentFilter> mCapturedFilters = new ArrayList<>();
+    private final List<BroadcastReceiver> mCapturedReceivers = new ArrayList<>();
     private BroadcastReceiver mCapturedReceiver;
     // Saving to class so we can unregister the callback
     private final PackageManager mPackageManager = Mockito.mock(PackageManager.class);
@@ -129,6 +132,10 @@ public class AppsIndexerManagerServiceTest extends AppsIndexerTestBase {
                             @NonNull IntentFilter filter,
                             @Nullable String broadcastPermission,
                             @Nullable Handler scheduler) {
+                        if (receiver != null) {
+                            mCapturedReceivers.add(receiver);
+                        }
+                        mCapturedFilters.add(filter);
                         mCapturedReceiver = receiver;
                         return super.registerReceiverForAllUsers(
                                 receiver,
@@ -445,6 +452,7 @@ public class AppsIndexerManagerServiceTest extends AppsIndexerTestBase {
     }
 
     @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APPS_INDEXER_LOCALE_CHANGE_FULL_UPDATE_2)
     public void testLocaleChange() throws Exception {
         // Populate fake PackageManager with 1 fake package
         List<PackageInfo> fakePackages = ImmutableList.of(createFakePackageInfo(0));
@@ -499,8 +507,6 @@ public class AppsIndexerManagerServiceTest extends AppsIndexerTestBase {
 
         // Create a fake locale changed intent
         Intent fakeIntent = new Intent(Intent.ACTION_LOCALE_CHANGED);
-        fakeIntent.setData(Uri.parse("package:" + mContext.getPackageName()));
-        fakeIntent.putExtra(Intent.EXTRA_UID, targetUser.getUserHandle().getUid(20));
 
         // Mock a new label
         String newLabel = "New French Label";
@@ -511,7 +517,141 @@ public class AppsIndexerManagerServiceTest extends AppsIndexerTestBase {
         mLocale = new Locale("fr", "FR");
 
         CountDownLatch latch = setupLatch(1, /* listenForSchemaChanges= */ false);
-        mCapturedReceiver.onReceive(mContext, fakeIntent);
+        BroadcastReceiver localeReceiver = null;
+        for (int i = 0; i < mCapturedFilters.size(); i++) {
+            if (mCapturedFilters.get(i).hasAction(Intent.ACTION_LOCALE_CHANGED)) {
+                localeReceiver = mCapturedReceivers.get(i);
+                break;
+            }
+        }
+        if (localeReceiver == null) {
+            localeReceiver = mCapturedReceiver;
+        }
+        localeReceiver.onReceive(mContext, fakeIntent);
+        assertTrue(latch.await(10000L, TimeUnit.MILLISECONDS));
+
+        // Verify the label has been updated in AppSearch
+        results =
+                db.search(
+                        "",
+                        new SearchSpec.Builder()
+                                .addFilterNamespaces(MobileApplication.APPS_NAMESPACE)
+                                .addFilterPackageNames(mContext.getPackageName())
+                                .build());
+        page = results.getNextPageAsync().get();
+        assertThat(page).hasSize(1);
+
+        assertThat(
+                        page.get(0)
+                                .getGenericDocument()
+                                .getPropertyString(MobileApplication.APP_PROPERTY_ALTERNATE_NAMES))
+                .isEqualTo(newLabel);
+        mAppsIndexerManagerService.onUserStopping(targetUser);
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APPS_INDEXER_LOCALE_CHANGE_FULL_UPDATE_2)
+    public void testRegisterReceivers_localeFilterRegistered() {
+        IntentFilter localeFilter = null;
+        for (IntentFilter filter : mCapturedFilters) {
+            if (filter.hasAction(Intent.ACTION_LOCALE_CHANGED)) {
+                localeFilter = filter;
+                break;
+            }
+        }
+        assertThat(localeFilter).isNotNull();
+        // ACTION_LOCALE_CHANGED must not have data scheme "package", which caused the original bug
+        assertThat(localeFilter.countDataSchemes()).isEqualTo(0);
+        assertThat(localeFilter.hasDataScheme("package")).isFalse();
+        if (Flags.enableAppsIndexerReceiverHighPriority()) {
+            assertThat(localeFilter.getPriority()).isEqualTo(IntentFilter.SYSTEM_HIGH_PRIORITY);
+        }
+    }
+
+    @Test
+    public void testRegisterReceivers_packageFilterRegistered() {
+        IntentFilter packageFilter = null;
+        for (IntentFilter filter : mCapturedFilters) {
+            if (filter.hasAction(Intent.ACTION_PACKAGE_ADDED)) {
+                packageFilter = filter;
+                break;
+            }
+        }
+        assertThat(packageFilter).isNotNull();
+        assertThat(packageFilter.hasAction(Intent.ACTION_PACKAGE_CHANGED)).isTrue();
+        assertThat(packageFilter.hasAction(Intent.ACTION_PACKAGE_REPLACED)).isTrue();
+        assertThat(packageFilter.hasAction(Intent.ACTION_PACKAGE_FULLY_REMOVED)).isTrue();
+        assertThat(packageFilter.hasDataScheme("package")).isTrue();
+        if (Flags.enableAppsIndexerReceiverHighPriority()) {
+            assertThat(packageFilter.getPriority()).isEqualTo(IntentFilter.SYSTEM_HIGH_PRIORITY);
+        }
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APPS_INDEXER_LOCALE_CHANGE_FULL_UPDATE_2)
+    public void testDoUpdateForAllUsers() throws Exception {
+        // Populate fake PackageManager with 1 fake package
+        List<PackageInfo> fakePackages = ImmutableList.of(createFakePackageInfo(0));
+        List<ResolveInfo> fakeActivities = ImmutableList.of(createFakeLaunchResolveInfo(0));
+
+        // Set locale
+        mLocale = new Locale("en", "US");
+
+        setupMockPackageManager(
+                mPackageManager,
+                fakePackages,
+                fakeActivities,
+                /* appFunctionServices= */ ImmutableList.of());
+
+        // Mock the initial application label
+        String originalLabel = "Original English Label";
+        when(mPackageManager.getApplicationLabel(any())).thenReturn(originalLabel);
+
+        UserInfo userInfo =
+                new UserInfo(
+                        mContext.getUser().getIdentifier(), /* name= */ "default", /* flags= */ 0);
+        SystemService.TargetUser targetUser = new SystemService.TargetUser(userInfo);
+        GlobalSearchSessionShim db =
+                GlobalSearchSessionShimImpl.createGlobalSearchSessionAsync(mContext).get();
+        mUiAutomation.adoptShellPermissionIdentity(RECEIVE_BOOT_COMPLETED);
+        try {
+            CountDownLatch bootstrapLatch = setupLatch(1, /* listenForSchemaChanges= */ false);
+            mAppsIndexerManagerService.onUserUnlocking(targetUser);
+            assertTrue(bootstrapLatch.await(10000L, TimeUnit.MILLISECONDS));
+        } finally {
+            mUiAutomation.dropShellPermissionIdentity();
+        }
+
+        // Verify the initial label in AppSearch
+        SearchResultsShim results =
+                db.search(
+                        "",
+                        new SearchSpec.Builder()
+                                .addFilterNamespaces(MobileApplication.APPS_NAMESPACE)
+                                .addFilterPackageNames(mContext.getPackageName())
+                                .build());
+        List<SearchResult> page = results.getNextPageAsync().get();
+        assertThat(page).hasSize(1);
+
+        assertThat(
+                        page.get(0)
+                                .getGenericDocument()
+                                .getPropertyString(MobileApplication.APP_PROPERTY_ALTERNATE_NAMES))
+                .isEqualTo(originalLabel);
+
+        // Mock a new label and locale
+        String newLabel = "New French Label";
+        when(mPackageManager.getApplicationLabel(any())).thenReturn(newLabel);
+        mLocale = new Locale("fr", "FR");
+
+        CountDownLatch latch = setupLatch(1, /* listenForSchemaChanges= */ false);
+        AppsIndexerManagerService.LocalService localService =
+                LocalManagerRegistry.getManager(AppsIndexerManagerService.LocalService.class);
+        if (localService != null) {
+            localService.doUpdateForAllUsers();
+        } else {
+            mAppsIndexerManagerService.new LocalService().doUpdateForAllUsers();
+        }
         assertTrue(latch.await(10000L, TimeUnit.MILLISECONDS));
 
         // Verify the label has been updated in AppSearch

@@ -144,4 +144,7 @@ public interface VmBackend {
      * @throws RemoteException if a binder error occurs.
      */
     void onUserUnlocking(@NonNull UserHandle userHandle) throws RemoteException;
+
+    /** Cleans up any connection resources associated with this VM backend. */
+    void cleanUpConnections();
 }
