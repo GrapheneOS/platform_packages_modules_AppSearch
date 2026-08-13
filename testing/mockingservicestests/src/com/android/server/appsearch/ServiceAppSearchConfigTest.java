@@ -64,7 +64,6 @@ import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_U
 import static com.android.server.appsearch.FrameworkServiceAppSearchConfig.KEY_USER_INSTANCE_CREATION_MAX_BACKOFF_MILLIS;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_BYTES_OPTIMIZE_THRESHOLD;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_COMPRESSION_THRESHOLD_BYTES;
-import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_DISABLED_API_CALL_STATS_LIMIT;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_DOC_COUNT_OPTIMIZE_THRESHOLD;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_EMBEDDING_INDEX_NUM_SHARDS;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_ENABLED_API_CALL_STATS_LIMIT;
@@ -80,6 +79,7 @@ import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LIMIT_
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LIMIT_CONFIG_PER_PACKAGE_DOCUMENT_COUNT_LIMIT;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_LITE_INDEX_SORT_SIZE;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_MAX_OPEN_BLOB_COUNT;
+import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_HOST;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_MIN_TIME_INTERVAL_BETWEEN_SAMPLES_MILLIS;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_MIN_TIME_OPTIMIZE_THRESHOLD_MILLIS;
 import static com.android.server.appsearch.ServiceAppSearchConfig.DEFAULT_PERSIST_DELAY;
@@ -176,9 +176,22 @@ public class ServiceAppSearchConfigTest {
                 .isEqualTo(IcingOptionsConfig.DEFAULT_MAX_PAGE_BYTES_LIMIT);
     }
 
-    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_MAX_PAGE_BYTES_LIMIT_IN_HOST)
+    @RequiresFlagsEnabled({
+        Flags.FLAG_ENABLE_MAX_PAGE_BYTES_LIMIT_IN_HOST,
+        Flags.FLAG_ENABLE_HOST_SPECIFIC_PAGE_BYTES_LIMIT
+    })
     @Test
-    public void testGetMaxPageBytesLimit_limitInHostEnabled() {
+    public void testGetMaxPageBytesLimit_limitInHostEnabled_hostSpecificEnabled() {
+        ServiceAppSearchConfig appSearchConfig =
+                FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);
+        assertThat(appSearchConfig.getMaxPageBytesLimit())
+                .isEqualTo(DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_HOST);
+    }
+
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_MAX_PAGE_BYTES_LIMIT_IN_HOST)
+    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_HOST_SPECIFIC_PAGE_BYTES_LIMIT)
+    @Test
+    public void testGetMaxPageBytesLimit_limitInHostEnabled_hostSpecificDisabled() {
         ServiceAppSearchConfig appSearchConfig =
                 FrameworkServiceAppSearchConfig.create(DIRECT_EXECUTOR, context);
         assertThat(appSearchConfig.getMaxPageBytesLimit())
@@ -246,9 +259,12 @@ public class ServiceAppSearchConfigTest {
                 IcingOptionsConfig.DEFAULT_USE_PERSISTENT_HASH_MAP);
         // TODO: b/389105038 - remove this temporary workaround for binder transaction limit.
         if (Flags.enableMaxPageBytesLimitInHost()) {
-            assertThat(appSearchConfig.getMaxPageBytesLimit())
-                    .isEqualTo(IsolatedStorageServiceManager
-                                    .DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_ISOLATED_STORAGE);
+            int expectedLimit =
+                    Flags.enableHostSpecificPageBytesLimit()
+                            ? DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_HOST
+                            : IsolatedStorageServiceManager
+                                    .DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_ISOLATED_STORAGE;
+            assertThat(appSearchConfig.getMaxPageBytesLimit()).isEqualTo(expectedLimit);
         } else {
             assertThat(appSearchConfig.getMaxPageBytesLimit())
                     .isEqualTo(IcingOptionsConfig.DEFAULT_MAX_PAGE_BYTES_LIMIT);
