@@ -18,19 +18,19 @@ package com.android.server.appsearch.appsindexer;
 
 import static android.app.appsearch.testutil.FrameworkFlagUtils.isFlagEnabled;
 
+import static com.google.common.truth.Truth.assertThat;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
-import static com.google.common.truth.Truth.assertThat;
 
 import android.Manifest;
 import android.annotation.CurrentTimeMillisLong;
 import android.annotation.NonNull;
 import android.annotation.SuppressLint;
-import android.app.appfunctions.AppFunctionService;
 import android.app.appsearch.AppSearchManager;
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.AppSearchSessionShim;
@@ -256,6 +256,31 @@ class TestUtils {
         SigningInfo signingInfo = Mockito.mock(SigningInfo.class);
         when(signingInfo.getSigningCertificateHistory())
                 .thenReturn(new Signature[] {FAKE_SIGNATURE});
+        packageInfo.signingInfo = signingInfo;
+
+        ApplicationInfo appInfo = new ApplicationInfo();
+        appInfo.packageName = pkgName;
+        appInfo.className = pkgName + ".FakeActivity";
+        appInfo.name = "package" + variant;
+        appInfo.versionCode = 10;
+        packageInfo.applicationInfo = appInfo;
+
+        return packageInfo;
+    }
+
+    /** Creates a fake {@link PackageInfo} with multiple signing certificates. */
+    @NonNull
+    public static PackageInfo createFakePackageInfoWithMultipleCertificates(
+            int variant, Signature[] signatures) {
+        String pkgName = FAKE_PACKAGE_PREFIX + variant;
+        PackageInfo packageInfo = new PackageInfo();
+        packageInfo.packageName = pkgName;
+        packageInfo.versionName = "10.0.0";
+        packageInfo.lastUpdateTime = variant;
+        SigningInfo signingInfo = Mockito.mock(SigningInfo.class);
+        when(signingInfo.hasMultipleSigners()).thenReturn(signatures.length > 1);
+        when(signingInfo.getApkContentsSigners()).thenReturn(signatures);
+        when(signingInfo.getSigningCertificateHistory()).thenReturn(signatures);
         packageInfo.signingInfo = signingInfo;
 
         ApplicationInfo appInfo = new ApplicationInfo();
@@ -494,7 +519,9 @@ class TestUtils {
     @NonNull
     public static MobileApplication createFakeMobileApplication(int variant) {
         return new MobileApplication.Builder(
-                        FAKE_PACKAGE_PREFIX + variant, FAKE_SIGNATURE.toByteArray())
+                        FAKE_PACKAGE_PREFIX + variant,
+                        FAKE_SIGNATURE.toByteArray(),
+                        new byte[][] {FAKE_SIGNATURE.toByteArray()})
                 .setDisplayName("Fake Application Name")
                 .setIconUri("https://cs.android.com")
                 .setClassName(".class")

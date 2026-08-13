@@ -61,9 +61,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * A platform implementation of {@link VisibilityChecker}.
- */
+/** A platform implementation of {@link VisibilityChecker}. */
 @Hide
 public class VisibilityCheckerImpl implements VisibilityChecker {
     // Context of the user that the call is being made as.
@@ -74,8 +72,7 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
     private final AppFunctionCompat mAppFunctionCompat;
 
     @SuppressLint("NewApi")
-    private static final String DISCOVER_APP_FUNCTIONS_PERMISSION =
-            DISCOVER_APP_FUNCTIONS;
+    private static final String DISCOVER_APP_FUNCTIONS_PERMISSION = DISCOVER_APP_FUNCTIONS;
 
     @SuppressLint("NewApi")
     private static final String EXECUTE_APP_FUNCTIONS_SYSTEM_PERMISSION =
@@ -248,12 +245,24 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
             return false;
         }
 
-        // Ensure the sha 256 certificate matches the certificate of the actual publicly visible
-        // target package.
-        if (!PackageManagerUtil.hasSigningCertificate(
-                mUserContext,
-                targetPackage.getPackageName(),
-                targetPackage.getSha256Certificate())) {
+        // Ensure the sha 256 certificate(s) match the certificate(s) of the actual publicly
+        // visible target package.
+        boolean hasMatchingCert;
+        if (Flags.enableAppsIndexerMultiCert()
+                && !targetPackage.getMultiSignerSha256Certificates().isEmpty()) {
+            hasMatchingCert =
+                    PackageManagerUtil.hasSigningCertificates(
+                            mUserContext,
+                            targetPackage.getPackageName(),
+                            targetPackage.getMultiSignerSha256Certificates());
+        } else {
+            hasMatchingCert =
+                    PackageManagerUtil.hasSigningCertificate(
+                            mUserContext,
+                            targetPackage.getPackageName(),
+                            targetPackage.getSha256Certificate());
+        }
+        if (!hasMatchingCert) {
             return false;
         }
 
@@ -283,8 +292,9 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
      * matching certificate.
      *
      * <p>This supports packages that have certificate rotation. As long as the specified
-     * certificate was once used to sign the package, the package will still be granted access. This
-     * does not handle packages that have been signed by multiple certificates.
+     * certificate was once used to sign the package, the package will still be granted access. For
+     * packages signed by multiple active certificates (e.g. WebAPKs/PWAs), all active co-signing
+     * certificates must match under exact set equality.
      */
     private boolean isSchemaVisibleToPackages(
             @NonNull SchemaVisibilityConfig visibilityConfig, int callerUid) {
@@ -320,11 +330,23 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
                 continue;
             }
 
-            // Check that the package also has the matching certificate
-            if (PackageManagerUtil.hasSigningCertificate(
-                    mUserContext,
-                    visibleToPackage.getPackageName(),
-                    visibleToPackage.getSha256Certificate())) {
+            // Check that the package also has the matching certificate(s)
+            boolean hasMatchingCert;
+            if (Flags.enableAppsIndexerMultiCert()
+                    && !visibleToPackage.getMultiSignerSha256Certificates().isEmpty()) {
+                hasMatchingCert =
+                        PackageManagerUtil.hasSigningCertificates(
+                                mUserContext,
+                                visibleToPackage.getPackageName(),
+                                visibleToPackage.getMultiSignerSha256Certificates());
+            } else {
+                hasMatchingCert =
+                        PackageManagerUtil.hasSigningCertificate(
+                                mUserContext,
+                                visibleToPackage.getPackageName(),
+                                visibleToPackage.getSha256Certificate());
+            }
+            if (hasMatchingCert) {
                 // The caller has the right package name and right certificate!
                 return true;
             }
@@ -503,9 +525,7 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
                 /* message= */ "appsearch");
     }
 
-    /**
-     * Checks whether permission for data delivery with {@link PermissionManager} is granted.
-     */
+    /** Checks whether permission for data delivery with {@link PermissionManager} is granted. */
     @Hide
     @VisibleForTesting
     public boolean checkPermissionForDataDeliveryGranted(

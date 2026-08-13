@@ -941,3 +941,18 @@ flag {
     description: "Controls whether AppSearchManagerService is stopped after indexers during user stopping."
     bug: "420958612"
 }
+
+flag {
+    name: "enable_package_identifier_multi_cert"
+    is_exported: true
+    namespace: "appsearch"
+    description: "Enable multi-certificate support in PackageIdentifier for PWAs and key rotation."
+    bug: "514617291"
+}
+
+flag {
+    name: "enable_apps_indexer_multi_cert"
+    namespace: "appsearch"
+    description: "Enable multi-certificate apps indexing and visibility support for PWAs."
+    bug: "514617291"
+}
