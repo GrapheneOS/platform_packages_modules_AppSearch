@@ -899,3 +899,10 @@ flag {
     description: "Enables persistent initialization log for AppSearch."
     bug: "448883117"
 }
+
+flag {
+    name: "enable_executor_await_termination_timeout_change"
+    namespace: "appsearch"
+    description: "Enables the change on executor await termination timeout."
+    bug: "544755916"
+}
