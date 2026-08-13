@@ -135,7 +135,6 @@ public final class AppsIndexerManagerService extends SystemService {
         appChangedFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
         appChangedFilter.addAction(Intent.ACTION_PACKAGE_REPLACED);
         appChangedFilter.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
-        appChangedFilter.addAction(Intent.ACTION_LOCALE_CHANGED);
         appChangedFilter.addDataScheme("package");
         if (Flags.enableAppsIndexerReceiverHighPriority()) {
             appChangedFilter.setPriority(IntentFilter.SYSTEM_HIGH_PRIORITY);
@@ -146,6 +145,19 @@ public final class AppsIndexerManagerService extends SystemService {
                 appChangedFilter,
                 /* broadcastPermission= */ null,
                 /* scheduler= */ null);
+
+        if (Flags.enableAppsIndexerLocaleChangeFullUpdate2()) {
+            IntentFilter localeChangedFilter = new IntentFilter();
+            localeChangedFilter.addAction(Intent.ACTION_LOCALE_CHANGED);
+            if (Flags.enableAppsIndexerReceiverHighPriority()) {
+                localeChangedFilter.setPriority(IntentFilter.SYSTEM_HIGH_PRIORITY);
+            }
+            mContext.registerReceiverForAllUsers(
+                    new AppsProviderChangedReceiver(),
+                    localeChangedFilter,
+                    /* broadcastPermission= */ null,
+                    /* scheduler= */ null);
+        }
         if (LogUtil.DEBUG) {
             Log.v(TAG, "Registered receiver for package events");
         }
@@ -214,17 +226,37 @@ public final class AppsIndexerManagerService extends SystemService {
         /** Handles intents related to package changes. */
         @Override
         public void onReceive(@NonNull Context context, @NonNull Intent intent) {
-            int uid = intent.getIntExtra(Intent.EXTRA_UID, INVALID_UID);
-            if (uid == INVALID_UID) {
-                Log.w(TAG, "uid is missing in the intent: " + intent);
-                return;
-            }
-            UserHandle userHandle = UserHandle.getUserHandleForUid(uid);
             try {
                 Objects.requireNonNull(context);
                 Objects.requireNonNull(intent);
 
-                switch (intent.getAction()) {
+                String action = intent.getAction();
+                if (action == null) {
+                    Log.w(TAG, "intent action is null");
+                    return;
+                }
+
+                // Intent DOES NOT contain the uid of the package that changed.
+                switch (action) {
+                    case Intent.ACTION_LOCALE_CHANGED:
+                        if (Flags.enableAppsIndexerLocaleChangeFullUpdate2()) {
+                            // TODO(b/437400460): Remove if statement once flag is rolled out.
+                            if (LogUtil.DEBUG) {
+                                Log.d(TAG, "Handling ACTION_LOCALE_CHANGED");
+                            }
+                            mLocalService.doUpdateForAllUsers();
+                            return;
+                        }
+                }
+
+                // Intent contains the uid of the package that changed.
+                int uid = intent.getIntExtra(Intent.EXTRA_UID, INVALID_UID);
+                if (uid == INVALID_UID) {
+                    Log.w(TAG, "uid is missing in the intent: " + intent);
+                    return;
+                }
+                UserHandle userHandle = UserHandle.getUserHandleForUid(uid);
+                switch (action) {
                     case Intent.ACTION_PACKAGE_CHANGED:
                         if (!shouldRunIndexerOnPackageChange(intent, userHandle)) {
                             // If it was just a component change, do not run the indexer
@@ -234,7 +266,6 @@ public final class AppsIndexerManagerService extends SystemService {
                     case Intent.ACTION_PACKAGE_ADDED:
                     case Intent.ACTION_PACKAGE_REPLACED:
                     case Intent.ACTION_PACKAGE_FULLY_REMOVED:
-                    case Intent.ACTION_LOCALE_CHANGED:
                         // TODO(b/275592563): handle more efficiently based on package event type
                         // TODO(b/275592563): determine if batching is necessary in the case of
                         //  rapid updates
@@ -262,6 +293,13 @@ public final class AppsIndexerManagerService extends SystemService {
             AppsIndexerUserInstanceManager.getInstance()
                     .handleUpdateForUser(
                             userHandle, /* firstRun= */ false, /* isForceUpdateTriggered= */ false);
+        }
+
+        /** Runs an update for all active users. */
+        public void doUpdateForAllUsers() {
+            AppsIndexerUserInstanceManager.getInstance()
+                    .handleUpdateForAllUsers(
+                        /* firstRun= */ false, /* isForceUpdateTriggered= */ false);
         }
     }
 }
