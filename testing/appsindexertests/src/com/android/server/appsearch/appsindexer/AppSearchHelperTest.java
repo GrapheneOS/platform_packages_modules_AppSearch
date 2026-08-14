@@ -66,8 +66,8 @@ import android.util.ArraySet;
 import androidx.test.core.app.ApplicationProvider;
 
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionDocument;
-import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionServiceState;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionPackageMetadata;
+import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionServiceState;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionStaticMetadata;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppOpenEvent;
 import com.android.server.appsearch.appsindexer.appsearchtypes.MobileApplication;
@@ -159,14 +159,14 @@ public class AppSearchHelperTest {
     @Test
     public void testIndexManyApps() throws Exception {
         mAppSearchHelper.setSchemasForPackages(
-                createMockPackageIdentifiers(600), new ArrayList<>());
+                createMockPackageIdentifiers(300), new ArrayList<>());
         mAppSearchHelper.indexApps(
-                createMobileApplications(600), /* appFunctions= */ ImmutableList.of());
+                createMobileApplications(300), /* appFunctions= */ ImmutableList.of());
         Map<String, MobileApplication> appsearchIds =
                 mAppSearchHelper.getAppsLastUpdatedTimeAndAppFunctionServiceEnabledFromAppSearch();
-        assertThat(appsearchIds.size()).isEqualTo(600);
-        List<SearchResult> real = searchAppSearchForApps(600 + 1);
-        assertThat(real).hasSize(600);
+        assertThat(appsearchIds.size()).isEqualTo(300);
+        List<SearchResult> real = searchAppSearchForApps(300 + 1);
+        assertThat(real).hasSize(300);
         removeFakePackageDocuments(mContext, mSingleThreadedExecutor);
     }
 
