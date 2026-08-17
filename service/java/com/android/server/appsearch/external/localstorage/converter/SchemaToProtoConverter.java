@@ -49,7 +49,6 @@ public final class SchemaToProtoConverter {
      * SchemaTypeConfigProto}.
      */
     // TODO(b/284356266): Consider handling addition of schema name prefixes in this function.
-
     public static @NonNull SchemaTypeConfigProto toSchemaTypeConfigProto(
             @NonNull AppSearchSchema schema,
             @Nullable Set<String> accountPropertyPaths,
@@ -187,7 +186,6 @@ public final class SchemaToProtoConverter {
      * android.app.appsearch.AppSearchSchema}.
      */
     // TODO(b/284356266): Consider handling removal of schema name prefixes in this function.
-
     public static @NonNull AppSearchSchema toAppSearchSchema(
             @NonNull SchemaTypeConfigProtoOrBuilder proto) {
         Objects.requireNonNull(proto);

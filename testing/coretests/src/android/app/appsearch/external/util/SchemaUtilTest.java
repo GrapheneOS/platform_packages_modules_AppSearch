@@ -237,7 +237,7 @@ public class SchemaUtilTest {
                 .hasMessageThat()
                 .contains(
                         "The property path of: home_address.non_existent is not the required"
-                                + " property type: Address");
+                            + " property type: Address");
     }
 
     @Test
@@ -258,7 +258,7 @@ public class SchemaUtilTest {
                 .hasMessageThat()
                 .contains(
                         "The property path of: home_address is not the required property type:"
-                                + " LocationDetails");
+                            + " LocationDetails");
     }
 
     @Test
