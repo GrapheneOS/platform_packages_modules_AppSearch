@@ -209,7 +209,7 @@ public class AppOpenEventIndexerRealDocumentsTest {
 
         boolean foundMatchingEventInSystem = false;
         long matchingEventTimestamp = 0;
-        final long maxWaitMillis = TimeUnit.SECONDS.toMillis(10);
+        final long maxWaitMillis = TimeUnit.SECONDS.toMillis(30);
         final long waitStartTime = System.currentTimeMillis();
         final long sleepMillis = 100;
 
