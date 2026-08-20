@@ -939,5 +939,5 @@ flag {
     name: "enable_appsearch_manager_service_stop_after_indexers"
     namespace: "appsearch"
     description: "Controls whether AppSearchManagerService is stopped after indexers during user stopping."
-    bug: "420958612"
+    bug: "546720829"
 }
