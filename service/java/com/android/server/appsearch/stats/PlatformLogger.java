@@ -468,8 +468,8 @@ public class PlatformLogger implements InternalAppSearchLogger {
                     stats.getGetUserInstanceLatencyMillis(), // 28
                     stats.getLastCallTypeHoldExecutor(), // 29
                     stats.getPvmBinderLatencyMillis(), // 30
-                    stats.getRequestPayloadSize(), // 31
-                    stats.getResponsePayloadSize()); // 32
+                    stats.getAppSearchRequestBytes(), // 31
+                    stats.getAppSearchResponseBytes()); // 32
         } catch (NoSuchAlgorithmException | UnsupportedEncodingException e) {
             // TODO(b/184204720) report hashing error to statsd
             //  We need to set a special value(e.g. 0xFFFFFFFF) for the hashing of the database,

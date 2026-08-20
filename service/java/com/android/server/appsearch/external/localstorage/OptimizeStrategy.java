@@ -18,23 +18,27 @@ package com.android.server.appsearch.external.localstorage;
 
 import android.annotation.Hide;
 
+import com.android.server.appsearch.external.localstorage.stats.CallStats;
+import com.android.server.appsearch.external.localstorage.stats.OptimizeStats;
+
 import com.google.android.icing.proto.GetOptimizeInfoResultProto;
 
 import org.jspecify.annotations.NonNull;
 
 /**
  * An interface class for implementing a strategy to determine when to trigger {@link
- * AppSearchImpl#optimize()}.
+ * AppSearchImpl#optimize(OptimizeStats.Builder, CallStats.Builder)}.
  */
 @Hide
 public interface OptimizeStrategy {
 
     /**
-     * Determines whether {@link AppSearchImpl#optimize()} need to be triggered to release garbage
-     * resources in AppSearch base on the given information.
+     * Determines whether {@link AppSearchImpl#optimize(OptimizeStats.Builder, CallStats.Builder)}
+     * need to be triggered to release garbage resources in AppSearch base on the given information.
      *
      * @param optimizeInfo The proto object indicates the number of garbage resources in AppSearch.
-     * @return {@code true} if {@link AppSearchImpl#optimize()} need to be triggered.
+     * @return {@code true} if {@link AppSearchImpl#optimize(OptimizeStats.Builder,
+     *     CallStats.Builder)} need to be triggered.
      */
     boolean shouldOptimize(@NonNull GetOptimizeInfoResultProto optimizeInfo);
 }

@@ -455,6 +455,11 @@ public interface ServiceAppSearchConfig extends AppSearchConfig, AutoCloseable {
         return DEFAULT_INITIALIZATION_LOG_RETENTION_PERIOD_MILLIS;
     }
 
+    @Override
+    default boolean getAllowRepeatedFieldJoins() {
+        return true;
+    }
+
     /**
      * Closes this {@link AppSearchConfig}.
      *
