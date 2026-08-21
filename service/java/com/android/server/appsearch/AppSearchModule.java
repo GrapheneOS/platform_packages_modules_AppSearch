@@ -242,7 +242,9 @@ public class AppSearchModule {
 
         @Override
         public void onUserStopping(@NonNull TargetUser user) {
-            mAppSearchManagerService.onUserStopping(user);
+            if (!Flags.enableAppsearchManagerServiceStopAfterIndexers()) {
+                mAppSearchManagerService.onUserStopping(user);
+            }
             if (mContactsIndexerManagerService != null) {
                 mContactsIndexerManagerService.onUserStopping(user);
             }
@@ -251,6 +253,9 @@ public class AppSearchModule {
             }
             if (mAppOpenEventIndexerManagerService != null) {
                 mAppOpenEventIndexerManagerService.onUserStopping(user);
+            }
+            if (Flags.enableAppsearchManagerServiceStopAfterIndexers()) {
+                mAppSearchManagerService.onUserStopping(user);
             }
         }
     }
