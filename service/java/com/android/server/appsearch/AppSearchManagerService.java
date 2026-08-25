@@ -4246,6 +4246,22 @@ public class AppSearchManagerService extends SystemService {
                 if (Flags.enableAisealIsolatedStorage()) {
                     dumpMigrationStats(pw, appSearchDir, DataMigrationUtil.AISEAL_MIGRATION_FILE);
                 }
+
+                if (Flags.enableInitializationLog()) {
+                    InitializationLog initializationLog =
+                            mAppSearchUserInstanceManager.getOrCreateInitializationLogInstance(
+                                    mContext, currentUser, mAppSearchConfig);
+                    List<AppSearchMetricsProto.AppSearchInitializationLog.Record> records =
+                            initializationLog.getRecords();
+                    if (!records.isEmpty()) {
+                        pw.println("Initialization Log:");
+                        for (int i = 0; i < records.size(); i++) {
+                            pw.println(records.get(i));
+                        }
+                        pw.println();
+                    }
+                }
+
             } catch (Exception e) {
                 String errorMessage =
                         "Unable to dump the internal state for the user: " + currentUser;
