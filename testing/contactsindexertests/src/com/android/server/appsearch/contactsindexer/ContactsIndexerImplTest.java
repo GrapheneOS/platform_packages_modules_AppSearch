@@ -634,7 +634,7 @@ public class ContactsIndexerImplTest extends FakeContactsProviderTestBase {
                 .get();
 
         assertThat(mAppSearchHelper.mIndexedContacts).hasSize(1);
-        Person person = mAppSearchHelper.mIndexedContacts.getFirst();
+        Person person = mAppSearchHelper.mIndexedContacts.get(0);
         assertThat(person.getId()).isEqualTo(String.valueOf(contactId));
         assertThat(person.getName()).isEqualTo(name);
         assertThat(person.isImportant()).isTrue();
