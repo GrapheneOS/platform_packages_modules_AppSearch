@@ -18,6 +18,7 @@ package com.android.server.appsearch.sync;
 import android.annotation.NonNull;
 import android.annotation.WorkerThread;
 import android.app.appsearch.AppSearchManager;
+import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.GlobalSearchSession;
 import android.app.appsearch.SearchSpec;
 import android.app.appsearch.exceptions.AppSearchException;
@@ -33,6 +34,9 @@ public class SyncGlobalSearchSessionImpl extends SyncAppSearchBase
     @GuardedBy("mSessionLock")
     private volatile GlobalSearchSession mGlobalSession;
 
+    @GuardedBy("mSessionLock")
+    private boolean mIsClosed = false;
+
     private final AppSearchManager mAppSearchManager;
 
     public SyncGlobalSearchSessionImpl(
@@ -47,18 +51,36 @@ public class SyncGlobalSearchSessionImpl extends SyncAppSearchBase
      * @throws AppSearchException if unable to initialize the {@link GlobalSearchSession}.
      */
     @WorkerThread
-    private void ensureSessionInitializedLocked() throws AppSearchException {
+    private void ensureSessionInitialized() throws AppSearchException {
         synchronized (mSessionLock) {
+            if (mIsClosed) {
+                throw new AppSearchException(
+                        AppSearchResult.RESULT_INTERNAL_ERROR, "Session is closed.");
+            }
             if (mGlobalSession != null) {
                 return;
             }
-            // It is best to initialize search sessions in a different thread from the thread that
-            // calls onUserUnlock, which calls the constructor.
-            mGlobalSession =
-                    executeAppSearchResultOperation(
-                            resultHandler ->
-                                    mAppSearchManager.createGlobalSearchSession(
-                                            mExecutor, resultHandler));
+        }
+        // It is best to initialize search sessions in a different thread from the thread that
+        // calls onUserUnlock, which calls the constructor.
+        GlobalSearchSession session =
+                executeAppSearchResultOperation(
+                        resultHandler ->
+                                mAppSearchManager.createGlobalSearchSession(
+                                        mExecutor, resultHandler));
+
+        synchronized (mSessionLock) {
+            if (mIsClosed) {
+                session.close();
+                throw new AppSearchException(
+                        AppSearchResult.RESULT_INTERNAL_ERROR,
+                        "Session was closed during initialization.");
+            }
+            if (mGlobalSession == null) {
+                mGlobalSession = session;
+            } else {
+                session.close();
+            }
         }
     }
 
@@ -73,16 +95,24 @@ public class SyncGlobalSearchSessionImpl extends SyncAppSearchBase
             throws AppSearchException {
         Objects.requireNonNull(query);
         Objects.requireNonNull(searchSpec);
-        ensureSessionInitializedLocked();
-        return new SyncSearchResultsImpl(mGlobalSession.search(query, searchSpec), mExecutor);
+        ensureSessionInitialized();
+        synchronized (mSessionLock) {
+            if (mIsClosed || mGlobalSession == null) {
+                throw new AppSearchException(
+                        AppSearchResult.RESULT_INTERNAL_ERROR, "Session is closed.");
+            }
+            return new SyncSearchResultsImpl(mGlobalSession.search(query, searchSpec), mExecutor);
+        }
     }
 
     // Not an asynchronous call but it's necessary to be able to close the session
     @Override
     public void close() {
         synchronized (mSessionLock) {
+            mIsClosed = true;
             if (mGlobalSession != null) {
                 mGlobalSession.close();
+                mGlobalSession = null;
             }
         }
     }
