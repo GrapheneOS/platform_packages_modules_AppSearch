@@ -941,3 +941,13 @@ flag {
     description: "Controls whether AppSearchManagerService is stopped after indexers during user stopping."
     bug: "420958612"
 }
+
+flag {
+    name: "enable_restrict_enterprise_access_without_policy"
+    namespace: "appsearch"
+    description: "Restricts enterprise schema access without an enterprise policy permission to callers holding INTERACT_ACROSS_USERS_FULL."
+    bug: "546082466"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
+}

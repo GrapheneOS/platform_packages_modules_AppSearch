@@ -19,6 +19,7 @@ package com.android.server.appsearch.visibilitystore;
 import static android.Manifest.permission.DISCOVER_APP_FUNCTIONS;
 import static android.Manifest.permission.EXECUTE_APP_FUNCTIONS;
 import static android.Manifest.permission.EXECUTE_APP_FUNCTIONS_SYSTEM;
+import static android.Manifest.permission.INTERACT_ACROSS_USERS_FULL;
 import static android.Manifest.permission.PACKAGE_USAGE_STATS;
 import static android.Manifest.permission.READ_ASSISTANT_APP_SEARCH_DATA;
 import static android.Manifest.permission.READ_CALENDAR;
@@ -419,8 +420,18 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
                     }
                     break;
                 case SetSchemaRequest.ENTERPRISE_ACCESS:
-                    // This permission is not an actual permission; it marks the permission set as
-                    // enterprise and is checked at the top of this method so just skip it here
+                    // If a schema declares ENTERPRISE_ACCESS without an approved enterprise policy
+                    // (such as MANAGED_PROFILE_CONTACTS_ACCESS), require the caller to hold
+                    // INTERACT_ACROSS_USERS_FULL to prevent unauthorized cross-profile data access.
+                    if (Flags.enableRestrictEnterpriseAccessWithoutPolicy()
+                            && !hasApprovedEnterprisePolicy(allRequiredPermissions)) {
+                        if (!checkPermissionForDataDeliveryGranted(
+                                INTERACT_ACROSS_USERS_FULL,
+                                callerAttributionSource.getAttributionSource(),
+                                /* message= */ "appsearch")) {
+                            return false;
+                        }
+                    }
                     break;
                 case SetSchemaRequest.PRIVATE_COMPUTE_CORE_UID_ACCESS:
                     if (!isPrivateComputeCoreUid(callerAttributionSource.getUid())
@@ -436,6 +447,15 @@ public class VisibilityCheckerImpl implements VisibilityChecker {
         }
         // The calling package has all required permissions in this set, return true.
         return true;
+    }
+
+    /**
+     * Returns true if the given required permissions set contains an approved enterprise policy
+     * permission (such as managed profile contacts access).
+     */
+    private static boolean hasApprovedEnterprisePolicy(
+            @NonNull Set<Integer> allRequiredPermissions) {
+        return allRequiredPermissions.contains(SetSchemaRequest.MANAGED_PROFILE_CONTACTS_ACCESS);
     }
 
     /**
