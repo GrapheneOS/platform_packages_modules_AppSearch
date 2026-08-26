@@ -637,10 +637,11 @@ public final class FrameworkServiceAppSearchConfig implements ServiceAppSearchCo
             // TODO: b/389105038 - remove the temporary workaround for binder transaction
             //  limit.
             if (Flags.enableMaxPageBytesLimitInHost()) {
-                // Reuse the same page size limit (512 KiB) that we used for isolated storage.
-                return mBundleLocked.getInt(
-                        KEY_ICING_MAX_PAGE_BYTES_LIMIT,
-                        DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_ISOLATED_STORAGE);
+                int defaultPageBytesLimit =
+                        Flags.enableHostSpecificPageBytesLimit()
+                                ? DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_HOST
+                                : DEFAULT_MAX_PAGE_BYTES_LIMIT_FOR_ISOLATED_STORAGE;
+                return mBundleLocked.getInt(KEY_ICING_MAX_PAGE_BYTES_LIMIT, defaultPageBytesLimit);
             }
             return mBundleLocked.getInt(
                     KEY_ICING_MAX_PAGE_BYTES_LIMIT,

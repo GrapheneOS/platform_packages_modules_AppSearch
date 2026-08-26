@@ -304,4 +304,139 @@ public class SyncAppSearchImplTest {
             assertThat(e.getCause().getMessage()).isEqualTo("Innocuous exception");
         }
     }
+
+    @Test
+    public void testSyncGlobalSearchSessionImpl_closePreventsSubsequentSearch() {
+        SyncGlobalSearchSession session = new SyncGlobalSearchSessionImpl(mAppSearch, mExecutor);
+        session.close();
+
+        AppSearchException e =
+                assertThrows(
+                        AppSearchException.class,
+                        () -> session.search("", new SearchSpec.Builder().build()));
+        assertThat(e.getResultCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+        assertThat(e.getMessage()).contains("Session is closed");
+    }
+
+    @Test
+    public void testSyncAppSearchSessionImpl_closePreventsSubsequentOperations() {
+        AppSearchManager.SearchContext searchContext =
+                new AppSearchManager.SearchContext.Builder("testDb").build();
+        SyncAppSearchSession session =
+                new SyncAppSearchSessionImpl(mAppSearch, searchContext, mExecutor);
+        session.close();
+
+        AppSearchException e =
+                assertThrows(
+                        AppSearchException.class,
+                        () -> session.search("", new SearchSpec.Builder().build()));
+        assertThat(e.getResultCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+        assertThat(e.getMessage()).contains("Session is closed");
+
+        e =
+                assertThrows(
+                        AppSearchException.class,
+                        () -> session.setSchema(new SetSchemaRequest.Builder().build()));
+        assertThat(e.getResultCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+        assertThat(e.getMessage()).contains("Session is closed");
+
+        e =
+                assertThrows(
+                        AppSearchException.class,
+                        () -> session.put(new PutDocumentsRequest.Builder().build()));
+        assertThat(e.getResultCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+        assertThat(e.getMessage()).contains("Session is closed");
+    }
+
+    @Test
+    public void testSyncGlobalSearchSessionImpl_closeDuringInitialization() throws Exception {
+        CompletableFuture<Void> initStarted = new CompletableFuture<>();
+        CompletableFuture<Void> proceedInit = new CompletableFuture<>();
+
+        Executor delayedExecutor =
+                command -> {
+                    new Thread(
+                                    () -> {
+                                        initStarted.complete(null);
+                                        try {
+                                            proceedInit.get();
+                                        } catch (Exception ignored) {
+                                        }
+                                        command.run();
+                                    })
+                            .start();
+                };
+
+        SyncGlobalSearchSession session =
+                new SyncGlobalSearchSessionImpl(mAppSearch, delayedExecutor);
+
+        CompletableFuture<AppSearchException> searchFuture = new CompletableFuture<>();
+        new Thread(
+                        () -> {
+                            try {
+                                session.search("", new SearchSpec.Builder().build());
+                                searchFuture.complete(null);
+                            } catch (AppSearchException e) {
+                                searchFuture.complete(e);
+                            }
+                        })
+                .start();
+
+        initStarted.get();
+        // Session close should complete immediately without blocking on the initialization future
+        session.close();
+        // Now let initialization proceed
+        proceedInit.complete(null);
+
+        AppSearchException e = searchFuture.get();
+        assertThat(e).isNotNull();
+        assertThat(e.getResultCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+    }
+
+    @Test
+    public void testSyncAppSearchSessionImpl_closeDuringInitialization() throws Exception {
+        AppSearchManager.SearchContext searchContext =
+                new AppSearchManager.SearchContext.Builder("testDb").build();
+        CompletableFuture<Void> initStarted = new CompletableFuture<>();
+        CompletableFuture<Void> proceedInit = new CompletableFuture<>();
+
+        Executor delayedExecutor =
+                command -> {
+                    new Thread(
+                                    () -> {
+                                        initStarted.complete(null);
+                                        try {
+                                            proceedInit.get();
+                                        } catch (Exception ignored) {
+                                        }
+                                        command.run();
+                                    })
+                            .start();
+                };
+
+        SyncAppSearchSession session =
+                new SyncAppSearchSessionImpl(mAppSearch, searchContext, delayedExecutor);
+
+        CompletableFuture<AppSearchException> searchFuture = new CompletableFuture<>();
+        new Thread(
+                        () -> {
+                            try {
+                                session.search("", new SearchSpec.Builder().build());
+                                searchFuture.complete(null);
+                            } catch (AppSearchException e) {
+                                searchFuture.complete(e);
+                            }
+                        })
+                .start();
+
+        initStarted.get();
+        // Session close should complete immediately without blocking on the initialization future
+        session.close();
+        // Now let initialization proceed
+        proceedInit.complete(null);
+
+        AppSearchException e = searchFuture.get();
+        assertThat(e).isNotNull();
+        assertThat(e.getResultCode()).isEqualTo(AppSearchResult.RESULT_INTERNAL_ERROR);
+    }
 }
