@@ -19,6 +19,7 @@ import android.annotation.NonNull;
 import android.annotation.WorkerThread;
 import android.app.appsearch.AppSearchBatchResult;
 import android.app.appsearch.AppSearchManager;
+import android.app.appsearch.AppSearchResult;
 import android.app.appsearch.AppSearchSession;
 import android.app.appsearch.PutDocumentsRequest;
 import android.app.appsearch.RemoveByDocumentIdRequest;
@@ -35,6 +36,9 @@ import java.util.concurrent.Executor;
 public class SyncAppSearchSessionImpl extends SyncAppSearchBase implements SyncAppSearchSession {
     @GuardedBy("mSessionLock")
     private volatile AppSearchSession mSession;
+
+    @GuardedBy("mSessionLock")
+    private boolean mIsClosed = false;
 
     private final AppSearchManager.SearchContext mSearchContext;
     private final AppSearchManager mAppSearchManager;
@@ -55,16 +59,34 @@ public class SyncAppSearchSessionImpl extends SyncAppSearchBase implements SyncA
      * @throws AppSearchException if unable to initialize the {@link AppSearchSession}.
      */
     @WorkerThread
-    private void ensureSessionInitializedLocked() throws AppSearchException {
+    private void ensureSessionInitialized() throws AppSearchException {
         synchronized (mSessionLock) {
+            if (mIsClosed) {
+                throw new AppSearchException(
+                        AppSearchResult.RESULT_INTERNAL_ERROR, "Session is closed.");
+            }
             if (mSession != null) {
                 return;
             }
-            mSession =
-                    executeAppSearchResultOperation(
-                            resultHandler ->
-                                    mAppSearchManager.createSearchSession(
-                                            mSearchContext, mExecutor, resultHandler));
+        }
+        AppSearchSession session =
+                executeAppSearchResultOperation(
+                        resultHandler ->
+                                mAppSearchManager.createSearchSession(
+                                        mSearchContext, mExecutor, resultHandler));
+
+        synchronized (mSessionLock) {
+            if (mIsClosed) {
+                session.close();
+                throw new AppSearchException(
+                        AppSearchResult.RESULT_INTERNAL_ERROR,
+                        "Session was closed during initialization.");
+            }
+            if (mSession == null) {
+                mSession = session;
+            } else {
+                session.close();
+            }
         }
     }
 
@@ -74,12 +96,19 @@ public class SyncAppSearchSessionImpl extends SyncAppSearchBase implements SyncA
      */
     @Override
     @NonNull
+    @WorkerThread
     public SyncSearchResults search(@NonNull String query, @NonNull SearchSpec searchSpec)
             throws AppSearchException {
         Objects.requireNonNull(query);
         Objects.requireNonNull(searchSpec);
-        ensureSessionInitializedLocked();
-        return new SyncSearchResultsImpl(mSession.search(query, searchSpec), mExecutor);
+        ensureSessionInitialized();
+        synchronized (mSessionLock) {
+            if (mIsClosed || mSession == null) {
+                throw new AppSearchException(
+                        AppSearchResult.RESULT_INTERNAL_ERROR, "Session is closed.");
+            }
+            return new SyncSearchResultsImpl(mSession.search(query, searchSpec), mExecutor);
+        }
     }
 
     /**
@@ -92,10 +121,18 @@ public class SyncAppSearchSessionImpl extends SyncAppSearchBase implements SyncA
     public SetSchemaResponse setSchema(@NonNull SetSchemaRequest setSchemaRequest)
             throws AppSearchException {
         Objects.requireNonNull(setSchemaRequest);
-        ensureSessionInitializedLocked();
+        ensureSessionInitialized();
         return executeAppSearchResultOperation(
-                resultHandler ->
-                        mSession.setSchema(setSchemaRequest, mExecutor, mExecutor, resultHandler));
+                resultHandler -> {
+                    AppSearchSession session;
+                    synchronized (mSessionLock) {
+                        if (mIsClosed || mSession == null) {
+                            throw new IllegalStateException("Session is closed.");
+                        }
+                        session = mSession;
+                    }
+                    session.setSchema(setSchemaRequest, mExecutor, mExecutor, resultHandler);
+                });
     }
 
     /**
@@ -108,11 +145,20 @@ public class SyncAppSearchSessionImpl extends SyncAppSearchBase implements SyncA
     public AppSearchBatchResult<String, Void> put(@NonNull PutDocumentsRequest request)
             throws AppSearchException {
         Objects.requireNonNull(request);
-        ensureSessionInitializedLocked();
+        ensureSessionInitialized();
         // Put involves an AppSearchBatchResult, so it can't be simplified through
         // executeAppSearchResultOperation. Instead we use executeAppSearchBatchResultOperation.
         return executeAppSearchBatchResultOperation(
-                resultHandler -> mSession.put(request, mExecutor, resultHandler));
+                resultHandler -> {
+                    AppSearchSession session;
+                    synchronized (mSessionLock) {
+                        if (mIsClosed || mSession == null) {
+                            throw new IllegalStateException("Session is closed.");
+                        }
+                        session = mSession;
+                    }
+                    session.put(request, mExecutor, resultHandler);
+                });
     }
 
     /**
@@ -126,12 +172,17 @@ public class SyncAppSearchSessionImpl extends SyncAppSearchBase implements SyncA
             throws AppSearchException {
         Objects.requireNonNull(queryExpression);
         Objects.requireNonNull(searchSpec);
-        ensureSessionInitializedLocked();
+        ensureSessionInitialized();
         return executeAppSearchResultOperation(
                 resultHandler -> {
+                    AppSearchSession session;
                     synchronized (mSessionLock) {
-                        mSession.remove(queryExpression, searchSpec, mExecutor, resultHandler);
+                        if (mIsClosed || mSession == null) {
+                            throw new IllegalStateException("Session is closed.");
+                        }
+                        session = mSession;
                     }
+                    session.remove(queryExpression, searchSpec, mExecutor, resultHandler);
                 });
     }
 
@@ -145,12 +196,17 @@ public class SyncAppSearchSessionImpl extends SyncAppSearchBase implements SyncA
     public AppSearchBatchResult<String, Void> remove(@NonNull RemoveByDocumentIdRequest request)
             throws AppSearchException {
         Objects.requireNonNull(request);
-        ensureSessionInitializedLocked();
+        ensureSessionInitialized();
         return executeAppSearchBatchResultOperation(
                 resultHandler -> {
+                    AppSearchSession session;
                     synchronized (mSessionLock) {
-                        mSession.remove(request, mExecutor, resultHandler);
+                        if (mIsClosed || mSession == null) {
+                            throw new IllegalStateException("Session is closed.");
+                        }
+                        session = mSession;
                     }
+                    session.remove(request, mExecutor, resultHandler);
                 });
     }
 
@@ -158,8 +214,10 @@ public class SyncAppSearchSessionImpl extends SyncAppSearchBase implements SyncA
     @Override
     public void close() {
         synchronized (mSessionLock) {
+            mIsClosed = true;
             if (mSession != null) {
                 mSession.close();
+                mSession = null;
             }
         }
     }
