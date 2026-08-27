@@ -925,14 +925,14 @@ flag {
     name: "enable_fine_grained_index_rebuild"
     namespace: "appsearch"
     description: "Enables fine grained index rebuild in Icing."
-    bug: "540346408"
+    bug: "509986335"
 }
 
 flag {
     name: "enable_read_during_ann_maintenance"
     namespace: "appsearch"
     description: "Enables read during ANN maintenance in Icing."
-    bug: "540346408"
+    bug: "519616933"
 }
 
 flag {
