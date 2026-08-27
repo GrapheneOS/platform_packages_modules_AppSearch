@@ -19,6 +19,7 @@ package com.android.server.appsearch.visibilitystore;
 import static android.Manifest.permission.DISCOVER_APP_FUNCTIONS;
 import static android.Manifest.permission.EXECUTE_APP_FUNCTIONS;
 import static android.Manifest.permission.EXECUTE_APP_FUNCTIONS_SYSTEM;
+import static android.Manifest.permission.INTERACT_ACROSS_USERS_FULL;
 import static android.Manifest.permission.PACKAGE_USAGE_STATS;
 import static android.Manifest.permission.READ_ASSISTANT_APP_SEARCH_DATA;
 import static android.Manifest.permission.READ_CALENDAR;
@@ -32,6 +33,7 @@ import static android.content.pm.PackageManager.PERMISSION_DENIED;
 import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 
 import static com.android.appsearch.flags.Flags.FLAG_ENABLE_APP_FUNCTION_AGENT_ALLOWLIST_CHECK;
+import static com.android.appsearch.flags.Flags.FLAG_ENABLE_RESTRICT_ENTERPRISE_ACCESS_WITHOUT_POLICY;
 
 import static com.google.common.truth.Truth.assertThat;
 
@@ -1070,6 +1072,104 @@ public class VisibilityCheckerImplTest {
                                 prefix + "Schema",
                                 mVisibilityStore))
                 .isFalse();
+    }
+
+    @Test
+    @RequiresFlagsEnabled(FLAG_ENABLE_RESTRICT_ENTERPRISE_ACCESS_WITHOUT_POLICY)
+    public void testSetSchema_enterpriseAccessWithoutPolicy_deniedWithoutPermission()
+            throws Exception {
+        String prefix = PrefixUtil.createPrefix("package", "database");
+
+        InternalVisibilityConfig visibilityConfig =
+                new InternalVisibilityConfig.Builder(/* id= */ prefix + "Schema")
+                        .addVisibleToPermissions(ImmutableSet.of(ENTERPRISE_ACCESS))
+                        .build();
+        mVisibilityStore.setVisibility(
+                ImmutableList.of(visibilityConfig), /* callStatsBuilder= */ null);
+
+        // Without INTERACT_ACROSS_USERS_FULL, enterprise query should be denied
+        assertThat(
+                        mVisibilityChecker.isSchemaSearchableByCaller(
+                                new FrameworkCallerAccess(
+                                        mAttributionSource,
+                                        /* callerHasSystemAccess= */ false,
+                                        /* isForEnterprise= */ true),
+                                "package",
+                                prefix + "Schema",
+                                mVisibilityStore))
+                .isFalse();
+    }
+
+    @Test
+    @RequiresFlagsEnabled(FLAG_ENABLE_RESTRICT_ENTERPRISE_ACCESS_WITHOUT_POLICY)
+    public void testSetSchema_enterpriseAccessWithoutPolicy_allowedWithPermission()
+            throws Exception {
+        String prefix = PrefixUtil.createPrefix("package", "database");
+
+        InternalVisibilityConfig visibilityConfig =
+                new InternalVisibilityConfig.Builder(/* id= */ prefix + "Schema")
+                        .addVisibleToPermissions(ImmutableSet.of(ENTERPRISE_ACCESS))
+                        .build();
+        mVisibilityStore.setVisibility(
+                ImmutableList.of(visibilityConfig), /* callStatsBuilder= */ null);
+
+        // With INTERACT_ACROSS_USERS_FULL, enterprise query should be allowed
+        mUiAutomation.adoptShellPermissionIdentity(INTERACT_ACROSS_USERS_FULL);
+        try {
+            assertThat(
+                            mVisibilityChecker.isSchemaSearchableByCaller(
+                                    new FrameworkCallerAccess(
+                                            mAttributionSource,
+                                            /* callerHasSystemAccess= */ false,
+                                            /* isForEnterprise= */ true),
+                                    "package",
+                                    prefix + "Schema",
+                                    mVisibilityStore))
+                    .isTrue();
+        } finally {
+            mUiAutomation.dropShellPermissionIdentity();
+        }
+    }
+
+    @Test
+    @RequiresFlagsEnabled(FLAG_ENABLE_RESTRICT_ENTERPRISE_ACCESS_WITHOUT_POLICY)
+    public void testSetSchema_enterpriseContacts_allowedWithoutInteractAcrossUsers()
+            throws Exception {
+        String prefix = PrefixUtil.createPrefix("package", "database");
+
+        // Create a VDoc that requires ENTERPRISE_ACCESS and MANAGED_PROFILE_CONTACTS_ACCESS
+        InternalVisibilityConfig visibilityConfig =
+                new InternalVisibilityConfig.Builder(/* id= */ prefix + "Schema")
+                        .addVisibleToPermissions(
+                                ImmutableSet.of(ENTERPRISE_ACCESS, MANAGED_PROFILE_CONTACTS_ACCESS))
+                        .build();
+        mVisibilityStore.setVisibility(
+                ImmutableList.of(visibilityConfig), /* callStatsBuilder= */ null);
+
+        // Policy checker confirms managed profile contacts access is granted by IT admin policy
+        mVisibilityChecker =
+                new VisibilityCheckerImpl(
+                        mContext,
+                        new PolicyChecker() {
+                            @Override
+                            public boolean doesCallerHaveManagedProfileContactsAccess(
+                                    @NonNull String callingPackageName) {
+                                return true;
+                            }
+                        });
+
+        // Caller does NOT hold INTERACT_ACROSS_USERS_FULL, but should still be allowed
+        // because it has the approved MANAGED_PROFILE_CONTACTS_ACCESS enterprise policy.
+        assertThat(
+                        mVisibilityChecker.isSchemaSearchableByCaller(
+                                new FrameworkCallerAccess(
+                                        mAttributionSource,
+                                        /* callerHasSystemAccess= */ false,
+                                        /* isForEnterprise= */ true),
+                                "package",
+                                prefix + "Schema",
+                                mVisibilityStore))
+                .isTrue();
     }
 
     // TODO(b/202194495) add test for READ_HOME_APP_SEARCH_DATA and READ_ASSISTANT_APP_SEARCH_DATA
