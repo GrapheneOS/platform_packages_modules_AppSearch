@@ -53,7 +53,10 @@ import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.app.appsearch.testutil.FakeAppSearchConfig;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.os.UserHandle;
 import android.platform.test.annotations.RequiresFlagsDisabled;
 import android.platform.test.annotations.RequiresFlagsEnabled;
@@ -79,6 +82,7 @@ import org.junit.rules.RuleChain;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.Mockito;
 
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -363,6 +367,72 @@ public class VisibilityCheckerImplTest {
                                         /* isForEnterprise= */ false),
                                 "package",
                                 "prefix/SchemaBar",
+                                mVisibilityStore))
+                .isFalse();
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APPS_INDEXER_MULTI_CERT)
+    public void testSetVisibility_visibleToPackages_multiCert() throws Exception {
+        String packageNameMulti = "packageMulti";
+        byte[] rawSig1 = new byte[] {1, 2, 3};
+        byte[] rawSig2 = new byte[] {4, 5, 6};
+        byte[] cert1 = MessageDigest.getInstance("SHA-256").digest(rawSig1);
+        byte[] cert2 = MessageDigest.getInstance("SHA-256").digest(rawSig2);
+        int uidMulti = 10;
+        int pidMulti = 10;
+
+        PackageIdentifier multiCertPkg =
+                new PackageIdentifier(packageNameMulti, List.of(cert1, cert2));
+        InternalVisibilityConfig visibilityConfig =
+                new InternalVisibilityConfig.Builder("prefix/SchemaMulti")
+                        .addVisibleToPackage(multiCertPkg)
+                        .build();
+        mVisibilityStore.setVisibility(
+                ImmutableList.of(visibilityConfig), /* callStatsBuilder= */ null);
+
+        PackageManager mockPackageManager = getMockPackageManager(mContext.getUser());
+        when(mockPackageManager.getPackageUid(eq(packageNameMulti), anyInt())).thenReturn(uidMulti);
+
+        PackageInfo pkgInfo = new PackageInfo();
+        pkgInfo.packageName = packageNameMulti;
+        SigningInfo signingInfo = Mockito.mock(SigningInfo.class);
+        when(signingInfo.hasMultipleSigners()).thenReturn(true);
+        when(signingInfo.getApkContentsSigners())
+                .thenReturn(new Signature[] {new Signature(rawSig1), new Signature(rawSig2)});
+        pkgInfo.signingInfo = signingInfo;
+        when(mockPackageManager.getPackageInfo(
+                        eq(packageNameMulti), eq(PackageManager.GET_SIGNING_CERTIFICATES)))
+                .thenReturn(pkgInfo);
+
+        // Matching certificates: caller has access
+        assertThat(
+                        mVisibilityChecker.isSchemaSearchableByCaller(
+                                new FrameworkCallerAccess(
+                                        new AppSearchAttributionSource(
+                                                packageNameMulti, uidMulti, pidMulti),
+                                        /* callerHasSystemAccess= */ false,
+                                        /* isForEnterprise= */ false),
+                                "package",
+                                "prefix/SchemaMulti",
+                                mVisibilityStore))
+                .isTrue();
+
+        // Mismatched certificates: caller does not have access
+        when(signingInfo.getApkContentsSigners())
+                .thenReturn(
+                        new Signature[] {
+                            new Signature(rawSig1), new Signature(new byte[] {9, 9, 9})
+                        });
+        assertThat(
+                        mVisibilityChecker.isSchemaSearchableByCaller(
+                                new FrameworkCallerAccess(
+                                        new AppSearchAttributionSource(
+                                                packageNameMulti, uidMulti, pidMulti),
+                                        /* callerHasSystemAccess= */ false,
+                                        /* isForEnterprise= */ false),
+                                "package",
+                                "prefix/SchemaMulti",
                                 mVisibilityStore))
                 .isFalse();
     }
@@ -1690,6 +1760,72 @@ public class VisibilityCheckerImplTest {
                                 "android$database/SchemaC",
                                 mVisibilityStore))
                 .isTrue();
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APPS_INDEXER_MULTI_CERT)
+    public void testPublicVisibility_multiCertTargetPackage() throws Exception {
+        String targetPackage = "targetMulti";
+        byte[] rawSig1 = new byte[] {1, 2, 3};
+        byte[] rawSig2 = new byte[] {4, 5, 6};
+        byte[] cert1 = MessageDigest.getInstance("SHA-256").digest(rawSig1);
+        byte[] cert2 = MessageDigest.getInstance("SHA-256").digest(rawSig2);
+
+        PackageManager mockPackageManager = getMockPackageManager(mContext.getUser());
+        when(mockPackageManager.canPackageQuery(targetPackage, "callerApp")).thenReturn(true);
+
+        PackageInfo pkgInfo = new PackageInfo();
+        pkgInfo.packageName = targetPackage;
+        SigningInfo signingInfo = Mockito.mock(SigningInfo.class);
+        when(signingInfo.hasMultipleSigners()).thenReturn(true);
+        when(signingInfo.getApkContentsSigners())
+                .thenReturn(new Signature[] {new Signature(rawSig1), new Signature(rawSig2)});
+        pkgInfo.signingInfo = signingInfo;
+        when(mockPackageManager.getPackageInfo(
+                        eq(targetPackage), eq(PackageManager.GET_SIGNING_CERTIFICATES)))
+                .thenReturn(pkgInfo);
+
+        PackageIdentifier multiCertPkg =
+                new PackageIdentifier(targetPackage, List.of(cert1, cert2));
+        InternalVisibilityConfig visibilityConfig =
+                new InternalVisibilityConfig.Builder("android$database/SchemaTarget")
+                        .setPubliclyVisibleTargetPackage(multiCertPkg)
+                        .build();
+        mVisibilityStore.setVisibility(
+                ImmutableList.of(visibilityConfig), /* callStatsBuilder= */ null);
+
+        FrameworkCallerAccess callerAccess =
+                new FrameworkCallerAccess(
+                        new AppSearchAttributionSource("callerApp", 123, /* callingPid= */ 1),
+                        /* callerHasSystemAccess= */ false,
+                        /* isForEnterprise= */ false);
+
+        // Target package certificates match and canPackageQuery is true: caller has access
+        assertThat(
+                        mVisibilityChecker.isSchemaSearchableByCaller(
+                                callerAccess,
+                                "android",
+                                "android$database/SchemaTarget",
+                                mVisibilityStore))
+                .isTrue();
+
+        // If target package certificates mismatch, caller does not have access
+        PackageIdentifier mismatchedPkg =
+                new PackageIdentifier(targetPackage, List.of(cert1, new byte[] {9, 9, 9}));
+        InternalVisibilityConfig mismatchedConfig =
+                new InternalVisibilityConfig.Builder("android$database/SchemaTarget")
+                        .setPubliclyVisibleTargetPackage(mismatchedPkg)
+                        .build();
+        mVisibilityStore.setVisibility(
+                ImmutableList.of(mismatchedConfig), /* callStatsBuilder= */ null);
+
+        assertThat(
+                        mVisibilityChecker.isSchemaSearchableByCaller(
+                                callerAccess,
+                                "android",
+                                "android$database/SchemaTarget",
+                                mVisibilityStore))
+                .isFalse();
     }
 
     @Test
