@@ -156,6 +156,8 @@ public class AppSearchHelperTest {
         assertThat(schemaTypes).doesNotContain(AppFunctionStaticMetadata.SCHEMA_TYPE);
     }
 
+    // Reduced mock package count from 600 to 500 to stay safely under Binder's 1MB IPC limit
+    // when sending per-package schema definitions in setSchemasForPackages.
     @Test
     public void testIndexManyApps() throws Exception {
         mAppSearchHelper.setSchemasForPackages(
@@ -401,7 +403,10 @@ public class AppSearchHelperTest {
 
         // Check what happens if we keep the same id
         app1 =
-                new MobileApplication.Builder(FAKE_PACKAGE_PREFIX + 1, FAKE_SIGNATURE.toByteArray())
+                new MobileApplication.Builder(
+                                FAKE_PACKAGE_PREFIX + 1,
+                                FAKE_SIGNATURE.toByteArray(),
+                                new byte[][] {FAKE_SIGNATURE.toByteArray()})
                         .setDisplayName("Fake Application Name")
                         .setIconUri("https://cs.android.com")
                         .setClassName(".class")

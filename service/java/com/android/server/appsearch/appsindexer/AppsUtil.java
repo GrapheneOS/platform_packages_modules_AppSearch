@@ -16,8 +16,6 @@
 
 package com.android.server.appsearch.appsindexer;
 
-import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.getAppFunctionAppProperty;
-import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isAppLevelAppFunctionsEnabled;
 import static com.android.server.appsearch.appsindexer.AppFunctionsIndexerUtil.isHandlingMultipleAppFunctionXmlEnabled;
 
 import android.Manifest;
@@ -49,9 +47,9 @@ import android.util.ArraySet;
 import android.util.Log;
 
 import com.android.appsearch.flags.Flags;
+import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionServiceState;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppOpenEvent;
 import com.android.server.appsearch.appsindexer.appsearchtypes.MobileApplication;
-import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionServiceState;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -336,9 +334,15 @@ public final class AppsUtil {
         return appOpenEvents;
     }
 
-    /** Gets the SHA-256 certificate from a {@link PackageManager}, or null if it is not found */
+    /**
+     * Gets the oldest SHA-256 certificate in the history of a single-signer package, or null if it
+     * is not found or if the app has multiple signers.
+     *
+     * @deprecated Use {@link #getCurrentCertificates(PackageInfo)} to get all active certificates.
+     */
+    @Deprecated
     @Nullable
-    public static byte[] getCertificate(@NonNull PackageInfo packageInfo) {
+    public static byte[] getOldestCertificateInHistory(@NonNull PackageInfo packageInfo) {
         Objects.requireNonNull(packageInfo);
 
         Signature[] signatures = null;
@@ -349,7 +353,13 @@ public final class AppsUtil {
                 }
                 return null;
             }
-            signatures = packageInfo.signingInfo.getSigningCertificateHistory();
+            if (packageInfo.signingInfo.hasMultipleSigners()) {
+                // Multi-signer apps do not have a single signature representation in the
+                // legacy field.
+                return null;
+            } else {
+                signatures = packageInfo.signingInfo.getSigningCertificateHistory();
+            }
         } else {
             // Use the legacy signatures field for P- devices.
             signatures = packageInfo.signatures;
@@ -360,12 +370,60 @@ public final class AppsUtil {
         }
 
         try {
-            MessageDigest md = MessageDigest.getInstance("SHA256");
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
             md.update(signatures[0].toByteArray());
             return md.digest();
         } catch (NoSuchAlgorithmException e) {
             return null;
         }
+    }
+
+    /**
+     * Gets all current active SHA-256 certificate digests from a {@link PackageInfo}. Returns the
+     * latest certificate in case of key rotation, or all certificates for multi-signed apps.
+     *
+     * @return a 2D byte array of certificates, or null if finding the certificates fails.
+     */
+    @Nullable
+    public static byte[][] getCurrentCertificates(@NonNull PackageInfo packageInfo) {
+        Objects.requireNonNull(packageInfo);
+
+        if (packageInfo.signingInfo == null) {
+            if (LogUtil.DEBUG) {
+                Log.d(TAG, "Signing info not found for package: " + packageInfo.packageName);
+            }
+            return null;
+        }
+
+        Signature[] activeSignatures;
+        if (packageInfo.signingInfo.hasMultipleSigners()) {
+            // Multi-signer apps (e.g. WebAPKs): return all active co-signing certs
+            activeSignatures = packageInfo.signingInfo.getApkContentsSigners();
+        } else {
+            // Single-signer apps (with/without Rotation): return the latest cert in history
+            // (history[last])
+            Signature[] history = packageInfo.signingInfo.getSigningCertificateHistory();
+            if (history != null && history.length > 0) {
+                activeSignatures = new Signature[] {history[history.length - 1]};
+            } else {
+                activeSignatures = null;
+            }
+        }
+
+        if (activeSignatures == null || activeSignatures.length == 0) {
+            return null;
+        }
+
+        byte[][] digests = new byte[activeSignatures.length][];
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            for (int i = 0; i < activeSignatures.length; i++) {
+                digests[i] = md.digest(activeSignatures[i].toByteArray());
+            }
+        } catch (NoSuchAlgorithmException e) {
+            return null;
+        }
+        return digests;
     }
 
     /**
@@ -386,13 +444,16 @@ public final class AppsUtil {
         Objects.requireNonNull(packageInfo);
         Objects.requireNonNull(resolveInfos);
 
-        byte[] certificate = getCertificate(packageInfo);
-        if (certificate == null) {
+        byte[][] certificates = getCurrentCertificates(packageInfo);
+        if (certificates == null) {
             return null;
         }
 
+        // Pass legacy certificate (oldest in history for single-signers, null for multi-signers)
+        // alongside all current active certificates.
+        byte[] certificate = getOldestCertificateInHistory(packageInfo);
         MobileApplication.Builder builder =
-                new MobileApplication.Builder(packageInfo.packageName, certificate)
+                new MobileApplication.Builder(packageInfo.packageName, certificate, certificates)
                         .setCreationTimestampMillis(packageInfo.firstInstallTime)
                         .setUpdatedTimestampMs(packageInfo.lastUpdateTime);
 

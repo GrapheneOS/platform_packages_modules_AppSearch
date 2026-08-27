@@ -16,18 +16,20 @@
 
 package com.android.server.appsearch.appsindexer;
 
+import static android.app.appsearch.testutil.FrameworkFlagUtils.assumeFlagIsDisabled;
+import static android.app.appsearch.testutil.FrameworkFlagUtils.assumeFlagIsEnabled;
+import static android.app.appsearch.testutil.FrameworkFlagUtils.isFlagEnabled;
+
 import static com.android.server.appsearch.appsindexer.TestUtils.createFakeAppFunctionResolveInfo;
 import static com.android.server.appsearch.appsindexer.TestUtils.createFakeLaunchResolveInfo;
 import static com.android.server.appsearch.appsindexer.TestUtils.createFakePackageInfo;
 import static com.android.server.appsearch.appsindexer.TestUtils.createIndividualUsageEvent;
 import static com.android.server.appsearch.appsindexer.TestUtils.createUsageEvents;
 import static com.android.server.appsearch.appsindexer.TestUtils.setupMockPackageManager;
-import static android.app.appsearch.testutil.FrameworkFlagUtils.assumeFlagIsEnabled;
-import static android.app.appsearch.testutil.FrameworkFlagUtils.assumeFlagIsDisabled;
-import static android.app.appsearch.testutil.FrameworkFlagUtils.isFlagEnabled;
 
 import static com.google.common.truth.Truth.assertThat;
 
+import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -35,8 +37,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import android.annotation.SuppressLint;
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
@@ -47,9 +49,11 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.Signature;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.os.Build;
 import android.platform.test.annotations.RequiresFlagsDisabled;
 import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.util.ArrayMap;
@@ -69,6 +73,7 @@ import org.junit.Test;
 import org.junit.rules.RuleChain;
 import org.mockito.Mockito;
 
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -748,5 +753,156 @@ public class AppsUtilTest {
         // Only one of the services is kept when the flag is disabled
         assertThat(resolveInfos.getAppFunctionResolveInfo().getAppFunctionServiceResolveInfos())
                 .hasSize(1);
+    }
+
+    @Test
+    public void getOldestCertificateInHistory_singleSignerNoRotation_returnsCorrectCertificate()
+            throws Exception {
+        PackageInfo packageInfo = new PackageInfo();
+        packageInfo.packageName = "com.example.single";
+        Signature sig = new Signature(new byte[] {1, 2, 3});
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageInfo.signingInfo = mock(android.content.pm.SigningInfo.class);
+            when(packageInfo.signingInfo.hasMultipleSigners()).thenReturn(false);
+            when(packageInfo.signingInfo.getSigningCertificateHistory())
+                    .thenReturn(new Signature[] {sig});
+        } else {
+            packageInfo.signatures = new Signature[] {sig};
+        }
+
+        byte[] cert = AppsUtil.getOldestCertificateInHistory(packageInfo);
+        byte[] expected = MessageDigest.getInstance("SHA256").digest(sig.toByteArray());
+        assertThat(cert).isEqualTo(expected);
+    }
+
+    @Test
+    public void getOldestCertificateInHistory_singleSignerWithRotation_returnsOldestCertificate()
+            throws Exception {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P);
+
+        PackageInfo packageInfo = new PackageInfo();
+        packageInfo.packageName = "com.example.rotated";
+        Signature oldestSig = new Signature(new byte[] {1, 2, 3});
+        Signature newestSig = new Signature(new byte[] {4, 5, 6});
+
+        packageInfo.signingInfo = mock(android.content.pm.SigningInfo.class);
+        when(packageInfo.signingInfo.hasMultipleSigners()).thenReturn(false);
+        when(packageInfo.signingInfo.getSigningCertificateHistory())
+                .thenReturn(new Signature[] {oldestSig, newestSig});
+
+        // getOldestCertificateInHistory should return the oldest (history[0])
+        byte[] cert = AppsUtil.getOldestCertificateInHistory(packageInfo);
+        byte[] expectedOldest = MessageDigest.getInstance("SHA256").digest(oldestSig.toByteArray());
+        assertThat(cert).isEqualTo(expectedOldest);
+    }
+
+    @Test
+    public void getCurrentCertificates_singleSignerWithRotation_returnsNewestCertificate()
+            throws Exception {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P);
+
+        PackageInfo packageInfo = new PackageInfo();
+        packageInfo.packageName = "com.example.rotated";
+        Signature oldestSig = new Signature(new byte[] {1, 2, 3});
+        Signature newestSig = new Signature(new byte[] {4, 5, 6});
+
+        packageInfo.signingInfo = mock(android.content.pm.SigningInfo.class);
+        when(packageInfo.signingInfo.hasMultipleSigners()).thenReturn(false);
+        when(packageInfo.signingInfo.getSigningCertificateHistory())
+                .thenReturn(new Signature[] {oldestSig, newestSig});
+
+        // getCurrentCertificates should return the newest active signer (history[last])
+        byte[][] certs = AppsUtil.getCurrentCertificates(packageInfo);
+        byte[] expectedNewest = MessageDigest.getInstance("SHA256").digest(newestSig.toByteArray());
+        assertThat(certs).hasLength(1);
+        assertThat(certs[0]).isEqualTo(expectedNewest);
+    }
+
+    @Test
+    public void getOldestCertificateInHistory_multipleSigners_returnsNull() throws Exception {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P);
+
+        PackageInfo packageInfo = new PackageInfo();
+        packageInfo.packageName = "com.example.multisigned";
+        Signature sig1 = new Signature(new byte[] {1, 2, 3});
+        Signature sig2 = new Signature(new byte[] {4, 5, 6});
+
+        packageInfo.signingInfo = mock(android.content.pm.SigningInfo.class);
+        when(packageInfo.signingInfo.hasMultipleSigners()).thenReturn(true);
+        when(packageInfo.signingInfo.getApkContentsSigners())
+                .thenReturn(new Signature[] {sig1, sig2});
+
+        // getOldestCertificateInHistory should return null for multi-signer apps
+        byte[] cert = AppsUtil.getOldestCertificateInHistory(packageInfo);
+        assertThat(cert).isNull();
+    }
+
+    @Test
+    public void buildAppsFromPackageInfos_multipleSigners_omitsLegacyCertificate()
+            throws Exception {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P);
+
+        PackageInfo packageInfo = new PackageInfo();
+        packageInfo.packageName = "com.example.multisigned";
+        packageInfo.firstInstallTime = 1000L;
+        packageInfo.lastUpdateTime = 2000L;
+
+        Signature sig1 = new Signature(new byte[] {1, 2, 3});
+        Signature sig2 = new Signature(new byte[] {4, 5, 6});
+
+        packageInfo.signingInfo = mock(android.content.pm.SigningInfo.class);
+        when(packageInfo.signingInfo.hasMultipleSigners()).thenReturn(true);
+        when(packageInfo.signingInfo.getApkContentsSigners())
+                .thenReturn(new Signature[] {sig1, sig2});
+
+        ResolveInfos resolveInfos = new ResolveInfos.Builder().build();
+        Map<PackageInfo, ResolveInfos> packageInfos = Map.of(packageInfo, resolveInfos);
+
+        List<MobileApplication> mobileApps =
+                AppsUtil.buildAppsFromPackageInfos(mContext, mMockPackageManager, packageInfos);
+
+        assertThat(mobileApps).hasSize(1);
+        MobileApplication app = mobileApps.get(0);
+        assertThat(app.getSha256Certificate()).isEmpty();
+
+        byte[] expected1 = MessageDigest.getInstance("SHA256").digest(sig1.toByteArray());
+        byte[] expected2 = MessageDigest.getInstance("SHA256").digest(sig2.toByteArray());
+        assertThat(app.getSha256CertificatesCurrent())
+                .isEqualTo(new byte[][] {expected1, expected2});
+    }
+
+    @Test
+    public void getCurrentCertificates_multipleSigners_returnsAllCertificates() throws Exception {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P);
+
+        PackageInfo packageInfo = new PackageInfo();
+        packageInfo.packageName = "com.example.multisigned";
+        Signature sig1 = new Signature(new byte[] {1, 2, 3});
+        Signature sig2 = new Signature(new byte[] {4, 5, 6});
+
+        packageInfo.signingInfo = mock(android.content.pm.SigningInfo.class);
+        when(packageInfo.signingInfo.hasMultipleSigners()).thenReturn(true);
+        when(packageInfo.signingInfo.getApkContentsSigners())
+                .thenReturn(new Signature[] {sig1, sig2});
+
+        // getCurrentCertificates should return both co-signers
+        byte[][] certs = AppsUtil.getCurrentCertificates(packageInfo);
+        byte[] expected1 = MessageDigest.getInstance("SHA256").digest(sig1.toByteArray());
+        byte[] expected2 = MessageDigest.getInstance("SHA256").digest(sig2.toByteArray());
+
+        assertThat(certs).hasLength(2);
+        assertThat(certs[0]).isEqualTo(expected1);
+        assertThat(certs[1]).isEqualTo(expected2);
+    }
+
+    @Test
+    public void getCurrentCertificates_nullSigningInfo_returnsNull() throws Exception {
+        PackageInfo packageInfo = new PackageInfo();
+        packageInfo.packageName = "com.example.modern";
+        packageInfo.signingInfo = null;
+
+        byte[][] digests = AppsUtil.getCurrentCertificates(packageInfo);
+        assertThat(digests).isNull();
     }
 }

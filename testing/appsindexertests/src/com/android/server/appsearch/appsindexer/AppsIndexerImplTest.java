@@ -17,9 +17,7 @@
 package com.android.server.appsearch.appsindexer;
 
 import static android.app.appsearch.testutil.FrameworkFlagUtils.assumeFlagIsEnabled;
-import static com.android.server.appsearch.appsindexer.TestUtils.assertAppFunctionIdInGenericDocument;
 
-import static com.android.compatibility.common.util.ApiLevelUtil.isAtLeast;
 import static com.android.server.appsearch.appsindexer.TestUtils.APP_FUNCTION_STATIC_METADATA_PARENT_PROPERTIES;
 import static com.android.server.appsearch.appsindexer.TestUtils.APP_FUNCTION_STATIC_METADATA_PARENT_SCHEMA_XSD;
 import static com.android.server.appsearch.appsindexer.TestUtils.APP_FUNCTION_XML_WITH_PRINT;
@@ -38,7 +36,6 @@ import static com.google.common.truth.Truth.assertThat;
 
 import static junit.framework.Assert.assertEquals;
 
-import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -46,6 +43,7 @@ import static org.mockito.Mockito.when;
 
 import android.app.appsearch.AppSearchSchema;
 import android.app.appsearch.GenericDocument;
+import android.app.appsearch.PackageIdentifier;
 import android.app.appsearch.testutil.AppSearchTestUtils;
 import android.content.ComponentName;
 import android.content.Context;
@@ -53,11 +51,13 @@ import android.content.ContextWrapper;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.Signature;
 import android.content.res.AssetManager;
 import android.content.res.Resources;
-import android.os.Build;
+import android.platform.test.annotations.RequiresFlagsDisabled;
 import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.util.ArraySet;
+import android.util.Pair;
 
 import androidx.test.core.app.ApplicationProvider;
 
@@ -146,6 +146,72 @@ public class AppsIndexerImplTest {
                             .getAppsLastUpdatedTimeAndAppFunctionServiceEnabledFromAppSearch()
                             .keySet();
             assertThat(ids).containsExactly("com.fake.package0");
+        }
+    }
+
+    @Test
+    @RequiresFlagsEnabled(Flags.FLAG_ENABLE_APPS_INDEXER_MULTI_CERT)
+    public void testAppsIndexerImpl_multiSignerPackage_storesAllCertificates() throws Exception {
+        byte[] cert1Bytes = new byte[] {0x1, 0x2, 0x3, 0x4};
+        byte[] cert2Bytes = new byte[] {0x5, 0x6, 0x7, 0x8};
+        Signature sig1 = new Signature(cert1Bytes);
+        Signature sig2 = new Signature(cert2Bytes);
+
+        PackageInfo multiSignerPkg =
+                TestUtils.createFakePackageInfoWithMultipleCertificates(
+                        0, new Signature[] {sig1, sig2});
+        ResolveInfo resolveInfo = createFakeLaunchResolveInfo(0);
+
+        PackageManager pm = Mockito.mock(PackageManager.class);
+        setupMockPackageManager(
+                pm,
+                ImmutableList.of(multiSignerPkg),
+                ImmutableList.of(resolveInfo),
+                /* appFunctionServices= */ ImmutableList.of());
+
+        Context context = createContextWithPackageManager(pm);
+        try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context, mAppsIndexerConfig)) {
+            Pair<List<PackageIdentifier>, List<PackageIdentifier>> result =
+                    appsIndexerImpl.getPackageIdentifiers(
+                            Map.of(multiSignerPkg, new ResolveInfos(resolveInfo, null)), Map.of());
+
+            List<PackageIdentifier> pkgIds = result.first;
+            assertThat(pkgIds).hasSize(1);
+            PackageIdentifier pkgId = pkgIds.get(0);
+            assertThat(pkgId.getPackageName()).isEqualTo("com.fake.package0");
+            assertThat(pkgId.getMultiSignerSha256Certificates()).hasSize(2);
+        }
+    }
+
+    @Test
+    @RequiresFlagsDisabled(Flags.FLAG_ENABLE_APPS_INDEXER_MULTI_CERT)
+    public void testAppsIndexerImpl_multiSignerPackage_flagDisabled_skipsPackage()
+            throws Exception {
+        byte[] cert1Bytes = new byte[] {0x1, 0x2, 0x3, 0x4};
+        byte[] cert2Bytes = new byte[] {0x5, 0x6, 0x7, 0x8};
+        Signature sig1 = new Signature(cert1Bytes);
+        Signature sig2 = new Signature(cert2Bytes);
+
+        PackageInfo multiSignerPkg =
+                TestUtils.createFakePackageInfoWithMultipleCertificates(
+                        0, new Signature[] {sig1, sig2});
+        ResolveInfo resolveInfo = createFakeLaunchResolveInfo(0);
+
+        PackageManager pm = Mockito.mock(PackageManager.class);
+        setupMockPackageManager(
+                pm,
+                ImmutableList.of(multiSignerPkg),
+                ImmutableList.of(resolveInfo),
+                /* appFunctionServices= */ ImmutableList.of());
+
+        Context context = createContextWithPackageManager(pm);
+        try (AppsIndexerImpl appsIndexerImpl = new AppsIndexerImpl(context, mAppsIndexerConfig)) {
+            Pair<List<PackageIdentifier>, List<PackageIdentifier>> result =
+                    appsIndexerImpl.getPackageIdentifiers(
+                            Map.of(multiSignerPkg, new ResolveInfos(resolveInfo, null)), Map.of());
+
+            // Multi-signer apps are skipped when multi-cert flag is disabled.
+            assertThat(result.first).isEmpty();
         }
     }
 
@@ -1263,7 +1329,7 @@ public class AppsIndexerImplTest {
                 indexedFunctionDocuments
                         .get("com.fake.package0")
                         .get("com.fake.package0/com.dynamicSchemaApp.utils#print");
-        assertAppFunctionIdInGenericDocument(
+        TestUtils.assertAppFunctionIdInGenericDocument(
                 fnMetadata, "com.fake.package0", "com.dynamicSchemaApp.utils#print");
         GenericDocument anotherTopLevelDocument =
                 indexedFunctionDocuments
