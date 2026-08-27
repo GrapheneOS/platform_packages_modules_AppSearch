@@ -16,11 +16,16 @@
 
 package android.app.appsearch;
 
+import android.annotation.FlaggedApi;
 import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.appsearch.safeparcel.PackageIdentifierParcel;
 
+import com.android.appsearch.flags.Flags;
+
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 /** This class represents a uniquely identifiable package. */
@@ -47,9 +52,42 @@ public class PackageIdentifier {
      * @param sha256Certificate SHA-256 certificate digest of the package.
      */
     public PackageIdentifier(@NonNull String packageName, @NonNull byte[] sha256Certificate) {
+        mPackageIdentifierParcel = new PackageIdentifierParcel(
+            Objects.requireNonNull(packageName),
+            Objects.requireNonNull(sha256Certificate));
+    }
+
+    /**
+     * Creates a unique identifier for a package signed by multiple certificates.
+     *
+     * <p>This constructor is for multi-signer applications that are simultaneously signed by
+     * multiple active certificates under AND-logic (where <b>all</b> certificates are concurrently
+     * valid and must be validated together).
+     *
+     * <p>This list is <b>not</b> for key rotation history (where past keys from a rotation lineage
+     * are provided) nor for OR-logic (where matching any single certificate out of several is
+     * sufficient). For single-signer applications with or without key rotation, use {@link
+     * #PackageIdentifier(String, byte[])}.
+     *
+     * @param packageName Name of the package.
+     * @param multiSignerSha256Certificates List of all SHA-256 certificate digests for a
+     *     multi-signer package. All active co-signing certificates must be provided.
+     */
+    @FlaggedApi(Flags.FLAG_ENABLE_PACKAGE_IDENTIFIER_MULTI_CERT)
+    public PackageIdentifier(
+            @NonNull String packageName, @NonNull List<byte[]> multiSignerSha256Certificates) {
         Objects.requireNonNull(packageName);
-        Objects.requireNonNull(sha256Certificate);
-        mPackageIdentifierParcel = new PackageIdentifierParcel(packageName, sha256Certificate);
+        Objects.requireNonNull(multiSignerSha256Certificates);
+        if (multiSignerSha256Certificates.isEmpty()) {
+            throw new IllegalArgumentException("multiSignerSha256Certificates cannot be empty");
+        }
+        for (int i = 0; i < multiSignerSha256Certificates.size(); i++) {
+            Objects.requireNonNull(
+                    multiSignerSha256Certificates.get(i),
+                    "cert at index " + i + " cannot be null");
+        }
+        byte[][] certsArray = multiSignerSha256Certificates.toArray(new byte[0][]);
+        mPackageIdentifierParcel = new PackageIdentifierParcel(packageName, certsArray);
     }
 
     @Hide
@@ -71,9 +109,38 @@ public class PackageIdentifier {
         return mPackageIdentifierParcel.getPackageName();
     }
 
-    /** Returns the SHA-256 certificate for a package. */
+    // TODO(b/514617291): Deprecate this method and introduce a getSha256CertificateHistory method.
+    /**
+     * Returns the SHA-256 certificate for a single-signer package.
+     *
+     * <p>This method should not be called for multiple-signing certificates. Use
+     * {@link #getMultiSignerSha256Certificates} to retrieve all certificates.
+     */
     public @NonNull byte[] getSha256Certificate() {
-        return mPackageIdentifierParcel.getSha256Certificate();
+        return mPackageIdentifierParcel.getSha256Certificate().clone();
+    }
+
+    /**
+     * Returns all certificates for a multi-signer app. Returns empty list if the app has a single
+     * signer.
+     *
+     * <p>For multi-signer applications, this list contains all active signing certificates. For
+     * single-signer applications (including those with certificate rotation), use
+     * {@link #getSha256Certificate()}.
+     */
+    @FlaggedApi(Flags.FLAG_ENABLE_PACKAGE_IDENTIFIER_MULTI_CERT)
+    public @NonNull List<byte[]> getMultiSignerSha256Certificates() {
+        byte[][] certs = mPackageIdentifierParcel.getMultiSignerSha256Certificates();
+        if (certs == null) {
+            return Collections.emptyList();
+        }
+        // Defensively copy each byte array so callers cannot mutate the internal state of
+        // this PackageIdentifier.
+        byte[][] copy = new byte[certs.length][];
+        for (int i = 0; i < certs.length; i++) {
+            copy[i] = certs[i].clone();
+        }
+        return List.of(copy);
     }
 
     @Override

@@ -948,3 +948,18 @@ flag {
     description: "Separate page size limit for host and VM while setting native page size limit for host to be DEFAULT_LIMIT_CONFIG_MAX_ACCUMULATED_RESULT_BYTES."
     bug: "546231597"
 }
+
+flag {
+    name: "enable_package_identifier_multi_cert"
+    is_exported: true
+    namespace: "appsearch"
+    description: "Enable multi-certificate support in PackageIdentifier for PWAs and key rotation."
+    bug: "514617291"
+}
+
+flag {
+    name: "enable_apps_indexer_multi_cert"
+    namespace: "appsearch"
+    description: "Enable multi-certificate apps indexing and visibility support for PWAs."
+    bug: "514617291"
+}

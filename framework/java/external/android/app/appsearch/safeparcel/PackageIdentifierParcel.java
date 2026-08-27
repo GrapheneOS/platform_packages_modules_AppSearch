@@ -52,6 +52,9 @@ public final class PackageIdentifierParcel extends AbstractSafeParcelable implem
     @Field(id = 2, getter = "getSha256Certificate")
     private final byte[] mSha256Certificate;
 
+    @Field(id = 3, getter = "getMultiSignerSha256Certificates")
+    private final byte[][] mMultiSignerSha256Certificates;
+
     /**
      * Creates a unique identifier for a package.
      *
@@ -60,9 +63,36 @@ public final class PackageIdentifierParcel extends AbstractSafeParcelable implem
     @Constructor
     public PackageIdentifierParcel(
             @Param(id = 1) @NonNull String packageName,
-            @Param(id = 2) byte @NonNull [] sha256Certificate) {
+            @Param(id = 2) byte @Nullable [] sha256Certificate,
+            @Param(id = 3) byte @Nullable [][] multiSignerSha256Certificates) {
         mPackageName = Objects.requireNonNull(packageName);
-        mSha256Certificate = Objects.requireNonNull(sha256Certificate);
+        if (multiSignerSha256Certificates != null && multiSignerSha256Certificates.length > 0) {
+            for (int i = 0; i < multiSignerSha256Certificates.length; i++) {
+                Objects.requireNonNull(
+                        multiSignerSha256Certificates[i],
+                        "Certificate at index " + i + " cannot be null");
+            }
+            mMultiSignerSha256Certificates = multiSignerSha256Certificates;
+            mSha256Certificate = multiSignerSha256Certificates[0];
+        } else if (sha256Certificate != null) {
+            mSha256Certificate = sha256Certificate;
+            mMultiSignerSha256Certificates = null;
+        } else {
+            throw new IllegalArgumentException(
+                    "Either sha256Certificate or multiSignerSha256Certificates must be non-null");
+        }
+    }
+
+    /** Creates a {@link PackageIdentifierParcel} for a single-certificate package. */
+    public PackageIdentifierParcel(
+            @NonNull String packageName, byte @NonNull [] sha256Certificate) {
+        this(packageName, sha256Certificate, /* multiSignerSha256Certificates= */ null);
+    }
+
+    /** Creates a {@link PackageIdentifierParcel} for a multi-certificate package. */
+    public PackageIdentifierParcel(
+            @NonNull String packageName, byte @NonNull [][] multiSignerSha256Certificates) {
+        this(packageName, /* sha256Certificate= */ null, multiSignerSha256Certificates);
     }
 
     public @NonNull String getPackageName() {
@@ -71,6 +101,11 @@ public final class PackageIdentifierParcel extends AbstractSafeParcelable implem
 
     public byte @NonNull [] getSha256Certificate() {
         return mSha256Certificate;
+    }
+
+    /** Returns all SHA-256 certificates for the package. */
+    public byte @Nullable [][] getMultiSignerSha256Certificates() {
+        return mMultiSignerSha256Certificates;
     }
 
     @Override
@@ -83,12 +118,18 @@ public final class PackageIdentifierParcel extends AbstractSafeParcelable implem
         }
         final PackageIdentifierParcel other = (PackageIdentifierParcel) obj;
         return mPackageName.equals(other.mPackageName)
-                && Arrays.equals(mSha256Certificate, other.mSha256Certificate);
+                && Arrays.equals(mSha256Certificate, other.mSha256Certificate)
+                && Arrays.deepEquals(
+                        mMultiSignerSha256Certificates,
+                        other.mMultiSignerSha256Certificates);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(mPackageName, Arrays.hashCode(mSha256Certificate));
+        return Objects.hash(
+                mPackageName,
+                Arrays.hashCode(mSha256Certificate),
+                Arrays.deepHashCode(mMultiSignerSha256Certificates));
     }
 
     @FlaggedApi(Flags.FLAG_ENABLE_SAFE_PARCELABLE_2)

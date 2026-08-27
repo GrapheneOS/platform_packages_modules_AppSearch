@@ -40,11 +40,12 @@ import android.util.Pair;
 import com.android.appsearch.flags.Flags;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionDocument;
-import com.android.server.appsearch.appsindexer.appsearchtypes.MobileApplication;
 import com.android.server.appsearch.appsindexer.appsearchtypes.AppFunctionServiceState;
+import com.android.server.appsearch.appsindexer.appsearchtypes.MobileApplication;
 
 import java.io.Closeable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -487,7 +488,8 @@ public final class AppsIndexerImpl implements Closeable {
      * @return a pair of lists of {@link PackageIdentifier}s, the first list representing all
      *     packages, and the second list representing packages with app functions.
      */
-    private Pair<List<PackageIdentifier>, List<PackageIdentifier>> getPackageIdentifiers(
+    @VisibleForTesting
+    Pair<List<PackageIdentifier>, List<PackageIdentifier>> getPackageIdentifiers(
             @NonNull Map<PackageInfo, ResolveInfos> packagesToIndex,
             Map<String, Map<String, ? extends AppFunctionDocument>>
                     currentAppFunctionsForAddedUpdatedPackages) {
@@ -495,15 +497,26 @@ public final class AppsIndexerImpl implements Closeable {
         List<PackageIdentifier> packageIdentifiersWithAppFunctions = new ArrayList<>();
         for (Map.Entry<PackageInfo, ResolveInfos> entry : packagesToIndex.entrySet()) {
             // We get certificates here as getting the certificates during the previous for
-            // loop would be wasteful if we end up not needing to call set schema
             PackageInfo packageInfo = entry.getKey();
-            byte[] certificate = AppsUtil.getCertificate(packageInfo);
-            if (certificate == null) {
-                Log.e(TAG, "Certificate not found for package: " + packageInfo.packageName);
-                continue;
+            PackageIdentifier packageIdentifier;
+            if (Flags.enableAppsIndexerMultiCert()
+                    && packageInfo.signingInfo != null
+                    && packageInfo.signingInfo.hasMultipleSigners()) {
+                byte[][] certificates = AppsUtil.getCurrentCertificates(packageInfo);
+                if (certificates == null || certificates.length == 0) {
+                    Log.e(TAG, "Certificate not found for package: " + packageInfo.packageName);
+                    continue;
+                }
+                packageIdentifier =
+                        new PackageIdentifier(packageInfo.packageName, Arrays.asList(certificates));
+            } else {
+                byte[] certificate = AppsUtil.getOldestCertificateInHistory(packageInfo);
+                if (certificate == null) {
+                    Log.e(TAG, "Certificate not found for package: " + packageInfo.packageName);
+                    continue;
+                }
+                packageIdentifier = new PackageIdentifier(packageInfo.packageName, certificate);
             }
-            PackageIdentifier packageIdentifier =
-                    new PackageIdentifier(packageInfo.packageName, certificate);
             packageIdentifiers.add(packageIdentifier);
             // Check if the package was updated and all app functions were removed. The map only
             // contains entries for packages that updated or newly added, for packages with no

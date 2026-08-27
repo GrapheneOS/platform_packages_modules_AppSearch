@@ -36,7 +36,8 @@ public class AppsIndexerSchemaTests {
         byte[] sha256Certificate = new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
         MobileApplication mobileApplication =
-                new MobileApplication.Builder(packageName, sha256Certificate)
+                new MobileApplication.Builder(
+                                packageName, sha256Certificate, new byte[][] {sha256Certificate})
                         .setClassName(className)
                         .setDisplayName(displayName)
                         .setIconUri(iconUri)
@@ -50,7 +51,46 @@ public class AppsIndexerSchemaTests {
         assertThat(mobileApplication.getIconUri()).isEqualTo(Uri.parse(iconUri));
         assertThat(mobileApplication.getAlternateNames()).isEqualTo(alternateNames);
         assertThat(mobileApplication.getSha256Certificate()).isEqualTo(sha256Certificate);
+        assertThat(mobileApplication.getSha256CertificatesCurrent())
+                .isEqualTo(new byte[][] {sha256Certificate});
         assertThat(mobileApplication.getUpdatedTimestamp()).isEqualTo(updatedTimestamp);
+    }
+
+    @Test
+    public void testMobileApplication_multipleCurrentCertificates() {
+        String packageName = "com.android.apps.food";
+        byte[] legacyCertificate = new byte[] {1, 2, 3};
+        byte[] currentCert1 = new byte[] {1, 2, 3};
+        byte[] currentCert2 = new byte[] {4, 5, 6};
+
+        MobileApplication mobileApplication =
+                new MobileApplication.Builder(
+                                packageName,
+                                legacyCertificate,
+                                new byte[][] {currentCert1, currentCert2})
+                        .build();
+
+        assertThat(mobileApplication.getSha256Certificate()).isEqualTo(legacyCertificate);
+        assertThat(mobileApplication.getSha256CertificatesCurrent())
+                .isEqualTo(new byte[][] {currentCert1, currentCert2});
+    }
+
+    @Test
+    public void testMobileApplication_nullLegacyCertificate() {
+        String packageName = "com.android.apps.food";
+        byte[] currentCert1 = new byte[] {1, 2, 3};
+        byte[] currentCert2 = new byte[] {4, 5, 6};
+
+        MobileApplication mobileApplication =
+                new MobileApplication.Builder(
+                                packageName,
+                                /* sha256Certificate= */ null,
+                                new byte[][] {currentCert1, currentCert2})
+                        .build();
+
+        assertThat(mobileApplication.getSha256Certificate()).isEmpty();
+        assertThat(mobileApplication.getSha256CertificatesCurrent())
+                .isEqualTo(new byte[][] {currentCert1, currentCert2});
     }
 
     @Test

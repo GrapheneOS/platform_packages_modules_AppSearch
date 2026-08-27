@@ -473,6 +473,8 @@ package android.app.appsearch {
 
   public class PackageIdentifier {
     ctor public PackageIdentifier(@NonNull String, @NonNull byte[]);
+    ctor @FlaggedApi("com.android.appsearch.flags.enable_package_identifier_multi_cert") public PackageIdentifier(@NonNull String, @NonNull java.util.List<byte[]>);
+    method @FlaggedApi("com.android.appsearch.flags.enable_package_identifier_multi_cert") @NonNull public java.util.List<byte[]> getMultiSignerSha256Certificates();
     method @NonNull public String getPackageName();
     method @NonNull public byte[] getSha256Certificate();
   }

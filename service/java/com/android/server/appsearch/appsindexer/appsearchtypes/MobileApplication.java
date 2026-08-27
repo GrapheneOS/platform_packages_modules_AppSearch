@@ -45,7 +45,19 @@ public class MobileApplication extends GenericDocument {
     public static final String APP_PROPERTY_DISPLAY_NAME = "displayName";
     public static final String APP_PROPERTY_ALTERNATE_NAMES = "alternateNames";
     public static final String APP_PROPERTY_ICON_URI = "iconUri";
-    public static final String APP_PROPERTY_SHA256_CERTIFICATE = "sha256Certificate";
+
+    /**
+     * @deprecated Use {@link #APP_PROPERTY_SHA256_CERTIFICATES_CURRENT} instead. This property is
+     *     deprecated but will continue to be populated with the oldest signing certificate for
+     *     backward compatibility.
+     */
+    @Deprecated
+    public static final String DEPRECATED_APP_PROPERTY_SHA256_CERTIFICATE = "sha256Certificate";
+
+    /** Stores the current active signing certificates of the application. */
+    public static final String APP_PROPERTY_SHA256_CERTIFICATES_CURRENT =
+            "sha256CertificatesCurrent";
+
     public static final String APP_PROPERTY_UPDATED_TIMESTAMP = "updatedTimestamp";
     public static final String APP_PROPERTY_CLASS_NAME = "className";
 
@@ -134,9 +146,15 @@ public class MobileApplication extends GenericDocument {
                                         .build())
                         .addProperty(
                                 new AppSearchSchema.BytesPropertyConfig.Builder(
-                                                APP_PROPERTY_SHA256_CERTIFICATE)
+                                                DEPRECATED_APP_PROPERTY_SHA256_CERTIFICATE)
                                         .setCardinality(
                                                 AppSearchSchema.PropertyConfig.CARDINALITY_OPTIONAL)
+                                        .build())
+                        .addProperty(
+                                new AppSearchSchema.BytesPropertyConfig.Builder(
+                                                APP_PROPERTY_SHA256_CERTIFICATES_CURRENT)
+                                        .setCardinality(
+                                                AppSearchSchema.PropertyConfig.CARDINALITY_REPEATED)
                                         .build())
                         .addProperty(
                                 new AppSearchSchema.LongPropertyConfig.Builder(
@@ -222,10 +240,28 @@ public class MobileApplication extends GenericDocument {
         }
     }
 
-    /** Returns the SHA-256 certificate of the application. */
+    /**
+     * Returns the SHA-256 certificate of the application. If the property value is not present, an
+     * empty byte array will be returned.
+     *
+     * @deprecated Use {@link #getSha256CertificatesCurrent()} instead.
+     */
+    @Deprecated
     @NonNull
     public byte[] getSha256Certificate() {
-        return Objects.requireNonNull(getPropertyBytes(APP_PROPERTY_SHA256_CERTIFICATE));
+        byte[] cert = getPropertyBytes(DEPRECATED_APP_PROPERTY_SHA256_CERTIFICATE);
+        return cert != null ? cert : new byte[0];
+    }
+
+    /**
+     * Returns all current SHA-256 certificates of the application. For a single-signer, this will
+     * be the most recent certificate. For multi-signer apps, it will be multiple current
+     * certificates.
+     */
+    @NonNull
+    public byte[][] getSha256CertificatesCurrent() {
+        byte[][] certificates = getPropertyBytesArray(APP_PROPERTY_SHA256_CERTIFICATES_CURRENT);
+        return certificates != null ? certificates : new byte[0][];
     }
 
     /** Returns the last time the app was installed or updated on the device. */
@@ -279,15 +315,68 @@ public class MobileApplication extends GenericDocument {
 
     /** Builder for {@link MobileApplication}. */
     public static final class Builder extends GenericDocument.Builder<Builder> {
+        /**
+         * Creates a {@link Builder} with the package name and single certificate.
+         *
+         * <p>Populates both the legacy {@link #DEPRECATED_APP_PROPERTY_SHA256_CERTIFICATE} and the
+         * new {@link #APP_PROPERTY_SHA256_CERTIFICATES_CURRENT} with {@code sha256Certificate} for
+         * backward compatibility with existing tests and callers.
+         *
+         * @param packageName Name of the package.
+         * @param sha256Certificate SHA-256 certificate digest of the package (history[0]).
+         * @deprecated Use {@link #Builder(String, byte[], byte[][])} to explicitly provide both
+         *     the oldest lineage certificate and all current active certificates.
+         */
+        @Deprecated
         public Builder(@NonNull String packageName, @NonNull byte[] sha256Certificate) {
+            this(packageName, sha256Certificate, new byte[][] {sha256Certificate});
+        }
+
+        /**
+         * Creates a {@link Builder} with the package name, legacy certificate (optional), and
+         * current active certificate(s).
+         *
+         * <p>For single-signer applications (including those with certificate rotation), {@code
+         * sha256Certificate} should be the oldest certificate in the signing history (history[0])
+         * to maintain backward compatibility for existing persisted schema queries, and {@code
+         * sha256CertificatesCurrent} should contain the current active signing certificate
+         * (history[last]).
+         *
+         * <p>For multi-signer applications (e.g. WebAPKs/PWAs), {@code sha256Certificate} should be
+         * {@code null}, and {@code sha256CertificatesCurrent} should contain all active co-signing
+         * certificates.
+         *
+         * @param packageName Name of the package.
+         * @param sha256Certificate Oldest SHA-256 certificate in history (history[0]) for
+         *     single-signer apps, or {@code null} for multi-signer apps.
+         * @param sha256CertificatesCurrent All current active SHA-256 certificate digests
+         *     (history[last] for single-signers, or all active co-signers for multi-signers).
+         */
+        public Builder(
+                @NonNull String packageName,
+                @Nullable byte[] sha256Certificate,
+                @NonNull byte[][] sha256CertificatesCurrent) {
             // Changing the schema type dynamically so that we can use separate schemas
             super(
                     APPS_NAMESPACE,
                     Objects.requireNonNull(packageName),
                     getSchemaNameForPackage(packageName));
             setPropertyString(APP_PROPERTY_PACKAGE_NAME, packageName);
+            if (sha256Certificate != null) {
+                setPropertyBytes(DEPRECATED_APP_PROPERTY_SHA256_CERTIFICATE, sha256Certificate);
+            }
             setPropertyBytes(
-                    APP_PROPERTY_SHA256_CERTIFICATE, Objects.requireNonNull(sha256Certificate));
+                    APP_PROPERTY_SHA256_CERTIFICATES_CURRENT,
+                    Objects.requireNonNull(sha256CertificatesCurrent));
+        }
+
+        /** Sets the current active certificates (can be multiple for multi-signers). */
+        @NonNull
+        public Builder setSha256CertificatesCurrent(@NonNull byte[]... sha256CertificatesCurrent) {
+            setPropertyBytes(
+                    APP_PROPERTY_SHA256_CERTIFICATES_CURRENT,
+                    Objects.requireNonNull(sha256CertificatesCurrent));
+            return this;
         }
 
         /** Sets the display name. */
