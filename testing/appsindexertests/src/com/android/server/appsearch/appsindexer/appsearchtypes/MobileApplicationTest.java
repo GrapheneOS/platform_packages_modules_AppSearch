@@ -17,7 +17,10 @@
 package com.android.server.appsearch.appsindexer.appsearchtypes;
 
 import static com.google.common.truth.Truth.assertThat;
+
 import static org.junit.Assert.assertThrows;
+
+import android.app.appsearch.GenericDocument;
 
 import org.junit.Test;
 
@@ -72,5 +75,54 @@ public class MobileApplicationTest {
                                         /* sha256Certificate= */ null,
                                         new byte[][] {{1}})
                                 .setSha256CertificatesCurrent((byte[][]) null));
+    }
+
+    @Test
+    public void testMobileApplication_fromGenericDocument_multiCert() {
+        byte[] legacyCert = new byte[] {1, 2, 3};
+        byte[][] currentCerts = new byte[][] {new byte[] {1, 2, 3}, new byte[] {4, 5, 6}};
+
+        MobileApplication app =
+                new MobileApplication.Builder("com.pkg", legacyCert, currentCerts)
+                        .setDisplayName("Test App")
+                        .build();
+
+        MobileApplication rebuiltApp = new MobileApplication(app);
+
+        assertThat(rebuiltApp.getPackageName()).isEqualTo("com.pkg");
+        assertThat(rebuiltApp.getSha256Certificate()).isEqualTo(legacyCert);
+        assertThat(rebuiltApp.getSha256CertificatesCurrent()).isEqualTo(currentCerts);
+    }
+
+    @Test
+    public void testMobileApplication_fromGenericDocument_legacyBuilder_populatesBothCerts() {
+        byte[] legacyCert = new byte[] {1, 2, 3};
+        MobileApplication app = new MobileApplication.Builder("com.pkg", legacyCert).build();
+
+        MobileApplication rebuiltApp = new MobileApplication(app);
+
+        assertThat(rebuiltApp.getPackageName()).isEqualTo("com.pkg");
+        assertThat(rebuiltApp.getSha256Certificate()).isEqualTo(legacyCert);
+        assertThat(rebuiltApp.getSha256CertificatesCurrent()).isEqualTo(new byte[][] {legacyCert});
+    }
+
+    @Test
+    public void testMobileApplication_fromGenericDocument_legacyCertOnly_currentCertsEmpty() {
+        byte[] legacyCert = new byte[] {1, 2, 3};
+        GenericDocument legacyDoc =
+                new GenericDocument.Builder<>(
+                                MobileApplication.APPS_NAMESPACE,
+                                "com.pkg",
+                                MobileApplication.getSchemaNameForPackage("com.pkg"))
+                        .setPropertyBytes(
+                                MobileApplication.DEPRECATED_APP_PROPERTY_SHA256_CERTIFICATE,
+                                legacyCert)
+                        .build();
+
+        MobileApplication rebuiltApp = new MobileApplication(legacyDoc);
+
+        assertThat(rebuiltApp.getPackageName()).isEqualTo("com.pkg");
+        assertThat(rebuiltApp.getSha256Certificate()).isEqualTo(legacyCert);
+        assertThat(rebuiltApp.getSha256CertificatesCurrent()).isEmpty();
     }
 }

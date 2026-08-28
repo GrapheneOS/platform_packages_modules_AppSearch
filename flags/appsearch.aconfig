@@ -962,6 +962,9 @@ flag {
     namespace: "appsearch"
     description: "Enable multi-certificate apps indexing and visibility support for PWAs."
     bug: "514617291"
+    metadata {
+        purpose: PURPOSE_BUGFIX
+    }
 }
 
 flag {

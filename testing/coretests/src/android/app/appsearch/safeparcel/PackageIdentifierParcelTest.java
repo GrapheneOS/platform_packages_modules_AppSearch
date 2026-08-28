@@ -20,6 +20,8 @@ import static com.google.common.truth.Truth.assertThat;
 
 import static org.junit.Assert.assertThrows;
 
+import android.os.Parcel;
+
 import org.junit.Test;
 
 public class PackageIdentifierParcelTest {
@@ -69,5 +71,45 @@ public class PackageIdentifierParcelTest {
         assertThat(p1).isEqualTo(p2);
         assertThat(p1.hashCode()).isEqualTo(p2.hashCode());
         assertThat(p1).isNotEqualTo(p3);
+    }
+
+    @Test
+    public void testParcelAndUnparcel_singleCert() {
+        byte[] cert = new byte[] {10, 20};
+        PackageIdentifierParcel expected = new PackageIdentifierParcel("com.example.pkg", cert);
+
+        Parcel parcel = Parcel.obtain();
+        try {
+            expected.writeToParcel(parcel, /* flags= */ 0);
+            parcel.setDataPosition(0);
+            PackageIdentifierParcel actual =
+                    PackageIdentifierParcel.CREATOR.createFromParcel(parcel);
+            assertThat(actual).isEqualTo(expected);
+            assertThat(actual.getSha256Certificate()).isEqualTo(cert);
+            assertThat(actual.getMultiSignerSha256Certificates()).isNull();
+        } finally {
+            parcel.recycle();
+        }
+    }
+
+    @Test
+    public void testParcelAndUnparcel_multiCert() {
+        byte[] cert1 = new byte[] {10, 20};
+        byte[] cert2 = new byte[] {30, 40};
+        byte[][] certs = new byte[][] {cert1, cert2};
+        PackageIdentifierParcel expected = new PackageIdentifierParcel("com.example.pkg", certs);
+
+        Parcel parcel = Parcel.obtain();
+        try {
+            expected.writeToParcel(parcel, /* flags= */ 0);
+            parcel.setDataPosition(0);
+            PackageIdentifierParcel actual =
+                    PackageIdentifierParcel.CREATOR.createFromParcel(parcel);
+            assertThat(actual).isEqualTo(expected);
+            assertThat(actual.getSha256Certificate()).isEqualTo(cert1);
+            assertThat(actual.getMultiSignerSha256Certificates()).isEqualTo(certs);
+        } finally {
+            parcel.recycle();
+        }
     }
 }
