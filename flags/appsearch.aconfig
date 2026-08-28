@@ -976,3 +976,10 @@ flag {
         purpose: PURPOSE_BUGFIX
     }
 }
+
+flag {
+    name: "enable_indexer_maintenance_user_id_fix"
+    namespace: "appsearch"
+    description: "Fixes UserHandle resolution from userId in FrameworkIndexerMaintenanceService."
+    bug: "552057358"
+}
