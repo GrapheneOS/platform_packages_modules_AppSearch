@@ -35,6 +35,7 @@ import android.util.ArrayMap;
 import android.util.Log;
 import android.util.Slog;
 
+import com.android.appsearch.flags.Flags;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.LocalManagerRegistry;
@@ -265,7 +266,12 @@ public class FrameworkIndexerMaintenanceService extends JobService {
                                 + indexerType);
             }
 
-            UserHandle userHandle = UserHandle.getUserHandleForUid(userId);
+            final UserHandle userHandle;
+            if (Flags.enableIndexerMaintenanceUserIdFix()) {
+                userHandle = UserHandle.of(userId);
+            } else {
+                userHandle = UserHandle.getUserHandleForUid(userId);
+            }
             final CancellationSignal oldSignal;
             synchronized (mSignals) {
                 oldSignal = mSignals.get(userHandle);
@@ -354,7 +360,12 @@ public class FrameworkIndexerMaintenanceService extends JobService {
             if (userId == -1) {
                 return false;
             }
-            UserHandle userHandle = UserHandle.getUserHandleForUid(userId);
+            final UserHandle userHandle;
+            if (Flags.enableIndexerMaintenanceUserIdFix()) {
+                userHandle = UserHandle.of(userId);
+            } else {
+                userHandle = UserHandle.getUserHandleForUid(userId);
+            }
             // This will only run on S+ builds, so no need to do a version check.
             if (LogUtil.DEBUG) {
                 Log.d(

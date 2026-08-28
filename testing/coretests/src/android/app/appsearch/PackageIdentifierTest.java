@@ -80,4 +80,18 @@ public class PackageIdentifierTest {
         assertThat(pkgId1.hashCode()).isEqualTo(pkgId2.hashCode());
         assertThat(pkgId1).isNotEqualTo(pkgId3);
     }
+
+    @Test
+    public void testPackageIdentifier_defensiveCopy() {
+        byte[] cert1 = new byte[] {0x1, 0x2};
+        byte[] cert2 = new byte[] {0x3, 0x4};
+        List<byte[]> certs = List.of(cert1, cert2);
+
+        PackageIdentifier pkgId = new PackageIdentifier("com.example.app", certs);
+        List<byte[]> retrievedCerts = pkgId.getMultiSignerSha256Certificates();
+
+        // Mutating the returned array should not affect the PackageIdentifier
+        retrievedCerts.get(0)[0] = 0x9;
+        assertThat(pkgId.getMultiSignerSha256Certificates().get(0)[0]).isEqualTo(0x1);
+    }
 }
